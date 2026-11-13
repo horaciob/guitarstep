@@ -3,6 +3,7 @@
 Every command guitarr has, grouped by where it runs. `make` alone lists the `make` ones; `guitarr <command> --help`
 shows every option of a `guitarr` command.
 
+- [Your data is safe](#your-data-is-safe)
 - [Local app (no Docker)](#local-app-no-docker)
 - [Web service in Docker](#web-service-in-docker)
 - [Web service outside Docker](#web-service-outside-docker)
@@ -10,6 +11,17 @@ shows every option of a `guitarr` command.
 - [Options for make](#options-for-make)
 - [The guitarr command](#the-guitarr-command)
 - [Plain docker compose](#plain-docker-compose)
+
+## Your data is safe
+
+- **`make down` and `make up` keep everything.** Accounts, progress and history are in the `guitarr-db` volume,
+  songs and takes in `guitarr-data`; stopping, rebuilding or updating the containers doesn't touch them.
+  Only `docker compose down -v` (or `docker volume rm`) deletes them, and no `make` command does that.
+- **Your local app's progress** (`~/.guitarr`) is separate and stays where it is. To have it in Docker too:
+  `make import EMAIL=you@example.com` (`TAKES=1` brings your recorded takes as well). Your local folder isn't
+  changed; what the account had before is kept in its `backups/` folder.
+- **Before risky changes**, `make backup` saves the database and everyone's files to `backups/`;
+  `make restore FROM=backups/guitarr-<date>` puts them back.
 
 ## Local app (no Docker)
 
@@ -29,7 +41,9 @@ Add `HTTPS=1` to any of these to use `compose.https.yaml` (Caddy with https in f
 | Command | What it does |
 |---|---|
 | `make up` | Builds and starts Postgres, the migrations, the app and the worker → http://localhost:8765 (with `HTTPS=1`: https://`GUITARR_DOMAIN`). `APPS=n` app containers (with `HTTPS=1`), `WORKERS=n` workers |
-| `make login EMAIL=you@example.com` | Prints a sign-in link (no mail server needed); the account is made if it's new. The link works once, for 15 minutes |
+| `make user EMAIL=you@example.com` | Sets that account's password (asked twice, not shown); the account is made if it's new. Then sign in on the page with email and password |
+| `make login EMAIL=you@example.com` | Prints a sign-in link instead (no mail server needed); the account is made if it's new. The link works once, for 15 minutes |
+| `make import EMAIL=you@example.com` | Copies your local app's data (`~/.guitarr`: progress, plan, history, charts, songs, settings) into that account. `TAKES=1` adds your takes |
 | `make down` | Stops it; the data stays in the volumes |
 | `make restart` | `make down`, then `make up` |
 | `make logs` | Follows the logs of every service; `S=guitarr`, `S=worker`, `S=db`, `S=migrate` or `S=proxy` for one |
@@ -37,7 +51,8 @@ Add `HTTPS=1` to any of these to use `compose.https.yaml` (Caddy with https in f
 | `make migrate` | Applies the pending migrations now (`make up` also does it before the app starts) |
 | `make db-status-docker` | Which migrations are applied and which are pending |
 | `make psql` | A SQL prompt in the database |
-| `make backup` | Dumps the database to `FILE` (`guitarr-<date>.sql`) and prints how to restore it |
+| `make backup` | Saves the database (`backups/guitarr-<date>.sql`) and everyone's files (`backups/guitarr-<date>-files.tar.gz`, without the cache). `BACKUP=path` for another name |
+| `make restore FROM=backups/guitarr-<date>` | Puts a backup back: stops the app and the workers, replaces the database, writes the files back, starts them again |
 
 ## Web service outside Docker
 
@@ -53,7 +68,9 @@ Users' files go to `~/.guitarr-service`.
 | `make db-new NAME=add_something` | Creates the next migration file, `guitarr/db/migrations/NNNN_add_something.sql` (no database needed) |
 | `make run-service` | The app as a web service on `PORT` (8765), in the foreground; it runs the jobs itself |
 | `make worker` | An extra job worker, in the foreground |
+| `make user-local EMAIL=you@example.com` | Sets an account's password |
 | `make login-local EMAIL=you@example.com` | Prints a sign-in link for it (on `PORT`) |
+| `make import-local EMAIL=you@example.com` | Copies your local app's data into that account (`TAKES=1`: takes too) |
 
 `DATABASE_URL=postgresql://...` points any of these at another Postgres.
 
@@ -73,18 +90,20 @@ Passed on the command line (`make up HTTPS=1 APPS=2`); the ones in `.env` are re
 
 | Option | Default | Used by |
 |---|---|---|
-| `PORT` | 8765 | `run`, `stop`, `run-service`, `login-local` |
+| `PORT` | 8765 | `run`, `stop`, `run-service`, `login-local`, `user-local` |
 | `ARGS` | — | `run`, `run-service` (extra `guitarr gui` options) |
 | `PYTHON` | python3.11 or python3.10 | `install` |
 | `HTTPS` | — | the Docker commands: `1` adds `compose.https.yaml` |
 | `APPS` | 1 | `up`: app containers (more than one needs `HTTPS=1`) |
 | `WORKERS` | 1 | `up`: job workers |
 | `S` | every service | `logs` |
-| `FILE` | `guitarr-<date>.sql` | `backup` |
-| `EMAIL` | — | `login`, `login-local` |
+| `BACKUP` | `backups/guitarr-<date>` | `backup` |
+| `FROM` | — | `restore` |
+| `TAKES` | — | `import`, `import-local`: `1` includes your takes |
+| `EMAIL` | — | `user`, `login`, `import` and their `-local` versions |
 | `NAME` | — | `db-new` |
 | `DATABASE_URL` | Postgres from Compose on 127.0.0.1:`GUITARR_DB_PORT` (5442) | the commands outside Docker |
-| `SERVICE_HOME` | `~/.guitarr-service` | `run-service`, `worker`, `login-local` |
+| `SERVICE_HOME` | `~/.guitarr-service` | the commands outside Docker |
 
 ## The guitarr command
 
@@ -109,6 +128,7 @@ Inside `.venv` (`.venv/bin/guitarr`, or `guitarr` with it activated). In Docker:
 | `guitarr config` | Show or save the audio settings |
 | `guitarr demo` | Test files with planted mistakes |
 | `guitarr judge-check DIR` | Measure chord judging on your own recordings |
+| `guitarr backup FILE.zip` | Save your data (`~/.guitarr`) as a zip (`--takes` to include them) | 
 
 **Web service** (need `GUITARR_DATABASE_URL`)
 
@@ -117,7 +137,9 @@ Inside `.venv` (`.venv/bin/guitarr`, or `guitarr` with it activated). In Docker:
 | `guitarr db migrate` | Apply the pending migrations | `make migrate` / `make db-migrate` |
 | `guitarr db status` | Applied and pending migrations | `make db-status-docker` / `make db-status` |
 | `guitarr db new NAME` | Create the next migration file (no database needed) | `make db-new NAME=…` |
+| `guitarr user password EMAIL` | Set an account's password (asked twice; the first line of stdin when piped) | `make user` / `make user-local` |
 | `guitarr user link EMAIL` | Print a sign-in link (the account is made if new) | `make login` / `make login-local` |
+| `guitarr user restore EMAIL FILE.zip` | Put a guitarr backup into an account (`-` reads it from stdin) | `make import` / `make import-local` |
 | `guitarr worker` | Run the slow jobs until stopped | `make worker` (Docker: the `worker` service) |
 
 ## Plain docker compose
@@ -134,7 +156,8 @@ What the `make` commands run, for when you need something else.
 | `make db-status-docker` | `docker compose run --rm migrate guitarr db status` |
 | `make login EMAIL=…` | `docker compose exec guitarr guitarr user link …` |
 | `make psql` | `docker compose exec db psql -U guitarr guitarr` |
-| `make backup` | `docker compose exec -T db pg_dump -U guitarr guitarr > FILE` |
+| `make user EMAIL=…` | `docker compose exec guitarr guitarr user password …` |
+| `make backup` | `docker compose exec -T db pg_dump -U guitarr --clean --if-exists guitarr > backups/….sql`, then `docker compose exec -T guitarr tar czf - -C /data . > backups/…-files.tar.gz` |
 | `make db-start` | `docker compose up -d --wait db` |
 
 Linux hosts, single user with the server's own audio input (no accounts, no database):

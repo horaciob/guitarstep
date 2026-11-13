@@ -468,9 +468,21 @@ def auth_link_info(request: Request, token: str = ""):
 
 @app.post("/api/auth/verify")
 def auth_redeem(body: dict):
-    from fastapi.responses import JSONResponse
     _need_service()
     session, _ = accounts.redeem_link(str(body.get("token") or ""))
+    return _signed_in(session)
+
+
+@app.post("/api/auth/password")
+def auth_password(body: dict):
+    """Signs in with an email and the password set on the server (guitarr user password)."""
+    _need_service()
+    session, _ = accounts.sign_in_password(body.get("email"), str(body.get("password") or ""))
+    return _signed_in(session)
+
+
+def _signed_in(session: str):
+    from fastapi.responses import JSONResponse
     r = JSONResponse(dict(ok=True))
     r.set_cookie(accounts.COOKIE, session, max_age=accounts.SESSION_DAYS * 86400, httponly=True, samesite="lax",
                  secure=_secure_cookies())

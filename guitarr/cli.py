@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -133,9 +134,15 @@ def build_parser() -> argparse.ArgumentParser:
     db = sub.add_parser("db", help="web service database: schema migrations (needs GUITARR_DATABASE_URL)")
     db.add_argument("action", choices=["migrate", "status", "new"])
     db.add_argument("name", nargs="?", help="for new: what the migration does, e.g. add_setlists")
-    us = sub.add_parser("user", help="web service: a sign-in link printed here (no mail server needed); new accounts are created")
-    us.add_argument("action", choices=["link"])
+    us = sub.add_parser("user", help="web service: set an account's password, or print a sign-in link (no mail server "
+                                     "needed); new accounts are created")
+    us.add_argument("action", choices=["password", "link", "restore"])
     us.add_argument("email")
+    us.add_argument("file", nargs="?", help="for restore: a guitarr backup zip (- reads it from stdin)")
+    bk = sub.add_parser("backup", help="save your data (~/.guitarr, or GUITARR_HOME) as a zip that the web UI or "
+                                       "`guitarr user restore` can restore")
+    bk.add_argument("file", type=Path, help="the zip to write")
+    bk.add_argument("--takes", action="store_true", help="include your recorded takes (can be big)")
     sub.add_parser("worker", help="web service: run the slow jobs (transcriptions, take analysis); any number of them")
     sub.add_parser("devices", help="list audio devices")
     tr = sub.add_parser("tracks", help="list the tracks of a MIDI / Guitar Pro file")
@@ -385,15 +392,63 @@ def cmd_user(args) -> None:
     email = accounts.normalize_email(args.email)
     if not db.enabled():
         raise ValueError("Set GUITARR_DATABASE_URL: accounts live in the web service's database")
+    password = _ask_password() if args.action == "password" else None
+    if args.action == "restore":
+        if not args.file:
+            raise ValueError("Usage: guitarr user restore EMAIL BACKUP.zip (- for stdin)")
+        data = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
     import psycopg
     try:
         if migrate.pending(db.url()):
             raise ValueError("The database needs migrations first: run guitarr db migrate")
-        link = accounts.console_link(email)
+        if args.action == "password":
+            accounts.set_password(email, password)
+        elif args.action == "restore":
+            from . import backup
+            user = accounts.ensure_user(email)
+            with config.use_user(user["id"]):
+                done = backup.restore(data)
+            print(f"Restored {done['restored']} files into {email}'s account"
+                  + (f" (what was there before: backups/{done['safety_copy']} in their folder)" if done["safety_copy"] else ""))
+            return
+        else:
+            link = accounts.console_link(email)
     except psycopg.Error as e:
         raise ValueError(f"Database: {e}") from e
+    if args.action == "password":
+        url = os.environ.get("GUITARR_PUBLIC_URL") or "http://localhost:8765"
+        print(f"Password set for {email}: sign in at {url}")
+        return
     print(f"Sign-in link for {email} (open it within {accounts.LINK_MINUTES} minutes; it works once):")
     print(link)
+
+
+def _ask_password() -> str:
+    """Asked twice on a terminal (not shown); read from the first line of stdin otherwise."""
+    from . import accounts
+    if not sys.stdin.isatty():
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        import getpass
+        password = getpass.getpass("Password: ")
+        if len(password) >= accounts.MIN_PASSWORD and getpass.getpass("Again: ") != password:
+            raise ValueError("The passwords don't match")
+    if len(password) < accounts.MIN_PASSWORD:
+        raise ValueError(f"The password needs at least {accounts.MIN_PASSWORD} characters")
+    return password
+
+
+def cmd_backup(args) -> None:
+    from . import backup, db
+    if db.enabled():
+        raise ValueError("guitarr backup saves the local app's data; on the web service each user downloads "
+                         "their own from Settings, and make backup saves everything")
+    if config.HOME is None or not Path(config.HOME).exists():
+        raise ValueError(f"No data to back up in {config.HOME}")
+    data = backup.create(takes=args.takes)
+    args.file.parent.mkdir(parents=True, exist_ok=True)
+    args.file.write_bytes(data)
+    print(f"Saved {config.HOME} to {args.file} ({len(data) / 1024 ** 2:.1f} MB{', takes included' if args.takes else ''})")
 
 
 def cmd_worker() -> None:
@@ -465,6 +520,8 @@ def main(argv=None) -> None:
             print(json.dumps(r, indent=1)) if args.json else print_report(r)
         elif args.cmd == "db":
             cmd_db(args)
+        elif args.cmd == "backup":
+            cmd_backup(args)
         elif args.cmd == "user":
             cmd_user(args)
         elif args.cmd == "worker":

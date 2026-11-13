@@ -21,6 +21,9 @@ playwright-report/
 tomas/
 separated/
 
+# Backups made by make backup / make import
+backups/
+
 # Secrets and local settings
 .env
 .env.*

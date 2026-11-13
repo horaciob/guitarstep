@@ -1,4 +1,5 @@
-// Web service sign-in: asks for a one-time link by email (the server log has it in local Docker).
+// Web service sign-in: email and password (set on the server: make user), or a one-time link by email (the
+// server log has it in local Docker).
 // Opening the link (/auth/verify?token=…) shows whose account it is; its button signs in.
 import { applyDom, initI18n, t } from "./lib/i18n.js";
 
@@ -47,14 +48,33 @@ $("#confirmForm").onsubmit = async ev => {
   err.hidden = false;
 };
 
+const showErr = (el, text) => { el.textContent = text; el.hidden = false; };
+const PASSWORD_ERRORS = ["bad_password", "too_many_attempts", "short_password"];
+
+// Sign in with the password
 $("#signinForm").onsubmit = async ev => {
   ev.preventDefault();
-  const err = $("#signinErr"), email = $("#signinEmail").value.trim();
-  err.hidden = true;
-  if (!email) { err.textContent = t("errors.bad_email"); err.hidden = false; return; }
+  const err = $("#signinErr"), pwErr = $("#signinPwErr");
+  const email = $("#signinEmail").value.trim(), password = $("#signinPassword").value;
+  err.hidden = pwErr.hidden = true;
+  $("#signinSent").hidden = true;
+  if (!email) return showErr(err, t("errors.bad_email"));
+  if (!password) return showErr(pwErr, t("signin.need_password"));
   let r;
-  try { r = await post("/api/auth/link", { email }); } catch { err.textContent = t("errors.generic"); err.hidden = false; return; }
-  if (!r.ok) { err.textContent = await errorText(r); err.hidden = false; return; }
+  try { r = await post("/api/auth/password", { email, password }); } catch { return showErr(err, t("errors.generic")); }
+  if (r.ok) { location.replace(afterSignin()); return; }
+  const d = ((await r.clone().json().catch(() => null)) || {}).detail || {};
+  showErr(PASSWORD_ERRORS.includes(d.code) ? pwErr : err, await errorText(r));
+};
+
+// Or ask for a link by email
+$("#sendLink").onclick = async () => {
+  const err = $("#signinErr"), email = $("#signinEmail").value.trim();
+  err.hidden = $("#signinPwErr").hidden = true;
+  if (!email) return showErr(err, t("errors.bad_email"));
+  let r;
+  try { r = await post("/api/auth/link", { email }); } catch { return showErr(err, t("errors.generic")); }
+  if (!r.ok) return showErr(err, await errorText(r));
   $("#signinSent").textContent = t("signin.sent", { email });
   $("#signinSent").hidden = false;
 };

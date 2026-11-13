@@ -124,7 +124,8 @@ Dependency versions are pinned in `pyproject.toml` and `requirements.txt`: basic
 | Set up | `make install` | `cp .env.example .env` | `make install`, `make db-start` (only Postgres, on 127.0.0.1:5442) |
 | Run | `make run` / `make stop` | `make up` / `make down` / `make restart` | `make run-service` (jobs included); `make worker` for more |
 | Migrations | — | `make migrate`, `make db-status-docker` | `make db-migrate`, `make db-status`, `make db-new NAME=x` |
-| Sign in | — | `make login EMAIL=you@example.com` | `make login-local EMAIL=you@example.com` |
+| Sign in | — | `make user EMAIL=…` (password) or `make login EMAIL=…` (link) | `make user-local EMAIL=…` or `make login-local EMAIL=…` |
+| Your data | `guitarr backup FILE.zip` | `make import EMAIL=…`, `make backup`, `make restore FROM=…` | `make import-local EMAIL=…` |
 | Look inside | `make test`, `make test-fast` | `make logs` (`S=worker`), `make ps`, `make psql`, `make backup` | `DATABASE_URL=...` for another Postgres |
 
 `make up` takes `HTTPS=1` (https in front), `APPS=n` (app containers, with `HTTPS=1`) and `WORKERS=n`.
@@ -134,16 +135,18 @@ Dependency versions are pinned in `pyproject.toml` and `requirements.txt`: basic
 ```bash
 cp .env.example .env             # settings (all optional on this machine)
 make up                          # → http://localhost:8765   (docker compose up --build -d)
-make login EMAIL=you@example.com # a sign-in link printed here: no mail server needed (new accounts are made)
-make down                        # stop it; the data stays in the volumes
+make user EMAIL=you@example.com  # set your password (the account is made if it's new), then sign in on the page
+make import EMAIL=you@example.com  # optional: bring your local app's progress (~/.guitarr) into that account
+make down                        # stop it; the data stays in the volumes (make up brings it all back)
 ```
 
 Docker Compose runs Postgres (`db`), the schema migrations (`migrate`, which runs once and exits), the app
 (`guitarr`) and a worker for the slow jobs (`worker`); the app and the worker start only after the migrations
 succeed. `GUITARR_PORT=8766` in `.env` moves it to another port (e.g. while the local app uses 8765).
 
-- **Sign in** with your email: a one-time link, emailed (or printed to the log without a mail server; or made
-  on the server with `make login EMAIL=...`, `make login-local` outside Docker). Opening
+- **Sign in** with your email and the password set with `make user EMAIL=...` (`make user-local` outside Docker),
+  or with a one-time link: emailed, printed to the log without a mail server, or made with `make login EMAIL=...`.
+  Ten wrong passwords in a row pause the account for 15 minutes. Opening a link
   the link shows whose account it is, and a button signs in; it warns when the link was asked for in another
   browser (someone could send you a link to their own account).
 - **Audio:** your browser captures the guitar (the clean input, without the tone rig) and streams it to the
@@ -213,8 +216,10 @@ another one and you stay signed in (a live session in progress is lost). To try 
 
 ### Running it
 
-- *Backups:* `make backup` dumps the database to a `.sql` file (and prints how to restore it). Users' files are
-  in the `guitarr-data` volume; each user can also download their own backup.
+- *Your data:* `make down`/`make up` keep it (only `docker compose down -v` deletes the volumes). `make backup`
+  saves the database and everyone's files to `backups/`, and `make restore FROM=backups/guitarr-<date>` puts them
+  back. `make import EMAIL=...` copies the local app's `~/.guitarr` into an account. Each user can also download
+  their own backup (Settings → Your data).
 - *Scaling:* add workers freely (`WORKERS=n`): they take jobs without stepping on each other. Without https keep
   one app container; behind Caddy you can run several (`APPS=n`).
 - *Health:* `/api/health` answers 503 when the app can't reach the database (the container's health check uses
@@ -301,7 +306,10 @@ WebSocket ~20 times per second. In the web service, the browser also captures th
 | `guitarr judge-check DIR` | Measure chord judging on your own recordings (see *Accuracy and limitations*) |
 | `guitarr db migrate\|status\|new` | Web service: schema migrations (needs `GUITARR_DATABASE_URL`) |
 | `guitarr worker` | Web service: run the slow jobs |
+| `guitarr backup FILE.zip` | Save your data as a zip (`--takes` to include them); restore it in Settings or with `guitarr user restore` |
+| `guitarr user password EMAIL` | Web service: set an account's password (the account is made if new) |
 | `guitarr user link EMAIL` | Web service: a sign-in link printed on the console (the account is made if new) |
+| `guitarr user restore EMAIL FILE.zip` | Web service: put a backup into an account |
 
 Run `guitarr <command> --help` for every option. `python listener.py …` still works as an alias.
 

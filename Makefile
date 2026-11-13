@@ -2,7 +2,7 @@
 # docs/commands.md has them all, with their options.
 #
 # Local app:   make install · make run · make stop · make test
-# Web service: make up · make login EMAIL=… · make down · make logs · make migrate         (HTTPS=1: behind Caddy, compose.https.yaml)
+# Web service: make up · make user EMAIL=… · make down · make logs · make migrate         (HTTPS=1: behind Caddy, compose.https.yaml)
 # Web service outside Docker (Postgres from Compose): make db-start · make db-migrate · make run-service
 
 VENV   := .venv
@@ -21,7 +21,12 @@ COMPOSE := docker compose -f compose.yaml $(if $(HTTPS),-f compose.https.yaml)
 APPS    ?= 1
 WORKERS ?= 1
 S       ?=
-FILE    ?= guitarr-$(shell date +%Y%m%d-%H%M).sql
+# make backup writes $(BACKUP).sql (the database) and $(BACKUP)-files.tar.gz (songs, takes, IRs);
+# make restore FROM=backups/guitarr-<date> puts them back
+NOW     := $(shell date +%Y%m%d-%H%M)
+BACKUP  ?= backups/guitarr-$(NOW)
+FROM    ?=
+TAKES   ?=
 DATABASE_URL ?= postgresql://guitarr:$(or $(POSTGRES_PASSWORD),guitarr)@127.0.0.1:$(or $(GUITARR_DB_PORT),5442)/guitarr
 # users' files for the web service outside Docker (apart from the local app's ~/.guitarr)
 SERVICE_HOME ?= $(HOME)/.guitarr-service
@@ -30,7 +35,7 @@ SERVICE_ENV  = GUITARR_DATABASE_URL='$(DATABASE_URL)' GUITARR_HOME='$(SERVICE_HO
 .DEFAULT_GOAL := help
 .PHONY: help install run stop test test-fast \
         db-start db-stop db-migrate db-status db-new run-service worker \
-        up down restart logs ps migrate db-status-docker psql backup login login-local
+        up down restart logs ps migrate db-status-docker psql backup restore import import-local login login-local user user-local
 
 help:
 	@echo "Local app"
@@ -46,7 +51,10 @@ help:
 	@echo "  make ps                what's running"
 	@echo "  make migrate           apply pending migrations (make db-status-docker: what's pending)"
 	@echo "  make psql              a SQL prompt in the database"
-	@echo "  make backup            dump the database to FILE ($(FILE))"
+	@echo "  make backup            the database and everyone's files, to backups/ (the volumes stay as they are)"
+	@echo "  make restore FROM=backups/guitarr-<date>   put a backup back"
+	@echo "  make import EMAIL=you@example.com   your local app's data (~/.guitarr) into that account (TAKES=1: takes too)"
+	@echo "  make user EMAIL=you@example.com    set a password (asked here; the account is made if new)"
 	@echo "  make login EMAIL=you@example.com   a sign-in link printed here (the account is made if new)"
 	@echo ""
 	@echo "Web service outside Docker (Postgres from Compose on 127.0.0.1:$(or $(GUITARR_DB_PORT),5442))"
@@ -55,7 +63,9 @@ help:
 	@echo "  make db-new NAME=x     a new migration file, guitarr/db/migrations/NNNN_x.sql"
 	@echo "  make run-service       the app as a web service on PORT, jobs included (foreground)"
 	@echo "  make worker            an extra job worker (foreground)"
+	@echo "  make user-local EMAIL=you@example.com    set a password for it"
 	@echo "  make login-local EMAIL=you@example.com   a sign-in link for it"
+	@echo "  make import-local EMAIL=you@example.com  your local app's data into that account (TAKES=1: takes too)"
 	@echo "  DATABASE_URL=... to use another Postgres"
 	@echo ""
 	@echo "Every command and option: docs/commands.md"
@@ -126,6 +136,16 @@ run-service:
 worker:
 	$(SERVICE_ENV) $(PY) -m guitarr worker
 
+user-local:
+	@test -n "$(EMAIL)" || { echo "Usage: make user-local EMAIL=you@example.com"; exit 1; }
+	@$(SERVICE_ENV) GUITARR_PUBLIC_URL=http://localhost:$(PORT) $(PY) -m guitarr user password '$(EMAIL)'
+
+import-local:
+	@test -n "$(EMAIL)" || { echo "Usage: make import-local EMAIL=you@example.com [TAKES=1]"; exit 1; }
+	@mkdir -p backups
+	env -u GUITARR_DATABASE_URL $(PY) -m guitarr backup backups/local-$(NOW).zip $(if $(TAKES),--takes)
+	$(SERVICE_ENV) $(PY) -m guitarr user restore '$(EMAIL)' backups/local-$(NOW).zip
+
 login-local:
 	@test -n "$(EMAIL)" || { echo "Usage: make login-local EMAIL=you@example.com"; exit 1; }
 	@$(SERVICE_ENV) GUITARR_PUBLIC_URL=http://localhost:$(PORT) $(PY) -m guitarr user link '$(EMAIL)'
@@ -157,9 +177,33 @@ psql:
 	$(COMPOSE) exec db psql -U guitarr guitarr
 
 backup:
-	$(COMPOSE) exec -T db pg_dump -U guitarr guitarr > $(FILE)
-	@echo "Saved $(FILE) (restore: $(COMPOSE) exec -T db psql -U guitarr guitarr < $(FILE))"
+	@mkdir -p $(dir $(BACKUP))
+	$(COMPOSE) exec -T db pg_dump -U guitarr --clean --if-exists guitarr > $(BACKUP).sql
+	$(COMPOSE) exec -T guitarr tar czf - -C /data --exclude=./cache --exclude='./users/*/cache' . > $(BACKUP)-files.tar.gz
+	@ls -lh $(BACKUP).sql $(BACKUP)-files.tar.gz | awk '{print "Saved " $$NF " (" $$5 ")"}'
+	@echo "Put it back with: make restore FROM=$(BACKUP)"
+
+# The app and the workers stop while the database is replaced; files in the backup are written over the volume's
+# (files added since then stay).
+restore:
+	@test -n "$(FROM)" -a -f "$(FROM).sql" || { echo "Usage: make restore FROM=backups/guitarr-<date> (no $(FROM).sql)"; exit 1; }
+	$(COMPOSE) stop guitarr worker
+	$(COMPOSE) exec -T db psql -q -v ON_ERROR_STOP=1 -U guitarr guitarr < $(FROM).sql
+	@if [ -f "$(FROM)-files.tar.gz" ]; then $(COMPOSE) run --rm --no-deps -T guitarr tar xzf - -C /data < $(FROM)-files.tar.gz; fi
+	$(COMPOSE) start guitarr worker
+	@echo "Restored $(FROM)"
+
+# Your local app's data (~/.guitarr) into an account of the web service in Docker.
+import:
+	@test -n "$(EMAIL)" || { echo "Usage: make import EMAIL=you@example.com [TAKES=1]"; exit 1; }
+	@mkdir -p backups
+	env -u GUITARR_DATABASE_URL $(PY) -m guitarr backup backups/local-$(NOW).zip $(if $(TAKES),--takes)
+	$(COMPOSE) exec -T guitarr guitarr user restore '$(EMAIL)' - < backups/local-$(NOW).zip
 
 login:
 	@test -n "$(EMAIL)" || { echo "Usage: make login EMAIL=you@example.com"; exit 1; }
 	@$(COMPOSE) exec guitarr guitarr user link '$(EMAIL)'
+
+user:
+	@test -n "$(EMAIL)" || { echo "Usage: make user EMAIL=you@example.com"; exit 1; }
+	@$(COMPOSE) exec guitarr guitarr user password '$(EMAIL)'

@@ -1,4 +1,5 @@
-"""Accounts for the web service: sign in with a one-time link sent by email, stay signed in with a cookie.
+"""Accounts for the web service: sign in with a one-time link sent by email, or with a password set on the
+server's console (`guitarr user password`); stay signed in with a cookie.
 
 Only SHA-256 hashes of the link and cookie tokens are stored, so a copy of the database can't be
 used to sign in. Without SMTP settings (local Docker Compose) the link is printed to the server
@@ -10,7 +11,9 @@ log instead of being emailed: `docker compose logs guitarr`.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -26,6 +29,9 @@ SESSION_DAYS = 30
 LINKS_PER_HOUR = 5                 # per email address
 COOKIE = "guitarr_session"
 BROWSER_COOKIE = "guitarr_login"   # marks the browser that asked for a link
+MIN_PASSWORD = 8
+MAX_FAILED = 10                    # wrong passwords in a row before a pause
+PAUSE_MINUTES = 15
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -69,10 +75,18 @@ def console_link(email, base_url: str = "http://localhost:8765") -> str:
     the account is created now if it's new. Only someone with access to the server can make one."""
     email = normalize_email(email)
     token = secrets.token_urlsafe(32)
+    ensure_user(email)
     with db.pool().connection() as conn:
-        conn.execute("INSERT INTO users (email) VALUES (%s) ON CONFLICT ((lower(email))) DO NOTHING", (email,))
         _insert_link(conn, token, email, None)
     return _link_url(base_url, token)
+
+
+def ensure_user(email) -> dict:
+    """The account of an email, made now if it's new: {id, email}."""
+    email = normalize_email(email)
+    with db.pool().connection() as conn:
+        conn.execute("INSERT INTO users (email) VALUES (%s) ON CONFLICT ((lower(email))) DO NOTHING", (email,))
+        return conn.execute("SELECT id::text AS id, email FROM users WHERE lower(email) = lower(%s)", (email,)).fetchone()
 
 
 def send_link(email: str, url: str) -> None:
@@ -138,10 +152,80 @@ def redeem_link(token: str) -> tuple[str, dict]:
             (row["email"],)).fetchone()
         if user.pop("blocked_at") is not None:
             raise CodedError("blocked", "This account is blocked")
-        session = secrets.token_urlsafe(32)
-        conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) "
-                     "VALUES (%s, %s, now() + make_interval(days => %s))", (_hash(session), user["id"], SESSION_DAYS))
+        session = _new_session(conn, user["id"])
     return session, user
+
+
+def _new_session(conn, user_id: str) -> str:
+    session = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) "
+                 "VALUES (%s, %s, now() + make_interval(days => %s))", (_hash(session), user_id, SESSION_DAYS))
+    return session
+
+
+# ---------------------------------------------------------------- passwords
+
+def _hash_password(password: str, salt: bytes | None = None, n: int = 2 ** 15, r: int = 8, p: int = 1) -> str:
+    salt = salt or secrets.token_bytes(16)
+    key = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=64 * 1024 ** 2, dklen=32)
+    b64 = lambda b: base64.b64encode(b).decode()
+    return f"scrypt${n}${r}${p}${b64(salt)}${b64(key)}"
+
+
+def _password_ok(password: str, stored: str) -> bool:
+    try:
+        _, n, r, p, salt, _key = stored.split("$")
+        again = _hash_password(password, base64.b64decode(salt), int(n), int(r), int(p))
+    except ValueError:
+        return False
+    return hmac.compare_digest(again, stored)
+
+
+_DUMMY = None
+
+
+def set_password(email, password: str) -> dict:
+    """Sets (or changes) an account's password; the account is made if it's new. Returns the user."""
+    email = normalize_email(email)
+    if len(password or "") < MIN_PASSWORD:
+        raise CodedError("short_password", f"The password needs at least {MIN_PASSWORD} characters")
+    with db.pool().connection() as conn:
+        return conn.execute(
+            "INSERT INTO users (email, password_hash) VALUES (%s, %s) ON CONFLICT ((lower(email))) "
+            "DO UPDATE SET password_hash = EXCLUDED.password_hash, failed_logins = 0, failed_at = NULL "
+            "RETURNING id::text AS id, email", (email, _hash_password(password))).fetchone()
+
+
+def sign_in_password(email, password: str) -> tuple[str, dict]:
+    """Email and password → (session token for the cookie, user). After MAX_FAILED wrong passwords in a row the
+    account waits PAUSE_MINUTES. A wrong email and a wrong password get the same answer."""
+    global _DUMMY
+    email = normalize_email(email)
+    error = None
+    with db.pool().connection() as conn:
+        user = conn.execute(
+            "SELECT id::text AS id, email, password_hash, blocked_at, failed_logins, "
+            "failed_at > now() - make_interval(mins => %s) AS recent FROM users WHERE lower(email) = lower(%s) FOR UPDATE",
+            (PAUSE_MINUTES, email)).fetchone()
+        if user is None or not user["password_hash"]:
+            _DUMMY = _DUMMY or _hash_password("guitarr")
+            _password_ok(password or "", _DUMMY)               # the same time as a real check
+            error = ("bad_password", "Wrong email or password")
+        elif user["recent"] and user["failed_logins"] >= MAX_FAILED:
+            error = ("too_many_attempts", f"Too many wrong passwords; try again in {PAUSE_MINUTES} minutes")
+        elif not _password_ok(password or "", user["password_hash"]):
+            conn.execute("UPDATE users SET failed_logins = CASE WHEN failed_at > now() - make_interval(mins => %s) "
+                         "THEN failed_logins + 1 ELSE 1 END, failed_at = now() WHERE id = %s", (PAUSE_MINUTES, user["id"]))
+            error = ("bad_password", "Wrong email or password")
+        elif user["blocked_at"] is not None:
+            error = ("blocked", "This account is blocked")
+        else:
+            conn.execute("UPDATE users SET failed_logins = 0, failed_at = NULL, last_login = now() WHERE id = %s",
+                         (user["id"],))
+            session = _new_session(conn, user["id"])
+    if error:                                                  # after the commit: the failed attempt is counted
+        raise CodedError(*error)
+    return session, dict(id=user["id"], email=user["email"])
 
 
 def user_for(session: str | None) -> dict | None:

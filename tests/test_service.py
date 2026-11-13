@@ -84,6 +84,53 @@ def test_a_link_made_on_the_console(links, monkeypatch, capsys):
     assert c.get("/api/auth/me").json()["user"]["email"] == "dev@example.com"
 
 
+def test_password_sign_in(links, monkeypatch, capsys):
+    """make user EMAIL=…: the password is asked on the server's console; the page signs in with it."""
+    import io
+    from guitarr import cli
+    monkeypatch.setattr("sys.stdin", io.StringIO("correct horse\n"))
+    cli.main(["user", "password", "Pat@example.com"])
+    assert "Password set for Pat@example.com" in capsys.readouterr().out
+    c = TestClient(app)
+    wrong = c.post("/api/auth/password", json=dict(email="pat@example.com", password="nope-nope"))
+    assert wrong.status_code == 400 and wrong.json()["detail"]["code"] == "bad_password"
+    nobody = c.post("/api/auth/password", json=dict(email="who@example.com", password="correct horse"))
+    assert nobody.json()["detail"]["code"] == "bad_password"                    # the same answer
+    assert c.get("/api/progress").status_code == 401
+    assert c.post("/api/auth/password", json=dict(email="pat@example.com", password="correct horse")).status_code == 200
+    assert c.get("/api/auth/me").json()["user"]["email"] == "Pat@example.com"
+    # a sign-in link still works for the same account
+    TestClient(app).post("/api/auth/link", json=dict(email="pat@example.com"))
+    assert "pat@example.com" in links
+
+
+def test_wrong_passwords_pause_the_account(links):
+    accounts.set_password("q@example.com", "right-password")
+    c = TestClient(app)
+    for _ in range(accounts.MAX_FAILED):
+        assert c.post("/api/auth/password", json=dict(email="q@example.com", password="wrong")).json()["detail"]["code"] == "bad_password"
+    r = c.post("/api/auth/password", json=dict(email="q@example.com", password="right-password"))
+    assert r.json()["detail"]["code"] == "too_many_attempts"                    # even the right one, for a while
+    accounts.set_password("q@example.com", "new-password")                      # setting it again lifts the pause
+    assert c.post("/api/auth/password", json=dict(email="q@example.com", password="new-password")).status_code == 200
+
+
+def test_short_passwords_and_blocked_accounts(links):
+    import pytest as _pytest
+    from guitarr import admin
+    from guitarr.errors import CodedError
+    with _pytest.raises(CodedError) as e:
+        accounts.set_password("s@example.com", "short")
+    assert e.value.code == "short_password"
+    u = accounts.set_password("s@example.com", "long-enough")
+    admin_user = accounts.set_password("boss@example.com", "long-enough")
+    from guitarr import config
+    with config.use_user(admin_user["id"]):
+        admin.block(u["id"], True)
+    r = TestClient(app).post("/api/auth/password", json=dict(email="s@example.com", password="long-enough"))
+    assert r.json()["detail"]["code"] == "blocked"
+
+
 def test_too_many_links_are_refused(links):
     c = TestClient(app)
     for _ in range(accounts.LINKS_PER_HOUR):
@@ -259,3 +306,25 @@ def test_practice_with_audio_from_the_browser(links):
     # someone else can't feed (or see) Ana's session
     bob = signed_in(links, "bob@example.com")
     assert bob.get("/api/live/state").json() == dict(active=False)
+
+
+
+def test_the_local_apps_data_moves_into_an_account(links, pg_url, monkeypatch, tmp_path, capsys):
+    """make import: `guitarr backup` saves the local app's folder, `guitarr user restore` puts it in an account."""
+    import json
+    from guitarr import cli, config
+    local = tmp_path / "local"
+    (local / "songs").mkdir(parents=True)
+    (local / "songs" / "riff.gp5").write_bytes(b"gp5")
+    (local / "progress.json").write_text(json.dumps(dict(xp=777)))
+    monkeypatch.delenv("GUITARR_DATABASE_URL")
+    with config.use_home(local):
+        cli.main(["backup", str(tmp_path / "local.zip")])
+    monkeypatch.setenv("GUITARR_DATABASE_URL", pg_url)
+    with pytest.raises(SystemExit):
+        cli.main(["backup", str(tmp_path / "again.zip")])                  # not on the web service
+    cli.main(["user", "restore", "mover@example.com", str(tmp_path / "local.zip")])
+    assert "into mover@example.com's account" in capsys.readouterr().out
+    c = signed_in(links, "mover@example.com")
+    assert c.get("/api/progress").json()["xp"] == 777
+    assert "riff.gp5" in str(c.get("/api/songs").json())
