@@ -3,6 +3,7 @@
 // schedules are played here, on the same audio clock as the input.
 import { api } from "./ui.js";
 import { t } from "./i18n.js";
+import { useOutput } from "./output.js";
 
 let current = null;
 // asked once, up front, so starting to listen doesn't wait for another round trip
@@ -80,6 +81,7 @@ export async function openInput({ deviceId, channel } = {}) {
   }
   const ctx = new AudioContext({ latencyHint: "interactive" });
   try {
+    await useOutput(ctx);                       // the clicks and the backing play here
     await ctx.audioWorklet.addModule("/static/lib/stream-worklet.js");
   } catch (e) { stream.getTracks().forEach(tr => tr.stop()); ctx.close(); throw e; }
   const src = ctx.createMediaStreamSource(stream);

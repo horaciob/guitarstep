@@ -236,7 +236,8 @@
       <h2 data-i18n="settings.audio">Audio</h2>
       <label class="field"><span data-i18n="settings.input">Input (your interface / USB cable)</span><select id="sDevice"></select></label>
       <label class="field" id="sChannelWrap"><span data-i18n="settings.channel">Input channel</span><select id="sChannel"></select></label>
-      <label class="field"><span data-i18n="settings.output">Metronome output</span><select id="sOutput"></select></label>
+      <label class="field"><span id="sOutputLabel" data-i18n="settings.output">Metronome output</span><select id="sOutput"></select>
+        <small class="muted" id="sOutputHint" hidden></small></label>
       <details class="adv">
         <summary data-i18n="settings.fine_tune">Fine-tune detection</summary>
         <label class="field"><span><span data-i18n="settings.gate">Noise gate</span>: <b id="sGateVal"></b></span><input type="range" id="sGate" min="-80" max="-20" step="1">

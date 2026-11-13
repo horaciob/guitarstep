@@ -406,6 +406,8 @@
    "n_channels_other": "{{count}} canales",
    "looks_like_interface": "parece tu interfaz",
    "system_output": "(la del sistema)",
+   "output_browser": "Salida (metrónomo, acompañamiento, el sonido del amplificador)",
+   "output_unsupported": "Este navegador suena por la salida del sistema: cambiala en la configuración de sonido del sistema (Chrome y Edge pueden elegirla acá).",
    "saved_in": "Se guarda en {{path}}",
    "saved": "Ajustes guardados",
    "cal_pulse": "Agarrá el pulso… {{beat}}/{{total}}",

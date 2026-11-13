@@ -406,6 +406,8 @@
    "n_channels_other": "{{count}} channels",
    "looks_like_interface": "looks like your interface",
    "system_output": "(system output)",
+   "output_browser": "Output (metronome, backing, the amp's sound)",
+   "output_unsupported": "This browser plays through the system's output: change it in your system's sound settings (Chrome and Edge can choose it here).",
    "saved_in": "Saved in {{path}}",
    "saved": "Settings saved",
    "cal_pulse": "Catch the pulse… {{beat}}/{{total}}",

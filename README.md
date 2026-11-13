@@ -151,7 +151,8 @@ succeed. `GUITARR_PORT=8766` in `.env` moves it to another port (e.g. while the 
   browser (someone could send you a link to their own account).
 - **Audio:** your browser captures the guitar (the clean input, without the tone rig) and streams it to the
   server, which grades it. Choose your interface or USB cable, and the channel the guitar is on, in Settings →
-  Input (or in the setup); the choice is kept in that browser. The metronome clicks (and a chart's bass & drums) play in the browser, so this works
+  Input (or in the setup), and where the metronome, the backing and the amp sound in Settings → Output (Chrome
+  and Edge; other browsers use the system's output). Both choices are kept in that browser. The metronome clicks (and a chart's bass & drums) play in the browser, so this works
   on macOS, Windows and Linux. The tuner, the signal check and the latency calibration use the browser's input
   too; a calibration is kept for that input (else the browser's own latency estimate is used). Browsers open
   the microphone only on `https://` or on `localhost`.

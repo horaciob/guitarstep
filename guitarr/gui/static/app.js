@@ -2,6 +2,7 @@
    Dependency-free ES module: vanilla JS + canvas + SVG. The router (main.js) calls
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
+import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
 import { browserInputs, chooseInput, chosenInput, inputSocket, isService, lastInputName, sourceName, startCalibration, startLive } from "./lib/browser-input.js";
 import { $, $$, api, esc, instrument, loadInstrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
@@ -976,9 +977,9 @@ async function loadSettings() {
   Settings.browser = !!dv.browser;
   const a = cfg.audio;
   let device = a.device, channel = a.channel || 1;
-  if (dv.browser) {          // web service: this browser's inputs, chosen here (kept in this browser)
-    $("#sOutput").closest(".field").hidden = true;
+  if (dv.browser) {          // web service: this browser's inputs and outputs, chosen here (kept in this browser)
     try { dv = { ...dv, ...(await browserInputs()) }; } catch (e) { toast(e.message); }
+    dv.outputs = await browserOutputs().catch(() => []);
     const c = chosenInput();
     device = dv.inputs.some(d => d.index === c.deviceId) ? c.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index;
     channel = c.deviceId === device ? c.channel || 1 : 1;
@@ -989,8 +990,14 @@ async function loadSettings() {
   $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${esc(d.index)}">${esc(d.name)}${d.index === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
   if (device != null) $("#sDevice").value = dv.browser || typeof device === "number" ? device : (dv.inputs.find(d => d.name === device) || {}).index;
   fillChannels(channel);
-  $("#sOutput").innerHTML = `<option value="">${esc(t("settings.system_output"))}</option>` + dv.outputs.map(d => `<option value="${d.index}">${esc(d.name)}</option>`).join("");
-  $("#sOutput").value = a.output_device ?? "";
+  $("#sOutput").innerHTML = `<option value="">${esc(t("settings.system_output"))}</option>` +
+    dv.outputs.map(d => `<option value="${esc(dv.browser ? d.id : d.index)}">${esc(d.name)}</option>`).join("");
+  $("#sOutputLabel").dataset.i18n = dv.browser ? "settings.output_browser" : "settings.output";   // kept on a language change
+  $("#sOutputLabel").textContent = t($("#sOutputLabel").dataset.i18n);
+  $("#sOutput").disabled = dv.browser && !canChooseOutput();
+  $("#sOutputHint").hidden = !$("#sOutput").disabled;
+  $("#sOutputHint").textContent = t("settings.output_unsupported");
+  $("#sOutput").value = dv.browser ? (dv.outputs.some(d => d.id === chosenOutput().deviceId) ? chosenOutput().deviceId : "") : a.output_device ?? "";
   $("#sGate").value = a.gate_db ?? -50; $("#sGateVal").textContent = $("#sGate").value + " dB";
   $("#sSens").value = a.sensitivity ?? 1; $("#sSensVal").textContent = sensLabel(+$("#sSens").value);
   $("#sLatency").value = a.latency_ms ?? 0;
@@ -1043,7 +1050,12 @@ $("#sChannel").addEventListener("change", () => {
   if (Settings.browser) chooseBrowserInput(Settings.devices, $("#sDevice").value, $("#sChannel").value); else saveSettings();
   restartTest();
 });
-$("#sOutput").addEventListener("change", saveSettings);
+$("#sOutput").addEventListener("change", () => {
+  if (!Settings.browser) return saveSettings();
+  const o = $("#sOutput").selectedOptions[0];
+  chooseOutput($("#sOutput").value ? { deviceId: $("#sOutput").value, name: o ? o.textContent : "" } : {});
+  $("#sState").innerHTML = `<span class="ok">✓ ${esc(t("settings.saved"))}</span>`;
+});
 $("#sLatency").addEventListener("change", saveSettings);
 $("#sGate").addEventListener("input", () => { $("#sGateVal").textContent = $("#sGate").value + " dB"; setGate($("#sMeter"), +$("#sGate").value); });
 $("#sGate").addEventListener("change", saveSettings);

@@ -1,5 +1,6 @@
 // Shared view helpers: DOM, API, toasts, chord diagrams and sound.
 import { errorText, t } from "./i18n.js";
+import { useOutput } from "./output.js";
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -154,7 +155,7 @@ export function bindChordSvg(el, ch) {
 // ------------------------------------------------------------------ sound (Karplus-Strong in Web Audio)
 let ctx = null;
 export function audioCtx() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); useOutput(ctx); }
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }

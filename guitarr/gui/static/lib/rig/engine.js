@@ -2,6 +2,7 @@
 // Runs in the browser (Web Audio) and keeps running while you move around the app, so you can
 // practice with your sound. The listener in Python always hears the clean input.
 import { api, instrument } from "../ui.js";
+import { useOutput } from "../output.js";
 import { biquad, dbToGain, gainNode, ramp } from "./dsp.js";
 import { buildAmp, buildCab, buildGuitar, EFFECTS } from "./effects.js";
 import { defaultRig, normalize } from "./presets.js";
@@ -232,6 +233,7 @@ class Rig extends EventTarget {
   async ensureCtx() {
     if (this.ctx) return;
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+    await useOutput(ctx);
     await ctx.audioWorklet.addModule(WORKLETS);
     this.ctx = ctx;
     this.buildFixed();
