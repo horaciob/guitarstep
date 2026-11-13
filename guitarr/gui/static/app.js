@@ -2,7 +2,7 @@
    Dependency-free ES module: vanilla JS + canvas + SVG. The router (main.js) calls
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
-import { inputSocket, isService, lastInputName, sourceName, startCalibration, startLive } from "./lib/browser-input.js";
+import { browserInputs, chooseInput, chosenInput, inputSocket, isService, lastInputName, sourceName, startCalibration, startLive } from "./lib/browser-input.js";
 import { $, $$, api, esc, instrument, loadInstrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
@@ -879,7 +879,7 @@ function drawHistChart(ss) {
 }
 
 // ------------------------------------------------------------------ settings
-const Settings = { devices: [], saved: {}, test: null, timer: null };
+const Settings = { devices: [], saved: {}, test: null, timer: null, browser: false };
 
 // ------------------------------------------------------------------ instrument: tuning and handedness
 async function loadInstrumentPanel() {
@@ -971,14 +971,24 @@ async function loadSettings() {
   loadInstrumentPanel();
   loadSources();
   loadLatency();
-  const [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
+  let [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
   if (dv.error) toast(dv.error);
+  Settings.browser = !!dv.browser;
+  const a = cfg.audio;
+  let device = a.device, channel = a.channel || 1;
+  if (dv.browser) {          // web service: this browser's inputs, chosen here (kept in this browser)
+    $("#sOutput").closest(".field").hidden = true;
+    try { dv = { ...dv, ...(await browserInputs()) }; } catch (e) { toast(e.message); }
+    const c = chosenInput();
+    device = dv.inputs.some(d => d.index === c.deviceId) ? c.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index;
+    channel = c.deviceId === device ? c.channel || 1 : 1;
+    if (device != null && c.deviceId !== device) chooseBrowserInput(dv.inputs, device, channel);
+  }
   Settings.devices = dv.inputs;
   Settings.saved = cfg.saved;
-  const a = cfg.audio;
-  $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${d.index}">${esc(d.name)}${d.index === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
-  if (a.device != null) $("#sDevice").value = typeof a.device === "number" ? a.device : (dv.inputs.find(d => d.name === a.device) || {}).index;
-  fillChannels(a.channel || 1);
+  $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${esc(d.index)}">${esc(d.name)}${d.index === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
+  if (device != null) $("#sDevice").value = dv.browser || typeof device === "number" ? device : (dv.inputs.find(d => d.name === device) || {}).index;
+  fillChannels(channel);
   $("#sOutput").innerHTML = `<option value="">${esc(t("settings.system_output"))}</option>` + dv.outputs.map(d => `<option value="${d.index}">${esc(d.name)}</option>`).join("");
   $("#sOutput").value = a.output_device ?? "";
   $("#sGate").value = a.gate_db ?? -50; $("#sGateVal").textContent = $("#sGate").value + " dB";
@@ -986,6 +996,12 @@ async function loadSettings() {
   $("#sLatency").value = a.latency_ms ?? 0;
   $("#sMeterBox").innerHTML = meterHtml("sMeter", +$("#sGate").value);
   $("#sState").textContent = t("settings.autosave", { path: cfg.path });
+}
+
+function chooseBrowserInput(inputs, deviceId, channel) {
+  const d = inputs.find(x => x.index === deviceId);
+  chooseInput({ deviceId, name: d ? d.name : "", channel: +channel || 1 });
+  refreshDevicePill();
 }
 
 function fillChannels(cur) {
@@ -1004,6 +1020,9 @@ function saveSettings() {
   Settings.timer = setTimeout(async () => {
     const body = { ...Settings.saved, device: $("#sDevice").value, channel: $("#sChannel").value, output_device: $("#sOutput").value,
                    gate_db: $("#sGate").value, sensitivity: $("#sSens").value, latency_ms: $("#sLatency").value };
+    if (Settings.browser) {    // the input is chosen in this browser, not on the server
+      for (const k of ["device", "channel", "output_device"]) if (k in Settings.saved) body[k] = Settings.saved[k]; else delete body[k];
+    }
     if (String(Settings.saved.device) !== body.device) delete body.samplerate;
     try {
       const r = await api("/api/config", { json: body });
@@ -1015,8 +1034,15 @@ function saveSettings() {
   }, 350);
 }
 
-$("#sDevice").addEventListener("change", () => { fillChannels(1); saveSettings(); restartTest(); });
-$("#sChannel").addEventListener("change", () => { saveSettings(); restartTest(); });
+$("#sDevice").addEventListener("change", () => {
+  fillChannels(1);
+  if (Settings.browser) chooseBrowserInput(Settings.devices, $("#sDevice").value, 1); else saveSettings();
+  restartTest();
+});
+$("#sChannel").addEventListener("change", () => {
+  if (Settings.browser) chooseBrowserInput(Settings.devices, $("#sDevice").value, $("#sChannel").value); else saveSettings();
+  restartTest();
+});
 $("#sOutput").addEventListener("change", saveSettings);
 $("#sLatency").addEventListener("change", saveSettings);
 $("#sGate").addEventListener("input", () => { $("#sGateVal").textContent = $("#sGate").value + " dB"; setGate($("#sMeter"), +$("#sGate").value); });
@@ -1128,7 +1154,11 @@ async function refreshDevicePill() {
     const [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
     const a = cfg.audio;
     const d = dv.inputs.find(x => x.index === a.device || x.name === a.device);
-    if (dv.browser) { $("#deviceName").textContent = t("account.browser_input"); return; }
+    if (dv.browser) {
+      const c = chosenInput();
+      $("#deviceName").textContent = c.name ? t("settings.device_pill", { name: c.name, ch: c.channel || 1 }) : t("account.browser_input");
+      return;
+    }
     $("#deviceName").textContent = d ? t("settings.device_pill", { name: d.name, ch: a.channel || 1 }) : t("settings.default_input");
   } catch { $("#deviceName").textContent = t("settings.no_audio"); }
 }

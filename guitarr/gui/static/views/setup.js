@@ -3,6 +3,7 @@ import { t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, instrument, markOnboarded, noteName, toast } from "../lib/ui.js";
 import { icon } from "../lib/icons.js";
 import { levelVerdict, meterHtml, openInput, setMeter } from "../lib/input.js";
+import { browserInputs, chooseInput, chosenInput } from "../lib/browser-input.js";
 
 // open strings of your tuning, lowest first: [midi, string number, name]
 const openStrings = () => instrument.strings.map((m, i) => [m, i + 1, noteName(m)]).reverse();
@@ -12,16 +13,22 @@ const STEPS = ["welcome", "input", "tune", "done"];
 let input = null, retry = null;
 
 export async function mount(el, { params }) {
-  const [dv, cfg, course] = await Promise.all([
+  let [dv, cfg, course] = await Promise.all([
     api("/api/devices").catch(() => ({ inputs: [], outputs: [] })), api("/api/config"), api("/api/course")]);
   const firstLesson = course.levels[0] && course.levels[0].lessons[0];
+  // web service: this browser's inputs, and the choice is kept in this browser
+  const chosen = dv.browser ? chosenInput() : null;
+  if (dv.browser) {
+    try { dv = { ...dv, ...(await browserInputs()) }; } catch { /* microphone blocked: the meter says so */ }
+  }
   const st = {
     step: STEPS.includes(params.step) ? params.step : "welcome",
-    device: cfg.saved.device ?? dv.suggested ?? (dv.inputs[0] && dv.inputs[0].index),
-    channel: cfg.saved.channel || 1,
+    device: dv.browser ? (dv.inputs.some(d => d.index === chosen.deviceId) ? chosen.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index)
+      : cfg.saved.device ?? dv.suggested ?? (dv.inputs[0] && dv.inputs[0].index),
+    channel: (dv.browser ? chosen.channel : cfg.saved.channel) || 1,
     tuned: new Set(),
   };
-  if (typeof st.device === "string") st.device = (dv.inputs.find(d => d.name === st.device) || {}).index ?? st.device;
+  if (!dv.browser && typeof st.device === "string") st.device = (dv.inputs.find(d => d.name === st.device) || {}).index ?? st.device;
 
   const frame = body => {
     const i = STEPS.indexOf(st.step);
@@ -61,7 +68,7 @@ export async function mount(el, { params }) {
       <p class="lead">${esc(t("setup.input_lead"))}</p>
       ${devs.length ? `<div class="dev-list" role="radiogroup" aria-label="${esc(t("settings.input"))}">${devs.map(d => {
         const builtin = d.index !== dv.suggested && /micro|built-in|integrad|internal/i.test(d.name);
-        return `<button class="dev${d.index === st.device ? " on" : ""}" role="radio" aria-checked="${d.index === st.device}" data-i="${d.index}">
+        return `<button class="dev${d.index === st.device ? " on" : ""}" role="radio" aria-checked="${d.index === st.device}" data-i="${esc(d.index)}">
           ${icon(builtin ? "mic" : "plug", 20)}<span><b>${esc(d.name)}</b><small class="muted">${esc(t("settings.n_channels", { count: d.channels }))}${builtin ? " · " + esc(t("setup.builtin_hint")) : ""}</small></span>
           ${d.index === dv.suggested ? `<em class="pill ok">${esc(t("setup.recommended"))}</em>` : ""}</button>`;
       }).join("")}</div>` : `<p class="callout">${esc(t("setup.no_inputs"))}</p>`}
@@ -75,11 +82,16 @@ export async function mount(el, { params }) {
       <div class="setup-actions"><button class="btn ghost" id="back">← ${esc(t("common.back"))}</button>
         <a class="btn ghost" href="#/practice?demo=1" id="nogtr">${esc(t("setup.no_guitar"))}</a>
         <button class="btn primary" id="next" ${devs.length ? "" : "disabled"}>${esc(t("setup.use_input"))} →</button></div>`);
-    $$(".dev", el).forEach(b => b.onclick = () => { st.device = +b.dataset.i; st.channel = 1; close(); pickInput(); });
+    $$(".dev", el).forEach(b => b.onclick = () => { st.device = dv.browser ? b.dataset.i : +b.dataset.i; st.channel = 1; close(); pickInput(); });
     $$("#ch button", el).forEach(b => b.onclick = () => { st.channel = +b.dataset.c; close(); pickInput(); });
     $("#back", el).onclick = () => go("welcome");
     $("#nogtr", el).onclick = () => markOnboarded();
     $("#next", el).onclick = async () => {
+      if (dv.browser) {
+        chooseInput({ deviceId: st.device, name: (devs.find(d => d.index === st.device) || {}).name || "", channel: st.channel });
+        window.dispatchEvent(new CustomEvent("guitarr:device"));
+        return go("tune");
+      }
       try {
         const saved = { ...cfg.saved, device: st.device, channel: st.channel };
         if (cfg.saved.device !== st.device) delete saved.samplerate;   // the old rate may not fit the new device

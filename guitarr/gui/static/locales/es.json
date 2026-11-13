@@ -125,6 +125,7 @@
    "job_failed": "Eso no salió; probá de nuevo.",
    "no_job": "Ese trabajo ya no existe.",
    "no_microphone": "El navegador bloqueó la entrada de audio. Permitila en la barra de direcciones y probá de nuevo.",
+   "input_missing": "La entrada elegida en Ajustes no está conectada: conectala, o elegí otra en Ajustes",
    "generic": "Algo salió mal",
    "bad_filename": "Nombre de archivo inválido",
    "song_not_found": "No encontré la canción",

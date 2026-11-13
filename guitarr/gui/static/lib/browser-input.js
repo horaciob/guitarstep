@@ -19,22 +19,75 @@ export function lastInputName() {
   try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; }
 }
 
-/** Opens the input: { ctx, sr, name, latency_ms, onBlock(fn), close() }. Blocks are { start, samples, t0 }. */
-export async function openInput() {
+// The input chosen in this browser (Settings, or the setup): { deviceId, name, channel }. Device ids belong to this
+// site in this browser, so the choice is kept here, not on the server.
+const CHOICE_KEY = "guitarr.input";
+
+export function chosenInput() {
+  try { return JSON.parse(localStorage.getItem(CHOICE_KEY) || "{}") || {}; } catch { return {}; }
+}
+
+export function chooseInput(choice) {
+  try { localStorage.setItem(CHOICE_KEY, JSON.stringify(choice)); } catch { /* private mode */ }
+}
+
+const noMicrophone = e => Object.assign(new Error(t("errors.no_microphone")), { code: "no_microphone", cause: e });
+const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+async function channelsOf(deviceId) {
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { ...RAW, deviceId: { exact: deviceId }, channelCount: { ideal: 8 } } });
+  const tr = s.getAudioTracks()[0];
+  const caps = tr.getCapabilities ? tr.getCapabilities() : {};
+  const n = (caps.channelCount && caps.channelCount.max) || tr.getSettings().channelCount || 1;
+  s.getTracks().forEach(x => x.stop());
+  return Math.max(1, Math.min(n, 8));
+}
+
+/** This browser's audio inputs, shaped like the server's devices: [{ index: deviceId, name, channels }], and the
+ *  one that looks like an interface or USB cable (`suggested`). Asks for the microphone once, so names are known. */
+export async function browserInputs() {
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (!devs.some(d => d.kind === "audioinput" && d.label)) {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(x => x.stop()); } catch (e) { throw noMicrophone(e); }
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  const ins = devs.filter(d => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
+  const inputs = [];
+  for (const d of ins) {
+    let channels = 1;
+    try { channels = await channelsOf(d.deviceId); } catch { /* busy or gone: list it anyway */ }
+    inputs.push({ index: d.deviceId, name: d.label || t("account.browser_input"), channels });
+  }
+  const builtin = d => /micro|built-in|integrad|internal|webcam|camera|airpods|headset/i.test(d.name);
+  const suggested = (inputs.find(d => !builtin(d)) || {}).index ?? null;
+  return { inputs, suggested };
+}
+
+/** Opens the input: { ctx, sr, name, latency_ms, onBlock(fn), close() }. Blocks are { start, samples, t0 }.
+ *  `deviceId` and `channel` (1-based) default to this browser's choice; without one, the browser's default input. */
+export async function openInput({ deviceId, channel } = {}) {
+  const choice = chosenInput();
+  deviceId = deviceId || choice.deviceId || null;
+  const want = Math.max(1, +(channel || choice.channel || 1));
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+      ...RAW, channelCount: { ideal: Math.max(2, want) }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
   } catch (e) {
-    throw Object.assign(new Error(t("errors.no_microphone")), { code: "no_microphone", cause: e });
+    if (deviceId && (e.name === "OverconstrainedError" || e.name === "NotFoundError"))
+      throw Object.assign(new Error(t("errors.input_missing")), { code: "input_missing", cause: e });
+    throw noMicrophone(e);
   }
   const ctx = new AudioContext({ latencyHint: "interactive" });
   try {
     await ctx.audioWorklet.addModule("/static/lib/stream-worklet.js");
   } catch (e) { stream.getTracks().forEach(tr => tr.stop()); ctx.close(); throw e; }
   const src = ctx.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(ctx, "stream-capture", { numberOfOutputs: 0 });
   const track = stream.getAudioTracks()[0], settings = track.getSettings();
+  // the guitar's channel of the interface, as it is (no mixing of the channels)
+  const n = Math.max(1, settings.channelCount || 1);
+  const node = new AudioWorkletNode(ctx, "stream-capture", { numberOfOutputs: 0, channelCount: n,
+    channelCountMode: "explicit", channelInterpretation: "discrete", processorOptions: { channel: Math.min(want, n) - 1 } });
   try { localStorage.setItem(NAME_KEY, track.label || ""); } catch { /* private mode */ }
   // what the listener subtracts: input latency plus output latency (you play along with the clicks)
   const latency_ms = 1000 * ((settings.latency || 0) + (ctx.baseLatency || 0) + (ctx.outputLatency || 0));
@@ -74,7 +127,8 @@ export function inputSocket(path, params = {}) {
   let input = null;
   if (!params.simulate) ws.addEventListener("open", async () => {
     if (!(await isService())) return;
-    try { input = await openInput(); } catch (e) {
+    // a device being tried (setup, Settings) before it's chosen
+    try { input = await openInput({ deviceId: params.device, channel: params.channel }); } catch (e) {
       ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ error: { code: e.code || "audio", message: e.message } }) }));
       ws.close();
       return;
