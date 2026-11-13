@@ -14,7 +14,7 @@ It runs two ways:
 - **As a web service** (accounts, Postgres, the guitar captured by the browser): `cp .env.example .env`, then
   `make up` → http://localhost:8765. With a domain, `make up HTTPS=1` puts it on the internet with https.
 
-`make` lists every command.
+`make` lists every command; [docs/commands.md](docs/commands.md) has them all in tables, with and without Docker.
 
 ---
 
@@ -117,7 +117,7 @@ guitarr gui                      # opens http://127.0.0.1:8765
 
 Dependency versions are pinned in `pyproject.toml` and `requirements.txt`: basic-pitch, librosa and NumPy often break between releases.
 
-**The `make` commands** (`make` alone lists them):
+**The `make` commands** (`make` alone lists them; every command and option: [docs/commands.md](docs/commands.md)):
 
 | | Local app | Web service in Docker | Web service outside Docker |
 |---|---|---|---|

@@ -1,4 +1,5 @@
-# guitarr: the local app (.venv) and the web service (Docker Compose). `make` lists the commands.
+# guitarr: the local app (.venv) and the web service (Docker Compose). `make` lists the commands;
+# docs/commands.md has them all, with their options.
 #
 # Local app:   make install · make run · make stop · make test
 # Web service: make up · make login EMAIL=… · make down · make logs · make migrate         (HTTPS=1: behind Caddy, compose.https.yaml)
@@ -56,6 +57,8 @@ help:
 	@echo "  make worker            an extra job worker (foreground)"
 	@echo "  make login-local EMAIL=you@example.com   a sign-in link for it"
 	@echo "  DATABASE_URL=... to use another Postgres"
+	@echo ""
+	@echo "Every command and option: docs/commands.md"
 
 # ---------------------------------------------------------------- local app
 
