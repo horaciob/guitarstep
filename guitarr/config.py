@@ -119,6 +119,19 @@ def _table(name: str, d: dict) -> list[str]:
     return lines + [""]
 
 
+_editing = None
+
+
+def editing():
+    """Hold it around a read-modify-write of the settings: `with config.editing(): d = load(); …; save(d)`.
+    (A store.Lock, made on first use because store imports this module.)"""
+    global _editing
+    if _editing is None:
+        from . import store
+        _editing = store.Lock("config")
+    return _editing
+
+
 def save(data: dict) -> None:
     from . import store
     store.write("config", data)
@@ -139,9 +152,10 @@ def to_toml(data: dict) -> str:
 
 
 def update_audio(**kw) -> dict:
-    data = load()
-    data["audio"].update({k: v for k, v in kw.items() if k in AUDIO_KEYS and v is not None})
-    save(data)
+    with editing():
+        data = load()
+        data["audio"].update({k: v for k, v in kw.items() if k in AUDIO_KEYS and v is not None})
+        save(data)
     return data["audio"]
 
 
@@ -156,10 +170,11 @@ def instrument_tuning() -> list[int]:
 
 
 def save_instrument(**kw) -> dict:
-    data = load()
-    data["instrument"] = {**INSTRUMENT_DEFAULTS, **data.get("instrument", {}),
-                          **{k: v for k, v in kw.items() if k in INSTRUMENT_DEFAULTS and v is not None}}
-    save(data)
+    with editing():
+        data = load()
+        data["instrument"] = {**INSTRUMENT_DEFAULTS, **data.get("instrument", {}),
+                              **{k: v for k, v in kw.items() if k in INSTRUMENT_DEFAULTS and v is not None}}
+        save(data)
     return data["instrument"]
 
 
@@ -172,8 +187,9 @@ def song_preset(path: Path | str) -> dict:
 
 
 def save_song_preset(path: Path | str, **kw) -> dict:
-    data = load()
-    preset = data["songs"].setdefault(song_key(path), {})
-    preset.update({k: v for k, v in kw.items() if k in SONG_KEYS and v is not None})
-    save(data)
+    with editing():
+        data = load()
+        preset = data["songs"].setdefault(song_key(path), {})
+        preset.update({k: v for k, v in kw.items() if k in SONG_KEYS and v is not None})
+        save(data)
     return preset

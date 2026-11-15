@@ -100,11 +100,39 @@ def read(name: str):
                            (config.user_id(), name)).fetchone()
     if row is not None:
         return row["data"]
+    if not _move_in(name):
+        return None
+    with _connection(name) as conn:
+        row = conn.execute("SELECT data FROM user_documents WHERE user_id = %s AND name = %s",
+                           (config.user_id(), name)).fetchone()
+    return row["data"] if row else None
+
+
+def _move_in(name: str) -> bool:
+    """Moves a document kept as a file before into the database; True if there was one. Its own transaction,
+    committed even if the caller's (holding the Lock) rolls back; another request may be moving it too."""
     old = _from_file(name)
-    if old is not None:           # kept as a file before: move it in
-        write(name, old)
+    if old is None:
+        return False
+    from psycopg.types.json import Jsonb
+    with db.pool().connection() as conn:
+        conn.execute("INSERT INTO user_documents (user_id, name, data) VALUES (%s, %s, %s) "
+                     "ON CONFLICT (user_id, name) DO NOTHING", (config.user_id(), name, Jsonb(_storable(name, old))))
+    try:
         path(name).rename(path(name).with_name(path(name).name + ".imported"))
-    return old
+    except FileNotFoundError:     # the other request moved it
+        pass
+    return True
+
+
+def lock_moving_in(conn, what: str) -> None:
+    """Held until conn's transaction ends: one request at a time moves the user's `what` files into the database."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{config.user_id()}:move-in:{what}",))
+
+
+def _storable(name: str, data):
+    """What a document holds in the database: the config as a TOML file can hold it (no None)."""
+    return tomllib.loads(config.to_toml(data)) if name == "config" else data
 
 
 def write(name: str, data) -> None:
@@ -113,7 +141,7 @@ def write(name: str, data) -> None:
         if not in_db():
             config.write_text_atomic(path(name), text)
             return
-        data = tomllib.loads(text)
+        data = _storable(name, data)
     elif not in_db():
         config.write_json(path(name), data)
         return

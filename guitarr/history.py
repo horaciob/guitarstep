@@ -51,6 +51,9 @@ def _import_folders() -> None:
     if not root.is_dir():
         return
     with db.pool().connection() as conn:
+        store.lock_moving_in(conn, "history")
+        if not root.is_dir():                  # another request moved it while we waited
+            return
         for p in sorted(root.glob("*/*.json")):
             try:
                 d = json.loads(p.read_text(encoding="utf-8"))

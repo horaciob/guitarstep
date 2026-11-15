@@ -206,6 +206,33 @@ def test_files_from_before_the_database_are_moved_in(links, pg_url):
     assert [h["sessions"] for h in c.get("/api/history").json()] == [1]      # moved once
 
 
+def test_a_document_moved_in_stays_when_the_request_fails(links, pg_url):
+    """Moving a file in is its own transaction: the request's error doesn't roll it back (the file is renamed)."""
+    import json
+    c = signed_in(links, "fail@example.com")
+    (uid,), = _db(pg_url, "SELECT id::text FROM users WHERE email = 'fail@example.com'")
+    home = config.user_home(uid)
+    home.mkdir(parents=True, exist_ok=True)
+    cats = [dict(id="mine", name="Mine", default_min=7, active=True)]
+    (home / "plan.json").write_text(json.dumps(dict(categories=cats, since="2025-01-01")))
+    r = c.put("/api/plan/categories/nope", json=dict(minutes=5))
+    assert r.json()["detail"]["code"] == "no_category"
+    assert (home / "plan.json.imported").exists()
+    assert "mine" in [x["id"] for x in c.get("/api/plan").json()["categories"]]
+
+
+def test_links_on_the_network_need_the_public_address(links, monkeypatch):
+    """The Host header is anyone's to set there: a link built from it could send its token elsewhere."""
+    from guitarr.gui import server
+    monkeypatch.delenv("GUITARR_PUBLIC_URL", raising=False)
+    monkeypatch.setattr(server, "ALLOWED_HOSTS", None)
+    r = TestClient(app).post("/api/auth/link", json=dict(email="host@example.com"), headers={"Host": "evil.example"})
+    assert r.json()["detail"]["code"] == "no_public_url" and "host@example.com" not in links
+    monkeypatch.setenv("GUITARR_PUBLIC_URL", "https://guitarr.example")
+    TestClient(app).post("/api/auth/link", json=dict(email="host@example.com"), headers={"Host": "evil.example"})
+    assert links["host@example.com"].startswith("https://guitarr.example/auth/verify?token=")
+
+
 def test_a_backup_moves_between_accounts(links, pg_url):
     from guitarr import history
     ana = signed_in(links, "ana@example.com")

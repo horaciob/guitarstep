@@ -260,6 +260,8 @@ def _user_charts() -> dict[str, str]:
         return {p.stem: p.read_text(encoding="utf-8") for p in sorted(user_dir().glob("*.txt"))} if user_dir().exists() else {}
     with db.pool().connection() as conn:
         if user_dir().is_dir():
+            store.lock_moving_in(conn, "charts")
+        if user_dir().is_dir():                # still there once it's ours to move
             for p in sorted(user_dir().glob("*.txt")):
                 _put_chart(conn, p.stem, p.read_text(encoding="utf-8"))
             user_dir().rename(user_dir().with_name(user_dir().name + ".imported"))

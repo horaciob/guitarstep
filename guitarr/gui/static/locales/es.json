@@ -119,6 +119,7 @@
    "challenge": "Desafío de la semana cumplido: {{what}}"
   },
   "errors": {
+   "no_public_url": "El servidor necesita su dirección (GUITARR_PUBLIC_URL) para mandar enlaces: avisale a quien lo administra.",
    "too_many_jobs": "Esperá a que termine lo que se está preparando.",
    "quota_exceeded": "Tu espacio está lleno: borrá tomas o canciones que no necesites.",
    "preparing": "Esta grabación todavía se está transcribiendo; probá en un rato.",

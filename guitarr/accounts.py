@@ -232,10 +232,15 @@ def user_for(session: str | None) -> dict | None:
     """The signed-in user of a cookie, or None."""
     if not session:
         return None
+    token = _hash(session)
     with db.pool().connection() as conn:
-        return conn.execute(
-            "UPDATE sessions s SET last_seen = now() FROM users u WHERE s.token_hash = %s AND s.expires_at > now() "
-            "AND u.id = s.user_id AND u.blocked_at IS NULL RETURNING u.id::text AS id, u.email", (_hash(session),)).fetchone()
+        row = conn.execute(
+            "SELECT u.id::text AS id, u.email, s.last_seen < now() - interval '5 minutes' AS stale FROM sessions s "
+            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = %s AND s.expires_at > now() AND u.blocked_at IS NULL",
+            (token,)).fetchone()
+        if row and row.pop("stale"):          # "last seen" is for the admin page: no write on every request
+            conn.execute("UPDATE sessions SET last_seen = now() WHERE token_hash = %s", (token,))
+    return row
 
 
 def sign_out(session: str | None) -> None:

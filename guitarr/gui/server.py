@@ -439,6 +439,16 @@ def _secure_cookies() -> bool:
     return (os.environ.get("GUITARR_PUBLIC_URL") or "").startswith("https://")
 
 
+def _public_base(request: Request) -> str:
+    """The address for links we send (sign-in, invitations). On the network the Host header is anyone's to set,
+    so a link built from it could send its token elsewhere: there it must come from GUITARR_PUBLIC_URL."""
+    if os.environ.get("GUITARR_PUBLIC_URL"):
+        return os.environ["GUITARR_PUBLIC_URL"]
+    if ALLOWED_HOSTS is None:
+        fail(500, "no_public_url", "The server needs GUITARR_PUBLIC_URL (its address) to send links")
+    return str(request.base_url)
+
+
 @app.post("/api/auth/link")
 def auth_link(body: dict, request: Request):
     """Emails a sign-in link (printed to the server log without SMTP settings)."""
@@ -446,7 +456,7 @@ def auth_link(body: dict, request: Request):
     import secrets
     _need_service()
     browser = request.cookies.get(accounts.BROWSER_COOKIE) or secrets.token_urlsafe(24)
-    accounts.request_link(body.get("email"), str(request.base_url), browser=browser)
+    accounts.request_link(body.get("email"), _public_base(request), browser=browser)
     r = JSONResponse(dict(ok=True))
     r.set_cookie(accounts.BROWSER_COOKIE, browser, max_age=accounts.LINK_MINUTES * 60, httponly=True,
                  samesite="lax", secure=_secure_cookies())
@@ -511,7 +521,7 @@ def class_overview():
 def class_invite(request: Request):
     from .. import classes
     _need_service()
-    return classes.invite(str(request.base_url))
+    return classes.invite(_public_base(request))
 
 
 @app.get("/api/class/invite/{code}")
@@ -1270,13 +1280,14 @@ def set_config(body: dict):
             audio[k] = None
         elif str(audio[k]).lstrip("-").isdigit():
             audio[k] = int(audio[k])
-    data = config.load()
-    for k, v in audio.items():
-        if v is None:
-            data["audio"].pop(k, None)
-        else:
-            data["audio"][k] = v
-    config.save(data)
+    with config.editing():
+        data = config.load()
+        for k, v in audio.items():
+            if v is None:
+                data["audio"].pop(k, None)
+            else:
+                data["audio"][k] = v
+        config.save(data)
     return get_config()
 
 
@@ -1386,7 +1397,7 @@ async def api_restore(file: UploadFile = File(...)):
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         fail(400, "backup_too_big", "The backup is too big")
-    quota.check(len(data))
+    quota.check(len(data) + backup.unpacked_size(data))     # its files, and the safety copy of what's there
     with S.lock:
         if S.session and S.session.running:
             fail(409, "busy", "Stop practicing first")
@@ -1772,10 +1783,11 @@ def save_preset(body: dict):
     for k in ("speed", "bpm", "first_beat"):
         kw[k] = _float(kw[k])
     kw["track"] = kw["track"] or None
-    data = config.load()
-    tone = data["songs"].get(song, {}).get("tone")           # set on the song's page: practice settings don't touch it
-    data["songs"][song] = {k: v for k, v in kw.items() if v is not None} | ({"tone": tone} if tone else {})
-    config.save(data)
+    with config.editing():
+        data = config.load()
+        tone = data["songs"].get(song, {}).get("tone")           # set on the song's page: practice settings don't touch it
+        data["songs"][song] = {k: v for k, v in kw.items() if v is not None} | ({"tone": tone} if tone else {})
+        config.save(data)
     return data["songs"][song]
 
 
@@ -1786,13 +1798,14 @@ def song_tone(name: str, body: dict):
     tone = str(body.get("tone") or "").strip()
     if tone and not re.fullmatch(r"[a-z0-9_]{1,40}", tone):
         fail(400, "bad_tone", "Unknown sound")
-    data = config.load()
-    entry = data["songs"].setdefault(_safe_name(name), {})
-    if tone:
-        entry["tone"] = tone
-    else:
-        entry.pop("tone", None)
-    config.save(data)
+    with config.editing():
+        data = config.load()
+        entry = data["songs"].setdefault(_safe_name(name), {})
+        if tone:
+            entry["tone"] = tone
+        else:
+            entry.pop("tone", None)
+        config.save(data)
     return dict(tone=tone or None)
 
 
@@ -1951,8 +1964,11 @@ def live_start(body: dict):
             finally:
                 span[1] = time.time()
 
+        sess.running = True             # now, not once the thread runs: the browser may attach before that
         S.thread = threading.Thread(target=config.in_this_context(run), daemon=True)
         S.thread.start()
+        if sess.remote:                 # a browser that never sends audio doesn't keep it busy
+            threading.Timer(15, lambda: sess.src.n or sess.stop()).start()
         if ctx["type"] in ("drill", "neck"):  # the chord-change minute and the neck game stop by themselves
             threading.Timer(ctx["seconds"] + 1.5, sess.stop).start()
     return dict(ok=True, events=len(sess.events), context=ctx, stream=sess.remote,
@@ -2061,6 +2077,30 @@ async def _send_readings(ws: WebSocket, th: threading.Thread, reading, every: fl
             recv.cancel()
 
 
+def _probe_session(first: dict, sr: int):
+    """The LiveSession of a probe (/ws/stream's "start"): its reference loaded, the settings read."""
+    from ..session import LiveOptions, LiveSession
+
+    ropts, ctx = ref_options(first)
+    try:
+        ref = _load(ropts)
+    except ReferenceError as e:
+        raise CodedError("reference", str(e))
+    except jobs.JobPending:
+        raise CodedError("preparing", "This recording is still being transcribed; try again in a while")
+    a = audio_settings()
+    chart = ropts.chart is not None
+    opts = LiveOptions(
+        mode=ctx.get("mode") or first.get("mode", "wait"),
+        speed=ctx.get("speed") or _float(first.get("speed")) or 1.0,
+        latency_ms=_float(first.get("latency_ms")) or 0.0, click=bool(first.get("click")),
+        gate_db=a["gate_db"] if a.get("gate_db") is not None else -50.0, sensitivity=a.get("sensitivity") or 1.0,
+        legato=not chart, count_extras=not chart, transpose=_int(first.get("transpose")) or 0,
+        timing_tol=0.09 if chart and (ropts.chart or {}).get("swing") else 0.06,
+    )
+    return LiveSession(ref, opts, src=StreamSource(sr))
+
+
 @app.websocket("/ws/stream")
 async def ws_stream(ws: WebSocket):
     """The guitar captured in the browser, graded here with the same listener.
@@ -2075,8 +2115,6 @@ async def ws_stream(ws: WebSocket):
     answered with a pong. The clicks to play come as {"type": "clicks", "clicks": [[t, accent]...]},
     in seconds of the stream (sample index / sr), appended as the session schedules them; with "backing"
     the bass & drums likewise as {"type": "backing", "items": [[t, "kick" | "snare" | "hat" | "bass:<midi>"]...]}."""
-    from ..session import LiveOptions, LiveSession
-
     await ws.accept()
     probe = False
     try:
@@ -2096,24 +2134,7 @@ async def ws_stream(ws: WebSocket):
             sr = _int(first.get("sr"))
             if not sr or not 8000 <= sr <= 192000:
                 raise CodedError("bad_start", "Send a start message with the sample rate first")
-            ropts, ctx = ref_options(first)
-            try:
-                ref = _load(ropts)
-            except ReferenceError as e:
-                raise CodedError("reference", str(e))
-            except jobs.JobPending:
-                raise CodedError("preparing", "This recording is still being transcribed; try again in a while")
-            a = audio_settings()
-            chart = ropts.chart is not None
-            opts = LiveOptions(
-                mode=ctx.get("mode") or first.get("mode", "wait"),
-                speed=ctx.get("speed") or _float(first.get("speed")) or 1.0,
-                latency_ms=_float(first.get("latency_ms")) or 0.0, click=bool(first.get("click")),
-                gate_db=a["gate_db"] if a.get("gate_db") is not None else -50.0, sensitivity=a.get("sensitivity") or 1.0,
-                legato=not chart, count_extras=not chart, transpose=_int(first.get("transpose")) or 0,
-                timing_tol=0.09 if chart and (ropts.chart or {}).get("swing") else 0.06,
-            )
-            sess = LiveSession(ref, opts, src=StreamSource(sr))
+            sess = await asyncio.to_thread(_probe_session, first, sr)     # loads the song: off the event loop
             src = sess.src
         else:
             raise CodedError("bad_start", "Send a start message with the sample rate first")
@@ -2362,14 +2383,15 @@ def api_signal_apply(body: dict):
         keys["gate_db"] = max(-90.0, min(-20.0, float(body["gate_db"])))
     if body.get("sensitivity") is not None:
         keys["sensitivity"] = max(0.3, min(3.0, float(body["sensitivity"])))
-    data = config.load()
-    data["audio"].update(keys)
-    hum = body.get("hum_hz")
-    if hum in (50, 60):
-        data["audio"]["hum_hz"] = hum
-    elif "hum_hz" in body:
-        data["audio"].pop("hum_hz", None)
-    config.save(data)
+    with config.editing():
+        data = config.load()
+        data["audio"].update(keys)
+        hum = body.get("hum_hz")
+        if hum in (50, 60):
+            data["audio"]["hum_hz"] = hum
+        elif "hum_hz" in body:
+            data["audio"].pop("hum_hz", None)
+        config.save(data)
     return dict(audio=audio_settings())
 
 

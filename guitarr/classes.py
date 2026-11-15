@@ -147,8 +147,8 @@ def answer(assignment_id: int, accept: bool) -> dict:
     with db.pool().connection() as conn:
         row = conn.execute("SELECT a.payload FROM assignments a JOIN class_members m "
                            "ON m.teacher_id = a.teacher_id AND m.student_id = a.student_id "
-                           "WHERE a.id = %s AND a.student_id = %s AND a.answered_at IS NULL",
-                           (assignment_id, _me())).fetchone()
+                           "WHERE a.id = %s AND a.student_id = %s AND a.answered_at IS NULL FOR UPDATE OF a",
+                           (assignment_id, _me())).fetchone()     # a second click waits here, then finds it answered
         if row is None:
             raise CodedError("no_assignment", "That assignment isn't waiting for you")
         result = None

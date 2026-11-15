@@ -88,6 +88,15 @@ def _allowed(name: str) -> bool:
     return p.parts[0] in DIRS + OPTIONAL_DIRS
 
 
+def unpacked_size(data: bytes) -> int:
+    """The bytes a backup's files take once restored (0 when it isn't a zip: restore says why)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return sum(i.file_size for i in z.infolist() if not i.is_dir())
+    except zipfile.BadZipFile:
+        return 0
+
+
 def restore(data: bytes) -> dict:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))

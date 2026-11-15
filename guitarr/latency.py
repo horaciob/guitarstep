@@ -31,27 +31,28 @@ def info() -> dict:
 
 def record(method: str, measured_ms: float, spread_ms: float, input_name: str | None, output_name: str | None) -> dict:
     """Saves a measurement and decides the correction to apply (returns {applied_ms, tendency_ms, ...})."""
-    data = config.load()
-    lat = dict(data.get("latency", {}))
-    same = lat.get("input") == input_name and lat.get("output") == output_name
-    now = datetime.now().isoformat(timespec="seconds")
-    if method == "loopback":
-        lat.update(method="loopback", system_ms=measured_ms, system_spread_ms=spread_ms, input=input_name,
-                   output=output_name, at=now)
-        if not same:
-            lat.pop("play_ms", None)
-        applied = measured_ms
-    else:
-        lat.update(play_ms=measured_ms, play_spread_ms=spread_ms, play_at=now)
-        if lat.get("system_ms") is not None and same:
-            applied = lat["system_ms"]                     # keep the system's number; the rest is you
-        else:
-            lat.update(method="play", input=input_name, output=output_name, at=now)
-            lat.pop("system_ms", None)
+    with config.editing():
+        data = config.load()
+        lat = dict(data.get("latency", {}))
+        same = lat.get("input") == input_name and lat.get("output") == output_name
+        now = datetime.now().isoformat(timespec="seconds")
+        if method == "loopback":
+            lat.update(method="loopback", system_ms=measured_ms, system_spread_ms=spread_ms, input=input_name,
+                       output=output_name, at=now)
+            if not same:
+                lat.pop("play_ms", None)
             applied = measured_ms
-    data["latency"] = lat
-    data["audio"]["latency_ms"] = applied
-    config.save(data)
+        else:
+            lat.update(play_ms=measured_ms, play_spread_ms=spread_ms, play_at=now)
+            if lat.get("system_ms") is not None and same:
+                applied = lat["system_ms"]                     # keep the system's number; the rest is you
+            else:
+                lat.update(method="play", input=input_name, output=output_name, at=now)
+                lat.pop("system_ms", None)
+                applied = measured_ms
+        data["latency"] = lat
+        data["audio"]["latency_ms"] = applied
+        config.save(data)
     return status(input_name, output_name)
 
 

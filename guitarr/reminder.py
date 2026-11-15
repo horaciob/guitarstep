@@ -20,7 +20,6 @@ from .errors import CodedError
 
 DEFAULTS = dict(enabled=False, time="19:00", title="guitarr", body="{left} left today to meet your goal",
                 last_sent="")
-_lock = threading.Lock()
 
 
 class ReminderError(CodedError):
@@ -33,7 +32,7 @@ def get() -> dict:
 
 
 def update(enabled=None, time=None, title=None, body=None) -> dict:
-    with _lock:
+    with config.editing():
         data = config.load()
         r = {**DEFAULTS, **data.get("reminder", {})}
         if time is not None:
@@ -95,7 +94,7 @@ def due(now: datetime | None = None, cfg: dict | None = None, today_view: dict |
 
 
 def mark_sent(day: date | None = None) -> None:
-    with _lock:
+    with config.editing():
         data = config.load()
         r = {**DEFAULTS, **data.get("reminder", {})}
         r["last_sent"] = (day or date.today()).isoformat()
