@@ -28,12 +28,10 @@ from .. import __version__, accounts, backup, catalog, config, db, history, jobs
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference
 
-STATIC = Path(__file__).parent / "static"
+from . import common
+from .common import STATIC, SameOriginOnly, fail, service
+
 app = FastAPI(title="guitarr", docs_url=None, redoc_url=None)
-
-
-def fail(status: int, code: str, message: str):
-    raise HTTPException(status, detail=dict(code=code, message=message))
 
 
 @app.exception_handler(CodedError)
@@ -48,55 +46,6 @@ async def job_pending(request, e: jobs.JobPending):
     """The request waits for a job (web service): 202 with it; the page polls /api/jobs/<id>."""
     from fastapi.responses import JSONResponse
     return JSONResponse(status_code=202, content=dict(job=e.job, retry=e.retry))
-
-
-# The server only answers its own page. Any website open in the browser can send requests to
-# 127.0.0.1, so a request from another origin (or, on loopback, for another host name: DNS
-# rebinding) is refused before it can restore a backup, start the microphone or change settings.
-LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
-ALLOWED_HOSTS: set[str] | None = set(LOOPBACK_HOSTS)      # None: any host name (bound to the network)
-SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-
-
-def _host_name(host: str) -> str:
-    host = host.strip().lower()
-    if host.startswith("["):                               # [::1]:8765
-        return host[1:host.find("]")] if "]" in host else host
-    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-
-
-def request_allowed(scope: dict) -> bool:
-    headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
-    host = headers.get("host", "")
-    if ALLOWED_HOSTS is not None and _host_name(host) not in ALLOWED_HOSTS:
-        return False
-    origin = headers.get("origin")
-    if origin is None:                                     # not a browser page (curl, the CLI, tests)
-        return True
-    unsafe = scope["type"] == "websocket" or scope.get("method", "GET") not in SAFE_METHODS
-    if not unsafe:
-        return True
-    from urllib.parse import urlsplit
-    return origin != "null" and urlsplit(origin).netloc.lower() == host.lower()
-
-
-class SameOriginOnly:
-    def __init__(self, app_):
-        self.app = app_
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] in ("http", "websocket") and not request_allowed(scope):
-            if scope["type"] == "websocket":
-                await send({"type": "websocket.close", "code": 1008})
-                return
-            body = json.dumps(dict(detail=dict(code="forbidden_origin", message="Requests from other sites are not allowed"))).encode()
-            await send({"type": "http.response.start", "status": 403,
-                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
-            await send({"type": "http.response.body", "body": body})
-            return
-        await self.app(scope, receive, send)
-
-
 
 
 @app.middleware("http")
@@ -165,34 +114,16 @@ _user: contextvars.ContextVar[str | None] = contextvars.ContextVar("guitarr_user
 PUBLIC_PATHS = ("/static/", "/api/auth/", "/auth/")
 
 
-def service() -> bool:
-    return db.enabled()
-
-
-def _cookie(scope: dict) -> str | None:
-    from http.cookies import SimpleCookie
-    for k, v in scope.get("headers") or []:
-        if k == b"cookie":
-            c = SimpleCookie()
-            try:
-                c.load(v.decode("latin-1"))
-            except Exception:
-                return None
-            m = c.get(accounts.COOKIE)
-            return m.value if m else None
-    return None
-
-
 class SignedInOnly:
     def __init__(self, app_):
         self.app = app_
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] not in ("http", "websocket") or not service():
-            await self.app(scope, receive, send)
+        if scope["type"] not in ("http", "websocket") or not service() or scope.get("path", "").startswith("/static/"):
+            await self.app(scope, receive, send)        # the page's files are the same for everyone: no lookup
             return
         path = scope.get("path", "")
-        user = await asyncio.to_thread(accounts.user_for, _cookie(scope))
+        user = await asyncio.to_thread(accounts.user_for, common.session_cookie(scope))
         if user is None and not (path in ("/", "/api/status", "/api/health") or path.startswith(PUBLIC_PATHS)):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
@@ -429,203 +360,9 @@ def index(request: Request):
     return FileResponse(STATIC / "index.html")
 
 
-# ---------------------------------------------------------------- sign in (web service)
-def _need_service():
-    if not service():
-        fail(404, "not_a_service", "Accounts exist only in the web service")
+from .service_api import router as _service_routes   # noqa: E402  (signing in, classes, admin, jobs)
 
-
-def _secure_cookies() -> bool:
-    return (os.environ.get("GUITARR_PUBLIC_URL") or "").startswith("https://")
-
-
-def _public_base(request: Request) -> str:
-    """The address for links we send (sign-in, invitations). On the network the Host header is anyone's to set,
-    so a link built from it could send its token elsewhere: there it must come from GUITARR_PUBLIC_URL."""
-    if os.environ.get("GUITARR_PUBLIC_URL"):
-        return os.environ["GUITARR_PUBLIC_URL"]
-    if ALLOWED_HOSTS is None:
-        fail(500, "no_public_url", "The server needs GUITARR_PUBLIC_URL (its address) to send links")
-    return str(request.base_url)
-
-
-@app.post("/api/auth/link")
-def auth_link(body: dict, request: Request):
-    """Emails a sign-in link (printed to the server log without SMTP settings)."""
-    from fastapi.responses import JSONResponse
-    import secrets
-    _need_service()
-    browser = request.cookies.get(accounts.BROWSER_COOKIE) or secrets.token_urlsafe(24)
-    accounts.request_link(body.get("email"), _public_base(request), browser=browser)
-    r = JSONResponse(dict(ok=True))
-    r.set_cookie(accounts.BROWSER_COOKIE, browser, max_age=accounts.LINK_MINUTES * 60, httponly=True,
-                 samesite="lax", secure=_secure_cookies())
-    return r
-
-
-@app.get("/auth/verify")
-def auth_verify():
-    """The link from the email: a page that shows whose account it is; its button signs in (POST)."""
-    _need_service()
-    return FileResponse(STATIC / "signin.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
-
-
-@app.get("/api/auth/link")
-def auth_link_info(request: Request, token: str = ""):
-    _need_service()
-    return accounts.peek_link(token, request.cookies.get(accounts.BROWSER_COOKIE))
-
-
-@app.post("/api/auth/verify")
-def auth_redeem(body: dict):
-    _need_service()
-    session, _ = accounts.redeem_link(str(body.get("token") or ""))
-    return _signed_in(session)
-
-
-@app.post("/api/auth/password")
-def auth_password(body: dict):
-    """Signs in with an email and the password set on the server (guitarr user password)."""
-    _need_service()
-    session, _ = accounts.sign_in_password(body.get("email"), str(body.get("password") or ""))
-    return _signed_in(session)
-
-
-def _signed_in(session: str):
-    from fastapi.responses import JSONResponse
-    r = JSONResponse(dict(ok=True))
-    r.set_cookie(accounts.COOKIE, session, max_age=accounts.SESSION_DAYS * 86400, httponly=True, samesite="lax",
-                 secure=_secure_cookies())
-    r.delete_cookie(accounts.BROWSER_COOKIE)
-    return r
-
-
-@app.get("/api/auth/me")
-def auth_me(request: Request):
-    user = request.scope.get("state", {}).get("user")
-    from .. import admin
-    return dict(service=service(), user=user and dict(email=user["email"], admin=admin.is_admin(user)),
-                usage=quota.usage())
-
-
-# ---------------------------------------------------------------- classes (web service)
-@app.get("/api/class")
-def class_overview():
-    """Your students (with their week), your teachers, and the assignments waiting for you."""
-    from .. import classes
-    _need_service()
-    return classes.overview()
-
-
-@app.post("/api/class/invite")
-def class_invite(request: Request):
-    from .. import classes
-    _need_service()
-    return classes.invite(_public_base(request))
-
-
-@app.get("/api/class/invite/{code}")
-def class_invite_info(code: str):
-    from .. import classes
-    _need_service()
-    return classes.peek_invite(code)
-
-
-@app.post("/api/class/join")
-def class_join(body: dict):
-    from .. import classes
-    _need_service()
-    return classes.join(str(body.get("code") or ""))
-
-
-@app.delete("/api/class/teachers/{teacher_id}")
-def class_leave(teacher_id: str):
-    from .. import classes
-    _need_service()
-    classes.leave(_uuid(teacher_id))
-    return dict(ok=True)
-
-
-@app.delete("/api/class/students/{student_id}")
-def class_remove(student_id: str):
-    from .. import classes
-    _need_service()
-    classes.remove(_uuid(student_id))
-    return dict(ok=True)
-
-
-@app.get("/api/class/students/{student_id}/report")
-def class_student_report(student_id: str):
-    from .. import classes
-    _need_service()
-    return classes.student_report(_uuid(student_id))
-
-
-@app.post("/api/class/students/{student_id}/assignments")
-def class_send(student_id: str, body: dict):
-    from .. import classes
-    _need_service()
-    return classes.send(_uuid(student_id), str(body.get("setlist") or ""), body.get("note") or "")
-
-
-@app.post("/api/class/assignments/{assignment_id}")
-def class_answer(assignment_id: int, body: dict):
-    from .. import classes
-    _need_service()
-    return classes.answer(assignment_id, bool(body.get("accept")))
-
-
-def _uuid(v: str) -> str:
-    import uuid
-    try:
-        return str(uuid.UUID(v))
-    except ValueError:
-        fail(404, "no_user", "No such account")
-
-
-# ---------------------------------------------------------------- admin (web service)
-def _need_admin(request: Request):
-    from .. import admin
-    _need_service()
-    if not admin.is_admin(request.scope.get("state", {}).get("user")):
-        fail(403, "not_admin", "Only admins can do that")
-
-
-@app.get("/api/admin")
-def admin_overview(request: Request):
-    from .. import admin
-    _need_admin(request)
-    return admin.overview()
-
-
-@app.post("/api/admin/users/{user_id}")
-def admin_user(user_id: str, body: dict, request: Request):
-    from .. import admin
-    _need_admin(request)
-    admin.block(_uuid(user_id), bool(body.get("blocked")))
-    return dict(ok=True)
-
-
-@app.get("/api/jobs/{job_id}")
-def job_state(job_id: int):
-    """A job of yours: {id, kind, status: queued | running | done | failed, result, error}."""
-    _need_service()
-    j = jobs.get(job_id)
-    if j is None:
-        fail(404, "no_job", "No such job")
-    return j
-
-
-@app.post("/api/auth/signout")
-def auth_signout(request: Request):
-    from fastapi.responses import JSONResponse
-    _need_service()
-    accounts.sign_out(_cookie(request.scope))
-    r = JSONResponse(dict(ok=True))
-    r.delete_cookie(accounts.COOKIE)
-    return r
-
-
+app.include_router(_service_routes)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -2515,11 +2252,10 @@ def _then_now(sessions: list[dict]) -> dict | None:
 def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
     import uvicorn
 
-    global ALLOWED_HOSTS
     if host in ("0.0.0.0", "::", ""):          # on the network (Docker, a phone): any host name, same origin only
-        ALLOWED_HOSTS = None
+        common.ALLOWED_HOSTS = None
     else:
-        ALLOWED_HOSTS = LOOPBACK_HOSTS | {_host_name(host)}
+        common.ALLOWED_HOSTS = common.LOOPBACK_HOSTS | {common.host_name(host)}
     url = f"http://{host}:{port}/"
     if service():
         from ..db import migrate

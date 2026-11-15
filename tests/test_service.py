@@ -223,9 +223,9 @@ def test_a_document_moved_in_stays_when_the_request_fails(links, pg_url):
 
 def test_links_on_the_network_need_the_public_address(links, monkeypatch):
     """The Host header is anyone's to set there: a link built from it could send its token elsewhere."""
-    from guitarr.gui import server
+    from guitarr.gui import common
     monkeypatch.delenv("GUITARR_PUBLIC_URL", raising=False)
-    monkeypatch.setattr(server, "ALLOWED_HOSTS", None)
+    monkeypatch.setattr(common, "ALLOWED_HOSTS", None)
     r = TestClient(app).post("/api/auth/link", json=dict(email="host@example.com"), headers={"Host": "evil.example"})
     assert r.json()["detail"]["code"] == "no_public_url" and "host@example.com" not in links
     monkeypatch.setenv("GUITARR_PUBLIC_URL", "https://guitarr.example")
