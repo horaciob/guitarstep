@@ -205,7 +205,10 @@ def test_reminder_settings_are_saved(app_page):
     go(app_page, "settings")
     expect(app_page.locator("#remStatus")).not_to_be_empty()     # loaded: it won't overwrite what we type
     app_page.locator("#remTime").fill("07:45")
-    app_page.locator("#remOn").check()
+    # filling the time already saves once (still off): wait for the save the checkbox makes
+    with app_page.expect_response(lambda r: r.url.endswith("/api/reminder") and r.request.method == "PUT"
+                                  and '"enabled":true' in (r.request.post_data or "").replace(" ", "")):
+        app_page.locator("#remOn").check()
     expect(app_page.locator("#remStatus")).to_contain_text("Reminder saved")
     import json
     import urllib.request
