@@ -11,7 +11,12 @@ const showErr = (el, e) => { el.textContent = e.message; el.hidden = false; };
 
 export async function mount(el, { params = {} } = {}) {
   root = el;
-  const [c, lists] = await Promise.all([api("/api/class"), api("/api/setlists").catch(() => [])]);
+  let c, lists;
+  try { [c, lists] = await Promise.all([api("/api/class"), api("/api/setlists").catch(() => [])]); } catch (e) {
+    if (root !== el) return;          // e.g. the local app: classes exist only in the web service
+    el.innerHTML = `<div class="gl-head"><h1>${esc(t("class.title"))}</h1></div><div class="panel"><p class="field-error">${esc(e.message)}</p></div>`;
+    return;
+  }
   if (root !== el) return;
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t("class.title"))}</h1><p class="muted">${esc(t("class.subtitle"))}</p></div>
