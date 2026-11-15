@@ -94,12 +94,14 @@ def restore_session(sid: str, name: str, data: dict) -> None:
             _insert(conn, sid, data)
 
 
-def load_sessions(sid: str) -> list[dict]:
+def load_sessions(sid: str, since: str | None = None) -> list[dict]:
+    """A song's sessions, oldest first; `since` (an ISO date) keeps those played that day or later."""
     if store.in_db():
         _import_folders()
         with db.pool().connection() as conn:
             rows = conn.execute("SELECT id, data FROM practice_sessions WHERE user_id = %s AND song_id = %s "
-                                "ORDER BY played_at, id", (config.user_id(), sid)).fetchall()
+                                "AND (%s::date IS NULL OR played_at >= %s::date) ORDER BY played_at, id",
+                                (config.user_id(), sid, since, since)).fetchall()
         return [dict(r["data"], file=str(r["id"])) for r in rows]
     folder = config.HISTORY_DIR / sid
     out = []
@@ -107,7 +109,8 @@ def load_sessions(sid: str) -> list[dict]:
         try:
             d = json.loads(p.read_text())
             d["file"] = p.name
-            out.append(d)
+            if not since or (d.get("date") or "")[:10] >= since:
+                out.append(d)
         except (OSError, json.JSONDecodeError):
             continue
     return out

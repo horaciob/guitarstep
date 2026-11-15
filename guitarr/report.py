@@ -19,7 +19,9 @@ def week(today: date | None = None, days: int = 7) -> dict:
         day_rows.append(dict(date=d, minutes=round(sum(secs.get(d, {}).values()) / 60), categories=by))
     songs = []
     for s in history.songs():
-        ss = [x for x in history.load_sessions(s["id"]) if (x.get("date") or "")[:10] >= first]
+        if (s["last_date"] or "")[:10] < first:          # not played this week
+            continue
+        ss = [x for x in history.load_sessions(s["id"], since=first) if (x.get("date") or "")[:10] >= first]
         if not ss:
             continue
         scores = [history.session_score(x) for x in ss if history.session_score(x) is not None]
