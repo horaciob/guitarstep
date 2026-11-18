@@ -199,6 +199,7 @@
    "blocked": "Esta cuenta está bloqueada."
   },
   "practice": {
+   "session_lost": "La sesión se cortó (el servidor se reinició): tu configuración sigue acá, tocá Empezar para seguir",
    "kept_here": "{{name}} queda en este navegador: el servidor lo usa mientras practicás y no lo guarda",
    "song_here": "{{name}} (este navegador)",
    "title": "🎧 Practicar con escucha",

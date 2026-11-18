@@ -199,6 +199,7 @@
    "blocked": "This account is blocked."
   },
   "practice": {
+   "session_lost": "The session was cut off (the server restarted): your settings are still here, press Start to play again",
    "kept_here": "{{name}} is kept in this browser: the server uses it while you practice and doesn't save it",
    "song_here": "{{name}} (this browser)",
    "title": "🎧 Practice with listening",

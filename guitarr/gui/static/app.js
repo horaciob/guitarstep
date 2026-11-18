@@ -3,7 +3,7 @@
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
 import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
-import { browserInputs, chooseInput, chosenInput, inputSocket, isService, lastInputName, sourceName, startCalibration, startLive } from "./lib/browser-input.js";
+import { browserInputs, chooseInput, chosenInput, inputSocket, isService, lastInputName, sourceName, startCalibration, startLive, stopInput } from "./lib/browser-input.js";
 import { $, $$, api, esc, instrument, loadInstrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
@@ -292,7 +292,23 @@ function connectLive() {
     else if (m.type === "report") onReport(m.report);
     else if (m.type === "error") { toast(m.error); setLive(false); }
   };
-  ws.onclose = () => { if (App.live) setTimeout(connectLive, 500); };
+  ws.onclose = () => {
+    if (!App.live) return;
+    setTimeout(async () => {      // back: is the session still there? (a server restart loses it)
+      try {
+        const st = await api("/api/live/state");
+        if (!App.live) return;
+        if (!st.active || !st.state.running) {
+          setLive(false);
+          stopInput();
+          $("#log").insertAdjacentHTML("afterbegin", `<li class="err">${esc(t("practice.session_lost"))}</li>`);
+          toast(t("practice.session_lost"));
+          return;
+        }
+      } catch { /* the server is still down: keep trying */ }
+      connectLive();
+    }, 500);
+  };
 }
 
 function setLive(on) {
