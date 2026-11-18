@@ -80,7 +80,8 @@ def test_interval_cycle_scores_only_the_rounds_you_heard():
     from fastapi.testclient import TestClient
 
     from guitarr import quiz
-    from guitarr.gui.server import CYCLE_MIN, app
+    from guitarr.gui.learn_api import CYCLE_MIN
+    from guitarr.gui.server import app
     c = TestClient(app)
     d = c.post("/api/ear/draw", json=dict(kind="cycle", module="7ths", mode="harmonic")).json()
     assert len(d["items"]) > 50 and all(len(it["choices"]) == 2 and not it["melodic"] for it in d["items"])

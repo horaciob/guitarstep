@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from .. import accounts, db
+from .. import accounts, catalog, config, db, jobs
 
 STATIC = Path(__file__).parent / "static"
 
@@ -80,3 +80,46 @@ class SameOriginOnly:
             await send({"type": "http.response.body", "body": body})
             return
         await self.app(scope, receive, send)
+
+
+# ---------------------------------------------------------------- request helpers
+def _safe_name(name: str) -> str:
+    n = Path(name or "").name
+    if not n or n.startswith("."):
+        fail(400, "bad_filename", "Invalid file name")
+    return n
+
+
+def song_path(name: str) -> Path:
+    p = config.SONGS_DIR / _safe_name(name)
+    if p.exists():
+        return p
+    if service() and not jobs.in_job():  # a song kept in the browser: this process holds it while it's used
+        from .. import private_songs
+        kept = private_songs.path(name)
+        if kept is not None:
+            return kept
+        fail(404, "song_not_loaded", f"Song '{name}' not found")   # the page hands it over again if it has it
+    fail(404, "song_not_found", f"Song '{name}' not found")
+
+
+def take_path(name: str) -> Path:
+    p = config.TAKES_DIR / _safe_name(name)
+    if not p.exists():
+        fail(404, "take_not_found", f"Take '{name}' not found")
+    return p
+
+
+def _int(v):
+    return int(v) if v not in (None, "", "null") else None
+
+
+def _float(v):
+    return float(v) if v not in (None, "", "null") else None
+
+
+def _catalog(fn, *a):
+    try:
+        return fn(*a)
+    except catalog.CatalogError as e:
+        fail(400, "catalog", str(e))

@@ -14,8 +14,9 @@ and a local web UI teaches, tracks and shapes your sound.
 
 ## Layout
 - `guitarr/` — Python: listening (`session.py`, `follow.py`, `dsp.py`), analysis, `progress.py` (XP, streak),
-  `plan.py` (practice time), `rig.py` (tone presets storage), `gui/server.py` (FastAPI; the web service's
-  sign-in, classes and admin routes in `gui/service_api.py`, what both share in `gui/common.py`).
+  `plan.py` (practice time), `rig.py` (tone presets storage), `gui/server.py` (FastAPI: settings, songs,
+  practice and audio; learning routes in `gui/learn_api.py`, the web service's sign-in, classes and admin in
+  `gui/service_api.py`, what they share in `gui/common.py`).
 - `guitarr/gui/static/` — plain ES modules, no build step, no npm. `main.js` routes; `views/*.js` mount/unmount;
   `lib/` shared helpers; `lib/rig/` the Web Audio tone rig; vendored libraries live in `vendor/`.
 
