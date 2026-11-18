@@ -74,6 +74,7 @@ services:
       - "127.0.0.1:${GUITARR_PORT:-8765}:8765"   # this machine only (GUITARR_PORT=8766 if the local app uses 8765)
     volumes:
       - guitarr-data:/data      # each user's files (/data/users/<id>: songs, takes, IRs) and the shared cache
+    shm_size: 512m              # RAM for the scores kept in browsers while they're used (private_songs.py)
     depends_on:
       migrate:
         condition: service_completed_successfully
