@@ -147,7 +147,7 @@ export function inputSocket(path, params = {}) {
  *  `sound(at, key)` makes one at context time `at`. */
 function scheduler(ctx, sound) {
   const queue = [];
-  let t0 = null;
+  let t0 = null, got = 0;
   const timer = setInterval(() => {
     if (t0 === null) return;
     const horizon = ctx.currentTime + 0.3;
@@ -157,7 +157,15 @@ function scheduler(ctx, sound) {
     }
   }, 50);
   return {
-    add(items) { queue.push(...items); queue.sort((a, b) => a[0] - b[0]); },
+    // `from`: the server's count before these (after a reconnection it sends them all again: skip what we have)
+    add(items, from = null) {
+      if (from !== null && from !== undefined) {
+        if (from + items.length <= got) return;
+        items = items.slice(Math.max(0, got - from));
+        got = Math.max(got, from) + items.length;
+      }
+      queue.push(...items); queue.sort((a, b) => a[0] - b[0]);
+    },
     start(t) { if (t0 === null) t0 = t; },
     stop() { clearInterval(timer); queue.length = 0; },
   };
@@ -240,23 +248,46 @@ export async function startCalibration(body) {
   return r;
 }
 
-/** Streams the input to what the server opened for it (over /ws/stream) and plays its clicks. */
+const RECONNECT_MS = 9000;      // the server keeps a practice session STREAM_RECONNECT_S (10 s) for us
+
+/** Streams the input to what the server opened for it (over /ws/stream) and plays its clicks. If the connection
+ *  drops while practicing (wifi, a phone changing networks) it connects again and goes on: the server fills the
+ *  gap with silence. */
 function attach(input, hello, clicksNow = [], tones = null) {
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/stream`);
-  ws.binaryType = "arraybuffer";
   const clicks = clickPlayer(input.ctx, tones), backing = backingPlayer(input.ctx);
   clicks.add(clicksNow);
-  const me = current = { close() { clicks.stop(); backing.stop(); input.close(); if (ws.readyState <= 1) ws.close(); if (current === me) current = null; } };
-  ws.onopen = () => ws.send(JSON.stringify(hello));
-  ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.type === "ready") {
-      input.onBlock(b => { clicks.start(b.t0); backing.start(b.t0); if (ws.readyState === 1) ws.send(frame(b)); });
-    } else if (m.type === "clicks") clicks.add(m.clicks);
-    else if (m.type === "backing") backing.add(m.items);
-    else if (m.type === "ended" || m.type === "error") me.close();
+  let ws = null, closed = false, streaming = false, giveUpAt = 0;
+  const me = current = { close() {
+    closed = true; clicks.stop(); backing.stop(); input.close();
+    if (ws && ws.readyState <= 1) ws.close();
+    if (current === me) current = null;
+  } };
+  const again = hello.to !== "calibrate";
+  const connect = () => {
+    const sock = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/stream`);
+    sock.binaryType = "arraybuffer";
+    sock.onopen = () => sock.send(JSON.stringify(hello));
+    sock.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.type === "ready") {
+        giveUpAt = 0;
+        if (!streaming) {
+          streaming = true;
+          input.onBlock(b => { clicks.start(b.t0); backing.start(b.t0); if (ws.readyState === 1) ws.send(frame(b)); });
+        }
+      } else if (m.type === "clicks") clicks.add(m.clicks, m.from);
+      else if (m.type === "backing") backing.add(m.items, m.from);
+      else if (m.type === "ended" || m.type === "error") me.close();
+    };
+    sock.onclose = () => {
+      if (closed || sock !== ws) return;
+      if (!again || !streaming) return me.close();
+      giveUpAt = giveUpAt || Date.now() + RECONNECT_MS;
+      if (Date.now() > giveUpAt) return me.close();
+      setTimeout(() => { if (!closed) connect(); }, 1000);
+    };
   };
-  ws.onclose = () => me.close();
+  connect();
 }
 
 export function stopInput() {

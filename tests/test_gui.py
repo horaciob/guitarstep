@@ -269,3 +269,38 @@ def test_browser_audio_needs_a_start_message():
     with c.websocket_connect("/ws/stream") as ws:
         ws.send_json(dict(type="start", song="nope.gp5"))
         assert ws.receive_json()["detail"]["code"] == "bad_start"
+
+
+def test_a_dropped_stream_connects_again_and_the_session_goes_on():
+    """The browser's connection drops mid-session: the session waits, the browser attaches again, the clicks it
+    already has aren't sent twice (from), and everything it played is graded."""
+    import time
+    import soundfile as sf
+    from guitarr import config
+    from guitarr.gui import server
+    c = client()
+    d = c.post("/api/demo").json()
+    y, sr = sf.read(config.TAKES_DIR / d["take"], dtype="float32")
+    r = c.post("/api/live/start", json=dict(song=d["song"], mode="tempo", speed=0.9, sr=sr, click=True, input="browser"))
+    assert r.status_code == 200 and r.json()["stream"]
+    frames, half = _frames(y), len(_frames(y)) // 2
+    with c.websocket_connect("/ws/stream") as ws:
+        ws.send_json(dict(type="attach"))
+        assert ws.receive_json()["type"] == "ready"
+        for f in frames[:half]:
+            ws.send_bytes(f)
+        first = ws.receive_json()
+        assert first["type"] == "clicks" and first["from"] == 0
+    time.sleep(0.3)
+    assert c.get("/api/live/state").json()["state"]["running"]             # still waiting for the browser
+    with c.websocket_connect("/ws/stream") as ws:
+        ws.send_json(dict(type="attach"))
+        assert ws.receive_json()["type"] == "ready"
+        assert ws.receive_json()["from"] == 0                                # all again: the page skips what it has
+        for f in frames[half:]:
+            ws.send_bytes(f)
+        ws.send_json(dict(type="stop"))
+        while ws.receive_json()["type"] != "ended":
+            pass
+    server.S.thread.join(20)
+    assert c.get("/api/live/state").json()["report"]["summary"]["judged"] == 33

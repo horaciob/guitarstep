@@ -1879,6 +1879,7 @@ async def ws_live(ws: WebSocket):
 
 # ---------------------------------------------------------------- audio from the browser
 STREAM_HEADER = 8      # each binary frame: uint64 LE index of its first sample, then float32 LE samples
+STREAM_RECONNECT_S = 10    # a practice session waits this long for a browser whose connection dropped
 
 
 def _push_frame(src: StreamSource, b: bytes) -> None:
@@ -1976,9 +1977,10 @@ async def ws_stream(ws: WebSocket):
                 raise CodedError("no_session", "No calibration is waiting for audio from the browser")
         elif first.get("type") == "attach":
             sess = S.session
-            if not (sess and sess.running and sess.remote) or sess.src.n:
+            if not (sess and sess.running and sess.remote) or getattr(sess.src, "attached", False):
                 raise CodedError("no_session", "No session is waiting for audio from the browser")
             src = sess.src
+            src.attached = True          # first time, or back after the connection dropped
         elif first.get("type") == "start":
             probe = True
             sr = _int(first.get("sr"))
@@ -2032,11 +2034,11 @@ async def ws_stream(ws: WebSocket):
         while alive():
             clicks = list(getattr(sess.follower, "clicks", None) or []) if sess else []
             if len(clicks) > sent:
-                await ws.send_json(dict(type="clicks", clicks=[[round(t, 4), bool(a)] for t, a in clicks[sent:]]))
+                await ws.send_json(dict(type="clicks", clicks=[[round(t, 4), bool(a)] for t, a in clicks[sent:]], **{"from": sent}))
                 sent = len(clicks)
             backing = list(getattr(sess.follower, "backing", None) or []) if backing_on else []
             if len(backing) > sent_b:        # bass & drums for a chart: played by the browser like the clicks
-                await ws.send_json(dict(type="backing", items=[[round(t, 4), k] for t, k in backing[sent_b:]]))
+                await ws.send_json(dict(type="backing", items=[[round(t, 4), k] for t, k in backing[sent_b:]], **{"from": sent_b}))
                 sent_b = len(backing)
             if probe:
                 await ws.send_json(dict(type="state", state=sess.snapshot(), metrics=metrics()))
@@ -2046,6 +2048,12 @@ async def ws_stream(ws: WebSocket):
 
     sender = asyncio.create_task(send_updates())
     recv = None
+    stopped = False
+
+    def _dropped() -> bool:
+        """Gone without a "stop" while a practice session still runs (the socket closed, or sending to it failed)."""
+        return sess is not None and not probe and getattr(src, "attached", False) and not stopped and alive()
+
     try:
         await ws.send_json(dict(type="ready", events=len(sess.events) if sess else 0, source=src.name, sr=sr))
         while alive() and not sender.done():
@@ -2062,9 +2070,12 @@ async def ws_stream(ws: WebSocket):
                 continue
             m = json.loads(msg.get("text") or "{}")
             if m.get("type") == "stop":
+                stopped = True
                 break
             if m.get("type") == "ping":
                 await ws.send_json(dict(type="pong", t=m.get("t")))
+        if _dropped():
+            return                       # see finally
         src.end()           # what was heard is graded; the session ends with it
         if probe:
             await asyncio.to_thread(th.join, 30)
@@ -2082,7 +2093,11 @@ async def ws_stream(ws: WebSocket):
         sender.cancel()
         if recv is not None:
             recv.cancel()
-        src.end()
+        if _dropped():                   # the session waits a moment for the browser to attach again
+            src.attached = False
+            threading.Timer(STREAM_RECONNECT_S, lambda: src.attached or src.end()).start()
+        else:
+            src.end()
         if probe:
             sess.stop()
 
