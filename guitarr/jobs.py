@@ -128,11 +128,12 @@ def run_next() -> bool:
 
 
 def tidy(conn) -> None:
-    """Deletes what expired: finished jobs, sign-in links (kept a day for the rate limit), sessions, invitations."""
+    """Deletes what expired: finished jobs, sign-in links and attempts (kept a day for the rate limits), sessions, invitations."""
     conn.execute("DELETE FROM jobs WHERE finished_at < now() - make_interval(days => %s)", (KEEP_DAYS,))
     conn.execute("DELETE FROM login_tokens WHERE expires_at < now() - interval '1 day'")
     conn.execute("DELETE FROM sessions WHERE expires_at < now()")
     conn.execute("DELETE FROM class_invites WHERE expires_at < now()")
+    conn.execute("DELETE FROM auth_attempts WHERE at < now() - interval '1 day'")
 
 
 def work(stop: threading.Event | None = None, idle_s: float = 1.0) -> None:

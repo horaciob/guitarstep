@@ -38,7 +38,7 @@ def auth_link(body: dict, request: Request):
     import secrets
     _need_service()
     browser = request.cookies.get(accounts.BROWSER_COOKIE) or secrets.token_urlsafe(24)
-    accounts.request_link(body.get("email"), _public_base(request), browser=browser)
+    accounts.request_link(body.get("email"), _public_base(request), browser=browser, ip=_ip(request))
     r = JSONResponse(dict(ok=True))
     r.set_cookie(accounts.BROWSER_COOKIE, browser, max_age=accounts.LINK_MINUTES * 60, httponly=True,
                  samesite="lax", secure=_secure_cookies())
@@ -66,11 +66,16 @@ def auth_redeem(body: dict):
 
 
 @router.post("/api/auth/password")
-def auth_password(body: dict):
+def auth_password(body: dict, request: Request):
     """Signs in with an email and the password set on the server (guitarr user password)."""
     _need_service()
-    session, _ = accounts.sign_in_password(body.get("email"), str(body.get("password") or ""))
+    session, _ = accounts.sign_in_password(body.get("email"), str(body.get("password") or ""), ip=_ip(request))
     return _signed_in(session)
+
+
+def _ip(request: Request) -> str | None:
+    """The address a request came from (behind the https proxy, uvicorn takes it from X-Forwarded-For)."""
+    return request.client.host if request.client else None
 
 
 def _signed_in(session: str):

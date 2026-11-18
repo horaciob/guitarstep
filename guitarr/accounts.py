@@ -31,6 +31,9 @@ COOKIE = "guitarr_session"
 BROWSER_COOKIE = "guitarr_login"   # marks the browser that asked for a link
 MIN_PASSWORD = 8
 MAX_FAILED = 10                    # wrong passwords in a row before a pause
+# from one address (any email): sign-in links per hour, wrong passwords per PAUSE_MINUTES
+IP_LINKS_PER_HOUR = 20
+IP_FAILED = 30
 PAUSE_MINUTES = 15
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -46,12 +49,30 @@ def normalize_email(email) -> str:
     return e
 
 
-def request_link(email, base_url: str, send=None, browser: str | None = None) -> None:
+def _ip_limit(conn, ip: str | None, kind: str, most: int, minutes: int) -> None:
+    """Refuses when `ip` already made `most` attempts of `kind` in the last `minutes`."""
+    if not ip:
+        return
+    n = conn.execute("SELECT count(*) AS n FROM auth_attempts WHERE ip = %s AND kind = %s "
+                     "AND at > now() - make_interval(mins => %s)", (ip, kind, minutes)).fetchone()["n"]
+    if n >= most:
+        raise CodedError("too_many_requests", "Too many attempts from your connection; try again later")
+
+
+def _ip_attempt(conn, ip: str | None, kind: str) -> None:
+    if ip:
+        conn.execute("INSERT INTO auth_attempts (ip, kind) VALUES (%s, %s)", (ip, kind))
+
+
+def request_link(email, base_url: str, send=None, browser: str | None = None, ip: str | None = None) -> None:
     """Sends a sign-in link (a new account is made when it's first used). `browser` is the
-    BROWSER_COOKIE of the browser that asked, to tell later whether the link is opened there."""
+    BROWSER_COOKIE of the browser that asked, to tell later whether the link is opened there;
+    `ip` the address it came from (it can ask for IP_LINKS_PER_HOUR links an hour, for any emails)."""
     email = normalize_email(email)
     token = secrets.token_urlsafe(32)
     with db.pool().connection() as conn:
+        _ip_limit(conn, ip, "link", IP_LINKS_PER_HOUR, 60)
+        _ip_attempt(conn, ip, "link")
         n = conn.execute("SELECT count(*) AS n FROM login_tokens WHERE lower(email) = lower(%s) "
                          "AND created_at > now() - interval '1 hour'", (email,)).fetchone()["n"]
         if n >= LINKS_PER_HOUR:
@@ -196,13 +217,14 @@ def set_password(email, password: str) -> dict:
             "RETURNING id::text AS id, email", (email, _hash_password(password))).fetchone()
 
 
-def sign_in_password(email, password: str) -> tuple[str, dict]:
+def sign_in_password(email, password: str, ip: str | None = None) -> tuple[str, dict]:
     """Email and password → (session token for the cookie, user). After MAX_FAILED wrong passwords in a row the
     account waits PAUSE_MINUTES. A wrong email and a wrong password get the same answer."""
     global _DUMMY
     email = normalize_email(email)
     error = None
     with db.pool().connection() as conn:
+        _ip_limit(conn, ip, "password", IP_FAILED, PAUSE_MINUTES)
         user = conn.execute(
             "SELECT id::text AS id, email, password_hash, blocked_at, failed_logins, "
             "failed_at > now() - make_interval(mins => %s) AS recent FROM users WHERE lower(email) = lower(%s) FOR UPDATE",
@@ -211,12 +233,14 @@ def sign_in_password(email, password: str) -> tuple[str, dict]:
             _DUMMY = _DUMMY or _hash_password("guitarr")
             _password_ok(password or "", _DUMMY)               # the same time as a real check
             error = ("bad_password", "Wrong email or password")
+            _ip_attempt(conn, ip, "password")
         elif user["recent"] and user["failed_logins"] >= MAX_FAILED:
             error = ("too_many_attempts", f"Too many wrong passwords; try again in {PAUSE_MINUTES} minutes")
         elif not _password_ok(password or "", user["password_hash"]):
             conn.execute("UPDATE users SET failed_logins = CASE WHEN failed_at > now() - make_interval(mins => %s) "
                          "THEN failed_logins + 1 ELSE 1 END, failed_at = now() WHERE id = %s", (PAUSE_MINUTES, user["id"]))
             error = ("bad_password", "Wrong email or password")
+            _ip_attempt(conn, ip, "password")
         elif user["blocked_at"] is not None:
             error = ("blocked", "This account is blocked")
         else:

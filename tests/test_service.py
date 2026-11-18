@@ -355,3 +355,24 @@ def test_the_local_apps_data_moves_into_an_account(links, pg_url, monkeypatch, t
     c = signed_in(links, "mover@example.com")
     assert c.get("/api/progress").json()["xp"] == 777
     assert "riff.gp5" in str(c.get("/api/songs").json())
+
+
+def test_one_address_cant_ask_for_links_to_many_emails(links, monkeypatch):
+    from guitarr import accounts
+    monkeypatch.setattr(accounts, "IP_LINKS_PER_HOUR", 3)
+    c = TestClient(app)
+    for i in range(3):
+        assert c.post("/api/auth/link", json=dict(email=f"spam{i}@example.com")).status_code == 200
+    r = c.post("/api/auth/link", json=dict(email="spam9@example.com"))
+    assert r.json()["detail"]["code"] == "too_many_requests" and "spam9@example.com" not in links
+
+
+def test_one_address_cant_guess_many_passwords(links, monkeypatch):
+    from guitarr import accounts
+    monkeypatch.setattr(accounts, "IP_FAILED", 2)
+    accounts.set_password("pw@example.com", "a long enough password")
+    c = TestClient(app)
+    for who in ("x@example.com", "y@example.com"):
+        assert c.post("/api/auth/password", json=dict(email=who, password="nope")).json()["detail"]["code"] == "bad_password"
+    r = c.post("/api/auth/password", json=dict(email="pw@example.com", password="a long enough password"))
+    assert r.json()["detail"]["code"] == "too_many_requests"
