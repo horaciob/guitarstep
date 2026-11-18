@@ -124,7 +124,6 @@ def test_requests_from_other_sites_are_refused():
 
 
 def _stream(c, start, wav, chunk=2048, drop=None):
-    import numpy as np
     import soundfile as sf
     y, sr = sf.read(wav, dtype="float32", always_2d=True)
     y = y.mean(axis=1)

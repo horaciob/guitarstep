@@ -15,6 +15,7 @@ python-multipart==0.0.33
 psycopg[binary]==3.3.8
 psycopg-pool==3.3.2
 setuptools<81
+ruff==0.14.10
 pytest==9.2.0
 httpx==0.28.1
 pytest-playwright==0.10.0

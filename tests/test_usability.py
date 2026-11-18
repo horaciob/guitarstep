@@ -1,7 +1,7 @@
 """Interface and usability (roadmap H): next steps, settings sources, stats totals, today's queue."""
 from fastapi.testclient import TestClient
 
-from guitarr import catalog, progress, routine
+from guitarr import catalog, progress
 from guitarr.gui.server import app
 
 
@@ -28,7 +28,6 @@ def test_next_step_suggestions():
 
 
 def test_quiz_award_carries_the_next_step():
-    from guitarr import quiz
     c = TestClient(app)
     d = c.post("/api/exercise/draw", json=dict(lesson="intervals", exercise="interval-frets-quiz")).json()
     r = c.post("/api/exercise/finish", json=dict(token=d["token"])).json()                 # nothing answered

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from guitarr import progress, warmup
 from guitarr import theory as th
-from guitarr.reference import RefOptions, load_reference
+from guitarr.reference import load_reference
 
 
 @pytest.mark.parametrize("drill", warmup.ORDER)

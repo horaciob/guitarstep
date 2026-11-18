@@ -24,7 +24,7 @@ import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import config, store
+from . import store
 from .errors import CodedError
 
 _lock = store.Lock("plan")       # one read-modify-write at a time (across processes as a web service)

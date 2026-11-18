@@ -19,7 +19,7 @@ from collections import deque
 
 import numpy as np
 
-from .dsp import Detector, Recorder, db, yin
+from .dsp import Detector, Recorder, yin
 
 LEVEL_EVERY = 0.05          # s between level readings sent to the page
 BUFFER_S = 30               # seconds of input kept for the measurements

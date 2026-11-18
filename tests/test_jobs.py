@@ -3,12 +3,9 @@ import threading
 import time
 
 import numpy as np
-import pytest
 import soundfile as sf
-from fastapi.testclient import TestClient
 
 from guitarr import config, jobs, reference
-from guitarr.gui.server import app
 from tests.test_service import links, signed_in  # noqa: F401 - the fixture
 
 

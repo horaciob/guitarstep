@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "httpx==0.28.1", "pytest-playwright==0.10.0", "playwright==1.64.1", "axe-playwright-python==0.1.8"]
+dev = ["ruff==0.14.10", "pytest==9.2.0", "httpx==0.28.1", "pytest-playwright==0.10.0", "playwright==1.64.1", "axe-playwright-python==0.1.8"]
 separate = ["demucs"]
 
 [project.scripts]
@@ -39,6 +39,14 @@ include = ["guitarr*"]
 [tool.setuptools.package-data]
 "guitarr" = ["data/*.json", "data/charts/*.txt", "db/migrations/*.sql"]
 "guitarr.gui" = ["static/**/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["F"]                  # real mistakes only: undefined names, unused imports and variables
+per-file-ignores = { "tests/*" = ["F811"] }     # a fixture imported from another test module, then used by name
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

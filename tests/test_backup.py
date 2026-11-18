@@ -6,7 +6,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from guitarr import backup, config, plan, progress
+from guitarr import backup, plan, progress
 from guitarr.gui.server import app
 
 

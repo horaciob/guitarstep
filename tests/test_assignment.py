@@ -1,9 +1,8 @@
 """Teacher assignments: a setlist shared as a file, with a note and the teacher's own charts."""
-import json
 
 from fastapi.testclient import TestClient
 
-from guitarr import catalog, setlists
+from guitarr import catalog
 from guitarr.gui.server import app
 
 MINE = "title: Teacher riff\nbpm: 70\n\nAm | E7 | Am | E7\n"

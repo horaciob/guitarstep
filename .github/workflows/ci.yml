@@ -23,6 +23,8 @@ jobs:
         run: scripts/install-linux.sh --dev
       - name: Browser for the UI tests
         run: python -m playwright install --with-deps chromium
+      - name: Lint (undefined names, unused imports)
+        run: ruff check guitarr tests listener.py scripts
       - name: Check that both locales have the same keys
         run: |
           python - <<'EOF'

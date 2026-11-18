@@ -442,7 +442,6 @@ def exercise_answered(lid: str, eid: str, score: float, need: float) -> dict:
 
 def on_session(ctx: dict | None, report: dict) -> dict:
     """Records a listening session according to its context and returns what was earned."""
-    from . import catalog
 
     s = report.get("summary", {})
     score = s.get("score")
