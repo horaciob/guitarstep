@@ -840,7 +840,12 @@ export function stopTuner() { if (tws) { tws.close(); tws = null; } $("#tStart")
 async function loadHistory() {
   const songs = await api("/api/history");
   const el = $("#hSongs");
-  if (!songs.length) { el.innerHTML = `<p class="muted">${esc(t("history.empty"))}</p>`; return; }
+  if (!songs.length) {          // nothing yet: where sessions come from, one click away
+    el.innerHTML = `<p class="muted">${esc(t("history.empty"))}</p>
+      <div class="row left"><a class="btn small primary" href="#/practice">${esc(t("history.go_practice"))}</a>
+        <a class="btn small" href="#/analyze">${esc(t("history.go_analyze"))}</a></div>`;
+    return;
+  }
   el.innerHTML = songs.map(s => `<button data-id="${esc(s.id)}"><b>${esc(s.name)}</b>${s.track ? ` <span class="muted">· ${esc(s.track)}</span>` : ""}
      <small>${esc(t("history.song_meta", { count: s.sessions, date: (s.last_date || "").slice(0, 10), score: fmtPct(s.last_score) }))}</small></button>`).join("");
   $$("button", el).forEach(b => b.onclick = () => {

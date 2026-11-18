@@ -372,6 +372,8 @@
    "songs": "Canciones",
    "pick": "Elegí una canción para ver tu progreso.",
    "empty": "Todavía no hay sesiones guardadas. Se guardan solas cuando practicás o analizás una toma.",
+   "go_practice": "Practicar un tema",
+   "go_analyze": "Analizar una toma",
    "song_meta_one": "{{count}} sesión · última {{date}} · {{score}}",
    "song_meta_other": "{{count}} sesiones · última {{date}} · {{score}}",
    "progress_of": "{{name}} — progreso",

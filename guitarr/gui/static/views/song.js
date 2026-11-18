@@ -14,7 +14,7 @@ export async function mount(el, { segs }) {
   const name = decodeURIComponent(segs[0] || "");
   let f;
   try { f = await api(`/api/songs/${encodeURIComponent(name)}/facts`); }
-  catch (e) { el.innerHTML = `<div class="gl-head"><h1>${esc(t("song.not_found"))}</h1><p class="muted">${esc(e.message)}</p></div><a class="btn" href="#/practice">← ${esc(t("nav.practice"))}</a>`; return; }
+  catch (e) { el.innerHTML = `<div class="gl-head"><h1>${esc(t("song.not_found"))}</h1>${e.code && e.code !== "song_not_found" ? `<p class="muted">${esc(e.message)}</p>` : ""}</div><a class="btn" href="#/practice">← ${esc(t("nav.practice"))}</a>`; return; }
   const lists = await api("/api/setlists").catch(() => []);
   const practice = `#/practice?song=${encodeURIComponent(name)}`;
   el.innerHTML = `

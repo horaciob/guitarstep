@@ -372,6 +372,8 @@
    "songs": "Songs",
    "pick": "Pick a song to see your progress.",
    "empty": "No saved sessions yet. They're saved automatically when you practice or analyze a take.",
+   "go_practice": "Practice a song",
+   "go_analyze": "Analyze a take",
    "song_meta_one": "{{count}} session · last {{date}} · {{score}}",
    "song_meta_other": "{{count}} sessions · last {{date}} · {{score}}",
    "progress_of": "{{name}} — progress",
