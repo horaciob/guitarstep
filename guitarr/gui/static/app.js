@@ -1,13 +1,12 @@
-/* guitarr — listening views: practice, analyze, tuner, history and settings.
+/* guitarr — listening views: practice, analyze, tuner and history (settings in settings.js).
    Dependency-free ES module: vanilla JS + canvas + SVG. The router (main.js) calls
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
-import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
-import { browserInputs, chooseInput, chosenInput, inputSocket, isService, lastInputName, sourceName, startCalibration, startLive, stopInput } from "./lib/browser-input.js";
-import { $, $$, api, esc, instrument, loadInstrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
-import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
+import { inputSocket, isService, sourceName, startLive, stopInput } from "./lib/browser-input.js";
+import { $, $$, api, esc, instrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
+import { loadSettings, refreshDevicePill, stopTest } from "./settings.js";
 
 // Reads a color token and normalizes it to #rrggbb (accepts hsl/rgb) so a hex alpha can be appended.
 const _cc = document.createElement("canvas").getContext("2d");
@@ -60,7 +59,7 @@ function show(view) {
 }
 
 // ------------------------------------------------------------------ songs (shared)
-const App = { songs: [], takes: [], preview: null, lane: null, snap: null, k: 0, kSmooth: 0, live: false, mode: "wait" };
+export const App = { songs: [], takes: [], preview: null, lane: null, snap: null, k: 0, kSmooth: 0, live: false, mode: "wait" };
 
 async function loadSongs(select) {
   App.songs = await api("/api/songs");
@@ -679,7 +678,7 @@ async function practiceBars(song, a, z) {
 }
 
 // ------------------------------------------------------------------ analyze a take
-async function loadTakes(select) {
+export async function loadTakes(select) {
   try { App.takes = await api("/api/takes"); } catch { App.takes = []; }
   const opts = App.takes.map(tk => `<option value="${esc(tk.name)}">${esc(tk.name)}</option>`).join("");
   const cur = select || $("#aTake").value;
@@ -795,7 +794,7 @@ function scrollRollTo(tm) {
 let tws = null;
 // open strings of your tuning: [midi, string number, name]
 const strings = () => instrument.strings.map((m, i) => [m, i + 1, noteName(m)]);
-function initTuner() {
+export function initTuner() {
   $("#tStrings").innerHTML = strings().reverse().map(([m, n, l]) =>
     `<div data-m="${m}"><b>${l}</b><small>${esc(t("tuner.string_n", { n }))}</small></div>`).join("");
   let ticks = "";
@@ -835,7 +834,7 @@ function startTuner() {
   };
   tws.onclose = () => { tws = null; $("#tStart").textContent = t("tuner.start"); };
 }
-function stopTuner() { if (tws) { tws.close(); tws = null; } $("#tStart").textContent = t("tuner.start"); }
+export function stopTuner() { if (tws) { tws.close(); tws = null; } $("#tStart").textContent = t("tuner.start"); }
 
 // ------------------------------------------------------------------ history
 async function loadHistory() {
@@ -898,359 +897,7 @@ function drawHistChart(ss) {
   svg.innerHTML = out;
 }
 
-// ------------------------------------------------------------------ settings
-const Settings = { devices: [], saved: {}, test: null, timer: null, browser: false };
-
-// ------------------------------------------------------------------ instrument: tuning and handedness
-async function loadInstrumentPanel() {
-  // until it's loaded you can't change it (a late load would undo your change)
-  $("#iTuning").disabled = $("#iLefty").disabled = $("#iTabOrder").disabled = true;
-  $("#iStatus").textContent = "";
-  const inst = await loadInstrument();
-  $("#iTuning").innerHTML = Object.entries(inst.tunings || {}).map(([id, ms]) =>
-    `<option value="${id}">${esc(t(`instrument.t_${id}`))} · ${ms.slice().reverse().map(m => NOTE_NAMES[m % 12]).join(" ")}</option>`).join("");
-  $("#iTuning").value = inst.tuning;
-  $("#iLefty").checked = inst.left_handed;
-  $("#iTabOrder").value = inst.tab_low_on_top === false ? "high" : "low";
-  $("#iTuning").disabled = $("#iLefty").disabled = $("#iTabOrder").disabled = false;
-}
-// saves run one after another, and the status says "Saving…" until the last one is done
-let instSaving = Promise.resolve(), instPending = 0;
-function saveInstrument() {
-  instPending++;
-  $("#iStatus").textContent = t("instrument.saving");
-  instSaving = instSaving.then(doSaveInstrument).finally(() => {
-    if (--instPending === 0 && !$("#iStatus").dataset.err) $("#iStatus").innerHTML = `<span class="ok">✓ ${esc(t("instrument.saved"))}</span>`;
-  });
-  return instSaving;
-}
-async function doSaveInstrument() {
-  try {
-    await api("/api/instrument", { method: "PUT", json: { tuning: $("#iTuning").value, left_handed: $("#iLefty").checked, tab_low_on_top: $("#iTabOrder").value === "low" } });
-    await loadInstrument();
-    initTuner();
-    delete $("#iStatus").dataset.err;
-    window.dispatchEvent(new CustomEvent("guitarr:instrument"));
-  } catch (e) { $("#iStatus").textContent = e.message; $("#iStatus").dataset.err = "1"; }
-}
-$("#iTuning").addEventListener("change", saveInstrument);
-$("#iLefty").addEventListener("change", saveInstrument);
-$("#iTabOrder").addEventListener("change", saveInstrument);
-
-async function loadReminder() {
-  try {
-    const r = await api("/api/reminder");
-    $("#remOn").checked = r.enabled;
-    $("#remTime").value = r.time;
-    const browserOnly = !r.desktop;
-    $("#remAllow").hidden = !browserOnly || !("Notification" in window) || Notification.permission === "granted";
-    $("#remStatus").textContent = t(browserOnly ? "reminder.browser_only" : "reminder.desktop_ok");
-  } catch { /* no server */ }
-}
-async function saveReminder() {
-  try {
-    await api("/api/reminder", { method: "PUT", json: { enabled: $("#remOn").checked, time: $("#remTime").value,
-      title: t("reminder.notif_title"), body: t("reminder.notif_body") } });
-    $("#remStatus").innerHTML = `<span class="ok">✓ ${esc(t("reminder.saved"))}</span>`;
-  } catch (e) { $("#remStatus").textContent = e.message; }
-}
-$("#remOn").addEventListener("change", saveReminder);
-$("#remTime").addEventListener("change", saveReminder);
-$("#remTest").addEventListener("click", async () => {
-  await saveReminder();
-  const r = await api("/api/reminder/test", { method: "POST" });
-  if (!r.desktop) showBrowserNotification(t("reminder.notif_title"), t("reminder.notif_body").replace("{left}", "0:15"));
-});
-$("#remAllow").addEventListener("click", async () => {
-  if ("Notification" in window) await Notification.requestPermission();
-  loadReminder();
-});
-export function showBrowserNotification(title, body) {
-  if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
-  else toast(body);
-}
-
-/** Where each setting comes from (environment, saved by you, auto-detected or default), so a hidden override
- * is never a mystery. */
-async function loadSources() {
-  const box = $("#sSources");
-  if (!box) return;
-  let r;
-  try { r = await api("/api/settings/sources"); } catch { box.hidden = true; return; }
-  const rows = ["home", "device", "channel", "output_device", "latency_ms", "tuning", "left_handed", "tab_low_on_top"];
-  const val = (k, v) => v == null || v === "" ? "—" : k === "tuning" ? t(`instrument.t_${v}`) : k === "left_handed" ? t(v ? "common.yes" : "common.no")
-    : k === "tab_low_on_top" ? t(v ? "instrument.tab_low_top" : "instrument.tab_high_top") : String(v);
-  box.innerHTML = `<h2>${esc(t("sources.title"))}</h2><p class="muted small">${esc(t("sources.hint"))}</p>
-    <table class="sources"><tbody>${rows.map(k => `<tr><th scope="row">${esc(t(`sources.k_${k}`))}</th><td class="mono small">${esc(val(k, r[k].value))}</td>
-      <td><span class="how-chip src-${r[k].source}">${esc(t(`sources.${r[k].source}`, { env: r[k].env || "" }))}</span></td></tr>`).join("")}</tbody></table>`;
-}
-
-async function loadSettings() {
-  loadReminder();
-  loadTakesUsage();
-  loadInstrumentPanel();
-  loadSources();
-  loadLatency();
-  let [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
-  if (dv.error) toast(dv.error);
-  Settings.browser = !!dv.browser;
-  const a = cfg.audio;
-  let device = a.device, channel = a.channel || 1;
-  if (dv.browser) {          // web service: this browser's inputs and outputs, chosen here (kept in this browser)
-    try { dv = { ...dv, ...(await browserInputs()) }; } catch (e) { toast(e.message); }
-    dv.outputs = await browserOutputs().catch(() => []);
-    const c = chosenInput();
-    device = dv.inputs.some(d => d.index === c.deviceId) ? c.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index;
-    channel = c.deviceId === device ? c.channel || 1 : 1;
-    if (device != null && c.deviceId !== device) chooseBrowserInput(dv.inputs, device, channel);
-  }
-  Settings.devices = dv.inputs;
-  Settings.saved = cfg.saved;
-  $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${esc(d.index)}">${esc(d.name)}${d.index === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
-  if (device != null) $("#sDevice").value = dv.browser || typeof device === "number" ? device : (dv.inputs.find(d => d.name === device) || {}).index;
-  fillChannels(channel);
-  $("#sOutput").innerHTML = `<option value="">${esc(t("settings.system_output"))}</option>` +
-    dv.outputs.map(d => `<option value="${esc(dv.browser ? d.id : d.index)}">${esc(d.name)}</option>`).join("");
-  $("#sOutputLabel").dataset.i18n = dv.browser ? "settings.output_browser" : "settings.output";   // kept on a language change
-  $("#sOutputLabel").textContent = t($("#sOutputLabel").dataset.i18n);
-  $("#sOutput").disabled = dv.browser && !canChooseOutput();
-  $("#sOutputHint").hidden = !$("#sOutput").disabled;
-  $("#sOutputHint").textContent = t("settings.output_unsupported");
-  $("#sOutput").value = dv.browser ? (dv.outputs.some(d => d.id === chosenOutput().deviceId) ? chosenOutput().deviceId : "") : a.output_device ?? "";
-  $("#sGate").value = a.gate_db ?? -50; $("#sGateVal").textContent = $("#sGate").value + " dB";
-  $("#sSens").value = a.sensitivity ?? 1; $("#sSensVal").textContent = sensLabel(+$("#sSens").value);
-  $("#sLatency").value = a.latency_ms ?? 0;
-  $("#sMeterBox").innerHTML = meterHtml("sMeter", +$("#sGate").value);
-  $("#sState").textContent = t("settings.autosave", { path: cfg.path });
-}
-
-function chooseBrowserInput(inputs, deviceId, channel) {
-  const d = inputs.find(x => x.index === deviceId);
-  chooseInput({ deviceId, name: d ? d.name : "", channel: +channel || 1 });
-  refreshDevicePill();
-}
-
-function fillChannels(cur) {
-  const d = Settings.devices.find(x => String(x.index) === $("#sDevice").value);
-  const n = Math.max(1, Math.min(d ? d.channels : 1, 16));
-  $("#sChannel").innerHTML = Array.from({ length: n }, (_, k) => `<option value="${k + 1}">${esc(t("settings.channel_n", { n: k + 1 }))}</option>`).join("");
-  $("#sChannel").value = Math.min(cur, n);
-  $("#sChannelWrap").hidden = n < 2;
-}
-
-const sensLabel = v => `${v.toFixed(1)} · ${t(v < 0.8 ? "settings.sens_low" : v > 1.6 ? "settings.sens_high" : "settings.sens_mid")}`;
-
-function saveSettings() {
-  clearTimeout(Settings.timer);
-  $("#sState").textContent = t("settings.saving");
-  Settings.timer = setTimeout(async () => {
-    const body = { ...Settings.saved, device: $("#sDevice").value, channel: $("#sChannel").value, output_device: $("#sOutput").value,
-                   gate_db: $("#sGate").value, sensitivity: $("#sSens").value, latency_ms: $("#sLatency").value };
-    if (Settings.browser) {    // the input is chosen in this browser, not on the server
-      for (const k of ["device", "channel", "output_device"]) if (k in Settings.saved) body[k] = Settings.saved[k]; else delete body[k];
-    }
-    if (String(Settings.saved.device) !== body.device) delete body.samplerate;
-    try {
-      const r = await api("/api/config", { json: body });
-      Settings.saved = r.saved;
-      $("#sState").innerHTML = `<span class="ok">✓ ${esc(t("settings.saved"))}</span>`;
-      refreshDevicePill();
-      loadLatency();
-    } catch (e) { $("#sState").textContent = e.message; toast(e.message); }
-  }, 350);
-}
-
-$("#sDevice").addEventListener("change", () => {
-  fillChannels(1);
-  if (Settings.browser) chooseBrowserInput(Settings.devices, $("#sDevice").value, 1); else saveSettings();
-  restartTest();
-});
-$("#sChannel").addEventListener("change", () => {
-  if (Settings.browser) chooseBrowserInput(Settings.devices, $("#sDevice").value, $("#sChannel").value); else saveSettings();
-  restartTest();
-});
-$("#sOutput").addEventListener("change", () => {
-  if (!Settings.browser) return saveSettings();
-  const o = $("#sOutput").selectedOptions[0];
-  chooseOutput($("#sOutput").value ? { deviceId: $("#sOutput").value, name: o ? o.textContent : "" } : {});
-  $("#sState").innerHTML = `<span class="ok">✓ ${esc(t("settings.saved"))}</span>`;
-});
-$("#sLatency").addEventListener("change", saveSettings);
-$("#sGate").addEventListener("input", () => { $("#sGateVal").textContent = $("#sGate").value + " dB"; setGate($("#sMeter"), +$("#sGate").value); });
-$("#sGate").addEventListener("change", saveSettings);
-$("#sSens").addEventListener("input", () => ($("#sSensVal").textContent = sensLabel(+$("#sSens").value)));
-$("#sSens").addEventListener("change", saveSettings);
-
-function startTest() {
-  if (App.live) return toast(t("tuner.stop_practice"));
-  stopTuner();
-  const vs = {};
-  $("#sTest").textContent = t("settings.test_stop");
-  Settings.test = openInput({
-    device: $("#sDevice").value, channel: $("#sChannel").value,
-    onReading: r => {
-      setMeter($("#sMeter"), r.level_db);
-      const v = levelVerdict(vs, r);
-      const below = vs.heardAt && performance.now() - vs.heardAt < 2000 && vs.heardDb < +$("#sGate").value;
-      $("#sVerdict").textContent = below ? t("settings.below_gate") : `${v.text} · ${Math.round(r.level_db)} dB`;
-      $("#sVerdict").className = "small " + (below ? "warn" : v.cls);
-    },
-    onError: msg => { $("#sVerdict").textContent = msg; $("#sVerdict").className = "small err"; stopTest(); },
-  });
-}
-function stopTest() {
-  if (Settings.test) { Settings.test.close(); Settings.test = null; }
-  $("#sTest").textContent = t("settings.test_start");
-  setMeter($("#sMeter"), -120);
-}
-function restartTest() { if (Settings.test) { stopTest(); setTimeout(startTest, 300); } }
-$("#sTest").addEventListener("click", () => (Settings.test ? stopTest() : startTest()));
-/** The cable help's drawing: the metronome output going back into input 2 (labels translated, colors from the theme). */
-function cableDiagram() {
-  const L = k => esc(t(`cable.d_${k}`));   // rebuilt on every visit, so it follows the language
-  return `<svg viewBox="0 0 520 185" role="img">
-    <rect x="150" y="40" width="300" height="115" rx="12" fill="var(--gl-panel-2)" stroke="currentColor" stroke-opacity=".5"/>
-    <text x="300" y="146" text-anchor="middle" font-size="12" fill="currentColor">${L("interface")}</text>
-    <circle cx="200" cy="90" r="14" fill="none" stroke="currentColor" stroke-width="2"/><text x="200" y="122" text-anchor="middle" font-size="11" fill="var(--muted)">${L("in1")}</text>
-    <circle cx="270" cy="90" r="14" fill="none" stroke="var(--gl-accent)" stroke-width="3"/><text x="270" y="122" text-anchor="middle" font-size="11" fill="var(--gl-accent)">${L("in2")}</text>
-    <circle cx="400" cy="90" r="10" fill="none" stroke="var(--gl-accent)" stroke-width="3"/><text x="400" y="122" text-anchor="middle" font-size="11" fill="var(--gl-accent)">${L("phones")}</text>
-    <path d="M400 80 C 400 -5, 270 -5, 270 76" fill="none" stroke="var(--gl-accent)" stroke-width="4" stroke-linecap="round"/>
-    <text x="392" y="26" font-size="12" font-weight="700" fill="var(--gl-accent)">${L("cable")}</text>
-    <path d="M30 90 L 186 90" stroke="currentColor" stroke-opacity=".45" stroke-width="3" stroke-dasharray="6 5"/>
-    <text x="70" y="80" text-anchor="middle" font-size="11" fill="var(--muted)">${L("guitar")}</text>
-    <text x="300" y="177" text-anchor="middle" font-size="11" fill="var(--muted)">${L("monitor_off")}</text>
-  </svg>`;
-}
-
-// latency: how it was measured, your own tendency, and warnings about the devices
-async function loadLatency() {
-  const dg = $("#cableDiagram");
-  if (dg) dg.innerHTML = cableDiagram();
-  const box = $("#latStatus");
-  if (!box) return;
-  let st;
-  const name = lastInputName();       // the browser's input, as a web service
-  try { st = await api(`/api/latency${name ? "?input=" + encodeURIComponent(name) : ""}`); } catch { box.innerHTML = ""; return; }
-  const now = $("#cableNow");
-  if (now) now.textContent = st.current_output ? t(st.current_output === st.current_input ? "cable.now_same" : "cable.now_other",
-    { output: st.current_output, input: st.current_input || "?" }) : "";
-  const lines = [];
-  const output = st.output || (await isService() ? t("latency.browser_output") : "?");
-  if (st.applied_ms != null) lines.push(`<b>${esc(t("latency.applied", { ms: Math.round(st.applied_ms) }))}</b> · ${esc(st.method ? t(`latency.how_${st.method}`, { input: st.input || "?", output }) : t("latency.how_manual"))}`);
-  if (st.tendency_ms != null) lines.push(esc(t(Math.abs(st.tendency_ms) < 15 ? "latency.tendency_none" : st.tendency_ms < 0 ? "latency.tendency_early" : "latency.tendency_late", { ms: Math.round(Math.abs(st.tendency_ms)) })));
-  const warn = (st.warnings || []).map(w => `<li>${esc(t(`latency.warn_${w.code}`, w.params))}</li>`).join("");
-  box.innerHTML = `<p class="small">${lines.join("<br>")}</p>${warn ? `<ul class="callout warn small lat-warn">${warn}</ul>` : ""}`;
-}
-
-function runCalibration(body, status) {
-  return async () => {
-    stopTest();
-    try {
-      await startCalibration(body);
-      $("#cStart").disabled = $("#cLoop").disabled = true;
-      const poll = setInterval(async () => {
-        const s = await api("/api/calibrate");
-        if (s.running) {
-          status.innerHTML = s.mode === "loopback"
-            ? `<span class="muted">${esc(t("latency.loop_running", { beat: s.beat, total: s.total }))}</span>`
-            : s.warmup
-              ? `<span class="muted">${esc(t("settings.cal_pulse", { beat: s.beat, total: s.total }))}</span>`
-              : `<b style="color:var(--gl-accent)">${esc(t("settings.cal_play", { beat: s.beat, total: s.total }))}</b>`;
-          return;
-        }
-        clearInterval(poll);
-        $("#cStart").disabled = $("#cLoop").disabled = false;
-        const r = s.result || {};
-        if (r.ok) {
-          const msg = r.method === "loopback" ? t("latency.loop_ok", { ms: Math.round(r.latency_ms), spread: r.spread_ms })
-            : t("settings.cal_ok", { ms: Math.round(r.latency_ms), spread: Math.round(r.spread_ms), hits: r.hits });
-          status.innerHTML = `<b style="color:var(--gl-ok)">✓ ${esc(msg)}</b>`;
-          if (r.status) { $("#sLatency").value = r.status.applied_ms; Settings.saved.latency_ms = r.status.applied_ms; }
-        } else {
-          const known = { too_few_hits: "settings.cal_few_hits", no_loop: "latency.no_loop", loop_unsteady: "latency.loop_unsteady",
-            loop_other_sound: "latency.loop_other_sound" }[r.code];
-          status.innerHTML = `<span style="color:var(--gl-err)">${esc(known ? t(known, r) : (r.message || t("settings.cal_failed")))}</span>`;
-          if (r.code?.startsWith("loop") || r.code === "no_loop") $("#cableHelp").open = true;   // the guide has the fixes
-        }
-        loadLatency();
-      }, 150);
-    } catch (e) { toast(e.message); }
-  };
-}
-$("#cStart").addEventListener("click", runCalibration({ mode: "play" }, $("#cStatus")));
-$("#cLoop").addEventListener("click", () => runCalibration({ mode: "loopback", channel: +$("#cLoopCh").value }, $("#cStatus"))());
-
-async function refreshDevicePill() {
-  try {
-    const [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
-    const a = cfg.audio;
-    const d = dv.inputs.find(x => x.index === a.device || x.name === a.device);
-    if (dv.browser) {
-      const c = chosenInput();
-      $("#deviceName").textContent = c.name ? t("settings.device_pill", { name: c.name, ch: c.channel || 1 }) : t("account.browser_input");
-      return;
-    }
-    $("#deviceName").textContent = d ? t("settings.device_pill", { name: d.name, ch: a.channel || 1 }) : t("settings.default_input");
-  } catch { $("#deviceName").textContent = t("settings.no_audio"); }
-}
-
 // ------------------------------------------------------------------ startup
-// ------------------------------------------------------------------ your data: backup / restore
-$("#bkTakes").addEventListener("change", e => { $("#bkDownload").href = "/api/backup" + (e.target.checked ? "?takes=true" : ""); });
-$("#bkFile").addEventListener("change", e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const box = $("#bkConfirm");
-  box.hidden = false;
-  box.innerHTML = `<span class="small">${esc(t("data.restore_q", { name: f.name }))}</span>
-    <button class="btn small danger" id="bkYes">${esc(t("data.yes"))}</button><button class="btn small" id="bkNo">${esc(t("data.no"))}</button>`;
-  const done = () => { box.hidden = true; box.innerHTML = ""; $("#bkFile").value = ""; };
-  $("#bkNo").onclick = done;
-  $("#bkYes").onclick = async () => {
-    const fd = new FormData();
-    fd.append("file", f);
-    $("#bkStatus").textContent = t("data.restoring");
-    $("#bkStatus").className = "small muted";
-    try {
-      const r = await api("/api/backup", { method: "POST", body: fd });
-      $("#bkStatus").textContent = t("data.restored", { n: r.restored });
-      $("#bkStatus").className = "small ok";
-      setTimeout(() => location.reload(), 1200);
-    } catch (err) { $("#bkStatus").textContent = err.message; $("#bkStatus").className = "small err"; }
-    done();
-  };
-});
-
-// ------------------------------------------------------------------ your data: recorded takes
-const mb = bytes => (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0);
-let takesRoom = null;
-async function loadTakesUsage() {
-  try { takesRoom = await api("/api/takes/usage"); } catch { return; }
-  $("#tkUsage").textContent = t("data.takes_usage", { count: takesRoom.count, mb: mb(takesRoom.bytes) })
-    + (takesRoom.space ? " · " + t("account.usage", { used: takesRoom.space.used_mb, quota: takesRoom.space.quota_mb }) : "");
-  $("#tkDel").disabled = !takesRoom.count;
-}
-$("#tkDays").addEventListener("change", () => { $("#tkConfirm").hidden = true; });
-$("#tkDel").addEventListener("click", () => {
-  const days = $("#tkDays").value, o = takesRoom && takesRoom.older[days];
-  const box = $("#tkConfirm");
-  box.hidden = false;
-  if (!o || !o.count) { box.innerHTML = `<span class="small muted">${esc(t("data.takes_none_older"))}</span>`; return; }
-  box.innerHTML = `<span class="small">${esc(t("data.takes_q", { count: o.count, mb: mb(o.bytes) }))}</span>
-    <button class="btn small danger" id="tkYes">${esc(t("data.yes"))}</button><button class="btn small" id="tkNo">${esc(t("data.no"))}</button>`;
-  $("#tkNo").onclick = () => { box.hidden = true; };
-  $("#tkYes").onclick = async () => {
-    box.hidden = true;
-    try {
-      const r = await api("/api/takes/cleanup", { json: { days: +days } });
-      $("#tkStatus").textContent = t("data.takes_deleted", { count: r.deleted, mb: mb(r.freed) });
-      $("#tkStatus").className = "small ok";
-      loadTakes();
-    } catch (err) { $("#tkStatus").textContent = err.message; $("#tkStatus").className = "small err"; }
-    loadTakesUsage();
-  };
-});
-
 window.addEventListener("guitarr:device", refreshDevicePill);
 
 (async function init() {

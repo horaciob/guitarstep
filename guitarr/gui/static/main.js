@@ -213,7 +213,7 @@ window.addEventListener("guitarr:plan-refresh", () => refreshPlan(false));
 refreshPlan();
 
 // Daily reminder without a desktop notifier (e.g. Docker): the open page shows it.
-const { showBrowserNotification } = await import("./app.js");
+const { showBrowserNotification } = await import("./settings.js");
 async function checkReminder() {
   try {
     const r = await api("/api/reminder");
