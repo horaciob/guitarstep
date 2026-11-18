@@ -7,7 +7,7 @@
 
 VENV   := .venv
 PY     := $(VENV)/bin/python
-PYTHON ?= $(shell command -v python3.11 || command -v python3.10)
+PYTHON ?= $(shell command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3.10)
 PORT   ?= 8765
 ARGS   ?=
 PID    := $(VENV)/guitarr.pid
@@ -92,16 +92,12 @@ stop:
 
 install: $(PY)
 	$(PY) -m pip install --upgrade pip
-ifeq ($(shell uname -s),Linux)
-	. $(VENV)/bin/activate && scripts/install-linux.sh --dev
-else
-	$(PY) -m pip install -e ".[dev]"
-endif
+	. $(VENV)/bin/activate && scripts/install.sh --dev
 	$(PY) -m playwright install chromium
 	@echo "Done. Run: make run"
 
 $(PY):
-	@test -n "$(PYTHON)" || { echo "Python 3.10 or 3.11 not found (try: brew install python@3.11)"; exit 1; }
+	@test -n "$(PYTHON)" || { echo "Python 3.10 to 3.13 not found (try: brew install python@3.13)"; exit 1; }
 	$(PYTHON) -m venv $(VENV)
 
 test:

@@ -29,7 +29,7 @@ One person, your audio interface, files in `~/.guitarr`.
 
 | Command | What it does |
 |---|---|
-| `make install` | Creates `.venv` with everything (dev tools and Chromium for the browser tests). `PYTHON=/path/to/python3.11` to choose the Python |
+| `make install` | Creates `.venv` with everything (dev tools and Chromium for the browser tests). `PYTHON=/path/to/python3.13` to choose the Python |
 | `make run` | Starts the app in the background → http://127.0.0.1:8765 (log in `.venv/guitarr.log`). `PORT=9000`, `ARGS=--no-browser` |
 | `make stop` | Stops it (or any `guitarr gui` listening on `PORT`) |
 
@@ -92,7 +92,7 @@ Passed on the command line (`make up HTTPS=1 APPS=2`); the ones in `.env` are re
 |---|---|---|
 | `PORT` | 8765 | `run`, `stop`, `run-service`, `login-local`, `user-local` |
 | `ARGS` | — | `run`, `run-service` (extra `guitarr gui` options) |
-| `PYTHON` | python3.11 or python3.10 | `install` |
+| `PYTHON` | the newest of python3.13 to python3.10 | `install` |
 | `HTTPS` | — | the Docker commands: `1` adds `compose.https.yaml` |
 | `APPS` | 1 | `up`: app containers (more than one needs `HTTPS=1`) |
 | `WORKERS` | 1 | `up`: job workers |

@@ -1,6 +1,6 @@
 # guitarr web UI in a container.
 #
-# Dependencies are installed by scripts/install-linux.sh (shared with CI): basic-pitch runs
+# Dependencies are installed by scripts/install.sh (shared with CI): basic-pitch runs
 # its bundled ONNX model through onnxruntime, because its TensorFlow dependency on Linux
 # clashes with the pinned NumPy 2.x.
 FROM python:3.11-slim
@@ -19,8 +19,8 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt ./
-COPY scripts/install-linux.sh scripts/
-RUN scripts/install-linux.sh --deps-only
+COPY scripts/install.sh scripts/
+RUN scripts/install.sh --deps-only
 
 COPY pyproject.toml README.md ./
 COPY guitarr ./guitarr
