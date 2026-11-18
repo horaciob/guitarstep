@@ -401,3 +401,12 @@ def zipfile_names(data: bytes) -> list[str]:
     import io
     import zipfile
     return zipfile.ZipFile(io.BytesIO(data)).namelist()
+
+
+def test_metrics_for_a_monitor(links, monkeypatch):
+    c = TestClient(app)
+    text = c.get("/api/metrics").text                       # from this machine, with no token set
+    assert "guitarr_up 1" in text and 'guitarr_jobs{status="queued"} 0' in text and "guitarr_users 0" in text
+    monkeypatch.setenv("GUITARR_METRICS_TOKEN", "s3cret")
+    assert c.get("/api/metrics").status_code == 403
+    assert c.get("/api/metrics", headers=dict(authorization="Bearer s3cret")).status_code == 200

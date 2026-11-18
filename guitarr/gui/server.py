@@ -56,10 +56,28 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'sel
        "frame-ancestors 'none'")
 
 
+ERRORS = dict(n=0)          # 5xx answers since this process started (for /api/metrics)
+
+
+def _log_error(request, e: Exception | None, status: int = 500) -> None:
+    """One JSON line per server error, for the logs (docker compose logs guitarr | grep guitarr_error)."""
+    import datetime
+    ERRORS["n"] += 1
+    print(json.dumps(dict(event="guitarr_error", at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                          status=status, method=request.method, path=request.url.path, user=_user.get(),
+                          error=f"{type(e).__name__}: {e}" if e else None)), flush=True)
+
+
 @app.middleware("http")
 async def headers(request, call_next):
     """Make the browser revalidate JS/CSS (via ETag) so it never runs stale versions; security headers."""
-    resp = await call_next(request)
+    try:
+        resp = await call_next(request)
+    except Exception as e:
+        _log_error(request, e)
+        raise
+    if resp.status_code >= 500:
+        _log_error(request, None, resp.status_code)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         resp.headers["Cache-Control"] = "no-cache"
     resp.headers.setdefault("Content-Security-Policy", CSP)
@@ -138,7 +156,7 @@ class SignedInOnly:
             return
         path = scope.get("path", "")
         user = await asyncio.to_thread(accounts.user_for, common.session_cookie(scope))
-        if user is None and not (path in ("/", "/api/status", "/api/health") or path.startswith(PUBLIC_PATHS)):
+        if user is None and not (path in ("/", "/api/status", "/api/health", "/api/metrics") or path.startswith(PUBLIC_PATHS)):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
                 return
@@ -1008,6 +1026,42 @@ def health():
             from fastapi.responses import JSONResponse
             return JSONResponse(status_code=503, content=dict(ok=False, database=False))
     return dict(ok=True)
+
+
+@app.get("/api/metrics")
+def metrics(request: Request):
+    """Numbers for a monitor (Prometheus text format): from this machine, or with GUITARR_METRICS_TOKEN as a
+    bearer token. Alert on guitarr_jobs_oldest_queued_seconds (workers down) and guitarr_up / database."""
+    token = os.environ.get("GUITARR_METRICS_TOKEN")
+    local = request.client is not None and request.client.host in ("127.0.0.1", "::1", "testclient")
+    if not (token and request.headers.get("authorization") == f"Bearer {token}") and not (local and not token):
+        fail(403, "forbidden", "Metrics need GUITARR_METRICS_TOKEN")
+    lines = ["# TYPE guitarr_up gauge", "guitarr_up 1",
+             "# HELP guitarr_live_sessions Practice sessions listening now on this replica",
+             "# TYPE guitarr_live_sessions gauge",
+             f"guitarr_live_sessions {sum(1 for st in list(S._states.values()) if st.session and st.session.running)}",
+             "# HELP guitarr_http_errors_total 5xx answers since the process started",
+             "# TYPE guitarr_http_errors_total counter", f"guitarr_http_errors_total {ERRORS['n']}"]
+    if service():
+        with db.pool().connection(timeout=3) as conn:
+            jobs_ = {r["status"]: r["n"] for r in conn.execute(
+                "SELECT status, count(*) AS n FROM jobs WHERE status IN ('queued', 'running') GROUP BY status")}
+            oldest = conn.execute("SELECT coalesce(extract(epoch FROM now() - min(created_at)), 0) AS s FROM jobs "
+                                  "WHERE status = 'queued'").fetchone()["s"]
+            hour = {r["status"]: r["n"] for r in conn.execute(
+                "SELECT status, count(*) AS n FROM jobs WHERE finished_at > now() - interval '1 hour' GROUP BY status")}
+            users = conn.execute("SELECT count(*) AS n FROM users").fetchone()["n"]
+            active = conn.execute("SELECT count(DISTINCT user_id) AS n FROM sessions "
+                                  "WHERE last_seen > now() - interval '15 minutes'").fetchone()["n"]
+        lines += ["# TYPE guitarr_jobs gauge"] + [f'guitarr_jobs{{status="{s}"}} {jobs_.get(s, 0)}' for s in ("queued", "running")]
+        lines += ["# HELP guitarr_jobs_oldest_queued_seconds How long the oldest waiting job has waited",
+                  "# TYPE guitarr_jobs_oldest_queued_seconds gauge", f"guitarr_jobs_oldest_queued_seconds {float(oldest):.0f}",
+                  "# TYPE guitarr_jobs_finished_last_hour gauge"]
+        lines += [f'guitarr_jobs_finished_last_hour{{status="{s}"}} {hour.get(s, 0)}' for s in ("done", "failed")]
+        lines += ["# TYPE guitarr_users gauge", f"guitarr_users {users}",
+                  "# HELP guitarr_active_users Users seen in the last 15 minutes", "# TYPE guitarr_active_users gauge",
+                  f"guitarr_active_users {active}"]
+    return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
 
 @app.get("/api/devices")
