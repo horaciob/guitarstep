@@ -187,6 +187,7 @@ succeed. `GUITARR_PORT=8766` in `.env` moves it to another port (e.g. while the 
 | `GUITARR_MAIL_FROM` | The sender of sign-in emails |
 | `GUITARR_QUOTA_MB`, `GUITARR_JOBS_PER_USER` | Space (1000 MB) and jobs waiting (3) per user |
 | `GUITARR_ADMINS` | Emails that see the admin page (comma separated) |
+| `GUITARR_BACKUP_HOUR`, `GUITARR_BACKUP_KEEP` | The daily backup into `./backups`: the hour it runs (UTC, 3) and how many are kept (14). Each one is restored into a scratch database to check it; copy the folder off the machine too |
 | `GUITARR_DOMAIN`, `GUITARR_LB_SECRET` | With https: your domain, and the secret that signs the cookie keeping a browser on one app container |
 | `GUITARR_DB_PORT` | Postgres on 127.0.0.1 for the web service outside Docker (5442) |
 

@@ -21,7 +21,8 @@
 # GUITARR_SMTP_HOST, GUITARR_SMTP_PORT, GUITARR_SMTP_USER, GUITARR_SMTP_PASSWORD, GUITARR_SMTP_TLS,
 # GUITARR_MAIL_FROM, GUITARR_PUBLIC_URL,
 # GUITARR_QUOTA_MB: each user's space for songs and takes, GUITARR_JOBS_PER_USER: jobs waiting at once,
-# GUITARR_ADMINS: the emails that see the admin page).
+# GUITARR_ADMINS: the emails that see the admin page, GUITARR_BACKUP_HOUR and GUITARR_BACKUP_KEEP: when the daily
+# backup runs (UTC) and how many are kept in ./backups).
 x-guitarr: &guitarr
   image: guitarr:web
   environment:
@@ -91,6 +92,25 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  backup:                       # a backup every day at GUITARR_BACKUP_HOUR (UTC), checked, into ./backups
+    image: postgres:18-alpine
+    command: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: guitarr
+      PGPASSWORD: ${POSTGRES_PASSWORD:-guitarr}
+      PGDATABASE: guitarr
+      HOUR: ${GUITARR_BACKUP_HOUR:-3}
+      KEEP: ${GUITARR_BACKUP_KEEP:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - guitarr-data:/data:ro
+      - ./backups:/backups      # copy this folder off the machine too (rclone, rsync, another disk)
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
