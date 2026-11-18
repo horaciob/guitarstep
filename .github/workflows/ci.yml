@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2 libsndfile1 ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2 libsndfile1 ffmpeg postgresql
       - name: Python dependencies
         run: scripts/install-linux.sh --dev
       - name: Browser for the UI tests

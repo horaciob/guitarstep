@@ -50,6 +50,8 @@ def pg_server(tmp_path_factory):
         return
     bin_ = _pg_bin()
     if bin_ is None:
+        if os.environ.get("CI"):        # in CI a skip would hide that the web service went untested
+            pytest.fail("no Postgres in CI: install postgresql or set GUITARR_TEST_DATABASE_URL")
         pytest.skip("no Postgres: set GUITARR_TEST_DATABASE_URL or install postgres")
     data = tmp_path_factory.mktemp("pg")
     with socket.socket() as s:
