@@ -70,16 +70,22 @@ export async function openInput({ deviceId, channel } = {}) {
   const choice = chosenInput();
   deviceId = deviceId || choice.deviceId || null;
   const want = Math.max(1, +(channel || choice.channel || 1));
+  // made (and resumed) first, while the tap that started this still counts: Safari on iOS keeps a context made
+  // after the microphone prompt suspended, and then no audio comes in and no click plays
+  const ctx = new AudioContext({ latencyHint: "interactive" });
+  const resumed = ctx.state === "suspended" ? ctx.resume().catch(() => {}) : Promise.resolve();
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: {
       ...RAW, channelCount: { ideal: Math.max(2, want) }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
   } catch (e) {
+    ctx.close();
     if (deviceId && (e.name === "OverconstrainedError" || e.name === "NotFoundError"))
       throw Object.assign(new Error(t("errors.input_missing")), { code: "input_missing", cause: e });
     throw noMicrophone(e);
   }
-  const ctx = new AudioContext({ latencyHint: "interactive" });
+  await resumed;
+  if (ctx.state === "suspended") await ctx.resume().catch(() => {});
   try {
     await useOutput(ctx);                       // the clicks and the backing play here
     await ctx.audioWorklet.addModule("/static/lib/stream-worklet.js");
