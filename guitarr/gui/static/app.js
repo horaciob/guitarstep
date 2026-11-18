@@ -423,6 +423,8 @@ function onReport(r) {
   el.innerHTML = renderReport(r);
   bindReport(el, r);
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const head = el.querySelector("h2");            // the session ended: keyboard and screen reader land on its report
+  if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
 }
 
 // ------------------------------------------------------------------ tab drawing
@@ -806,6 +808,17 @@ export function initTuner() {
   $("#ticks").innerHTML = ticks;
 }
 $("#tStart").addEventListener("click", () => (tws ? stopTuner() : startTuner()));
+// For a screen reader: the reading changes ~20 times a second, so only a steady one is said (the note and which
+// way to turn, or "in tune"), and not more than once every 1.5 s.
+const tunerSay = { key: null, since: 0, said: null, at: 0 };
+function sayTuner(key, text) {
+  const now = performance.now();
+  if (key !== tunerSay.key) { tunerSay.key = key; tunerSay.since = now; return; }
+  if (key === tunerSay.said || now - tunerSay.since < 700 || now - tunerSay.at < 1500) return;
+  tunerSay.said = key; tunerSay.at = now;
+  $("#tSay").textContent = text;
+}
+
 function startTuner() {
   if (App.live) return toast(t("tuner.stop_practice"));
   tws = inputSocket("/ws/tuner");
@@ -828,6 +841,9 @@ function startTuner() {
     let line = `${cents > 0 ? "+" : ""}${cents.toFixed(1)} cents · ${r.freq.toFixed(1)} Hz`;
     if (r.string) line += ` · ${t("tuner.string_status", { n: r.string, status: t(ok ? "tuner.in_tune" : cents < 0 ? "tuner.tune_up" : "tuner.tune_down") })}`;
     $("#tCents").textContent = line;
+    const status = t(ok ? "tuner.in_tune" : cents < 0 ? "tuner.tune_up" : "tuner.tune_down").replace("✓ ", "");
+    sayTuner(`${r.note}:${r.string || ""}:${ok ? 0 : Math.sign(cents)}`,
+      r.string ? `${r.note}, ${t("tuner.string_status", { n: r.string, status })}` : `${r.note}, ${status}`);
     $("#needle").style.transform = `rotate(${Math.max(-50, Math.min(50, cents)) / 50 * 88}deg)`;
     const near = strings().reduce((a, b) => Math.abs(b[0] - r.midi) < Math.abs(a[0] - r.midi) ? b : a);
     $$("#tStrings div").forEach(d => d.className = +d.dataset.m === near[0] && Math.abs(near[0] - r.midi) < 0.75 ? (ok ? "ok" : "on") : "");
