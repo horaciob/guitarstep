@@ -40,6 +40,10 @@ export async function api(path, opts = {}) {
   }
   if (!r.ok) {
     const detail = data && (data.detail || data.error);
+    if (detail && detail.code === "song_not_loaded" && !opts.handedOver) {   // a song kept in the browser: again
+      const kept = await import("./private-songs.js").then(m => m.handOver(), () => false);
+      if (kept) return api(path, { ...opts, handedOver: true });
+    }
     if (r.status === 401 && detail && detail.code === "not_signed_in") location.href = "/";   // the session expired
     const err = new Error(errorText(detail) || `Error ${r.status}`);
     err.code = detail && detail.code;          // lets a form show the error under the right field

@@ -176,9 +176,15 @@ def _safe_name(name: str) -> str:
 
 def song_path(name: str) -> Path:
     p = config.SONGS_DIR / _safe_name(name)
-    if not p.exists():
-        fail(404, "song_not_found", f"Song '{name}' not found")
-    return p
+    if p.exists():
+        return p
+    if service() and not jobs.in_job():  # a song kept in the browser: this process holds it while it's used
+        from .. import private_songs
+        kept = private_songs.path(name)
+        if kept is not None:
+            return kept
+        fail(404, "song_not_loaded", f"Song '{name}' not found")   # the page hands it over again if it has it
+    fail(404, "song_not_found", f"Song '{name}' not found")
 
 
 def take_path(name: str) -> Path:
@@ -1291,7 +1297,38 @@ def songs():
                 keys = [s["key"] for s in _song_sections(p.name)]
                 readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
             out.append(dict(name=p.name, ext=p.suffix.lower(), preset=presets.get(p.name, {}), readiness=readiness))
+    if service():                       # kept in your browser, held here while you use them
+        from .. import private_songs
+        have = {s["name"] for s in out}
+        for n in private_songs.names():
+            if n not in have:
+                st = saved.get(f"song:{n}", {})
+                readiness = None
+                if st:
+                    keys = [s["key"] for s in _song_sections(n)]
+                    readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
+                out.append(dict(name=n, ext=Path(n).suffix.lower(), preset=presets.get(n, {}), readiness=readiness,
+                                private=True))
     return out
+
+
+@app.post("/api/songs/private")
+async def private_song_put(file: UploadFile = File(...)):
+    """A score kept in your browser, handed over to be used now: held in memory, never saved (web service)."""
+    from .. import private_songs
+    if not service():
+        fail(404, "not_a_service", "Songs kept in the browser exist only in the web service")
+    data = await file.read(private_songs.MAX_BYTES + 1)
+    return dict(name=private_songs.put(file.filename or "", data))
+
+
+@app.delete("/api/songs/private/{name}")
+def private_song_forget(name: str):
+    from .. import private_songs
+    if not service():
+        fail(404, "not_a_service", "Songs kept in the browser exist only in the web service")
+    private_songs.forget(name)
+    return dict(ok=True)
 
 
 def _song_sections(name: str) -> list[dict]:
@@ -1612,9 +1649,17 @@ async def upload_take(file: UploadFile = File(...)):
 def analyze(options: str = Form(...), take: UploadFile | None = File(None)):
     body = json.loads(options)
     tname = _store_take(take) if take is not None and take.filename else take_path(body.get("take") or "").name
-    if service():           # transcribing the take takes a while: a job (the page waits for its result)
+    # transcribing the take takes a while: a job (the page waits for its result), except against a song kept in
+    # the browser, which only this process holds: then here
+    if service() and not _kept_in_browser(body.get("song")):
         raise jobs.JobPending(jobs.enqueue("analyze", dict(body=body, take=tname)))
     return _analyze(body, tname)
+
+
+def _kept_in_browser(name) -> bool:
+    from .. import private_songs
+    return bool(name) and not (config.SONGS_DIR / Path(str(name)).name).exists() \
+        and private_songs.path(str(name)) is not None
 
 
 @jobs.handler("analyze")
@@ -2241,7 +2286,10 @@ def api_history_song(sid: str):
     if rpath.startswith("chart:"):
         song = rpath
     else:
-        song = Path(rpath).name if rpath and (config.SONGS_DIR / Path(rpath).name).exists() else None
+        from .. import private_songs
+        n = Path(rpath).name if rpath else ""
+        kept = n and service() and private_songs.path(n) is not None       # in your browser, handed over
+        song = n if n and ((config.SONGS_DIR / n).exists() or kept) else None
     return dict(id=sid, reference=ref, song=song, sessions=light, problem_bars=history.problem_bars(sessions),
                 then_now=_then_now(sessions))
 
@@ -2281,6 +2329,11 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) 
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     if not service():                         # desktop notifications: for the single-user app
         reminder.start_loop()
+    if service():
+        import atexit
+        from .. import private_songs
+        private_songs.clear()               # nothing handed over before a restart is kept
+        atexit.register(private_songs.clear)
     else:
         jobs.start_threads()                  # GUITARR_WORKERS (1); 0 when `guitarr worker` runs apart
     uvicorn.run(app, host=host, port=port, log_level="warning")

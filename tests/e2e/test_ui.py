@@ -1399,3 +1399,33 @@ def test_rig_tone_match_reads_a_recording(app_page, tmp_path):
     gains = app_page.evaluate("""import('/static/lib/rig/tonematch.js').then(m =>
         m.eqFor([0, 0, 0, 0, 0, 6, 12], [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]))""")
     assert gains[-1] > gains[0] and all(-12 <= g <= 12 for g in gains)
+
+
+def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypatch, tmp_path, midi_bytes):
+    """Web service: an uploaded MIDI stays in IndexedDB; the server holds it in memory and gets it again if lost."""
+    from guitarr import accounts, private_songs
+    from guitarr.db import migrate
+
+    monkeypatch.setenv("GUITARR_DATABASE_URL", pg_url)
+    migrate.migrate(pg_url, log=lambda m: None)
+    sent = {}
+    monkeypatch.setattr(accounts, "send_link", lambda email, url: sent.__setitem__(email, url))
+    page.goto(server_url + "/")
+    page.evaluate("""async () => { await fetch('/api/auth/link', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                                 body: JSON.stringify({email: 'kept@example.com'})}); }""")
+    token = sent["kept@example.com"].split("token=")[1]
+    page.evaluate("""async t => { await fetch('/api/auth/verify', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                                  body: JSON.stringify({token: t})}); }""", token)
+    midi = tmp_path / "mine.mid"
+    midi.write_bytes(midi_bytes)
+    page.goto(server_url + "/#/practice")
+    page.reload()                                           # the sign-in page is gone: load the app
+    page.locator("#pSong option").first.wait_for(state="attached")      # filled: the page is ready
+    page.locator(".songUpload").first.set_input_files(str(midi))
+    expect(page.locator("#pSong option", has_text="mine.mid (this browser)")).to_have_count(1)
+    page.reload()                                           # handed over again when the app opens
+    expect(page.locator("#pSong option", has_text="mine.mid (this browser)")).to_have_count(1)
+    private_songs.clear()                                   # the server lost it (a restart)
+    n = page.evaluate("async () => (await (await import('/static/lib/ui.js')).api('/api/songs/mine.mid/tracks')).length")
+    assert n >= 1
+    page.goto("about:blank")                                # no more requests once its database is gone

@@ -109,3 +109,16 @@ def test_the_quota_limits_what_a_user_keeps(links, monkeypatch):
     assert [t["name"] for t in c.get("/api/takes").json()] == ["small.wav"]
     assert c.get("/api/takes/usage").json()["space"]["quota_mb"] == 0
     assert c.get("/api/auth/me").json()["usage"]["used_mb"] >= 0
+
+
+def test_a_take_against_a_song_kept_in_the_browser_is_analyzed_here(links, pg_url):
+    """The worker is another process and doesn't have the song: the request does the work."""
+    import json
+    c = signed_in(links, "kim@example.com")
+    d = c.post("/api/demo").json()
+    from tests.test_service import _db
+    (uid,), = _db(pg_url, "SELECT id::text FROM users WHERE email = 'kim@example.com'")
+    data = (config.user_home(uid) / "songs" / d["song"]).read_bytes()
+    assert c.post("/api/songs/private", files=dict(file=("kept.mid", data))).status_code == 200
+    r = c.post("/api/analyze", data=dict(options=json.dumps(dict(song="kept.mid", take=d["take"]))))
+    assert r.status_code == 200 and r.json()["summary"]["score"] > 80

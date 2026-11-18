@@ -67,7 +67,7 @@ async function loadSongs(select) {
   for (const sel of $$(".songSelect")) {
     const cur = select || sel.value;
     sel.innerHTML = App.songs.length
-      ? App.songs.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")
+      ? App.songs.map(s => `<option value="${esc(s.name)}">${esc(s.private ? t("practice.song_here", { name: s.name }) : s.name)}</option>`).join("")
       : `<option value="">${esc(t("practice.no_songs_option"))}</option>`;
     if (cur && App.songs.some(s => s.name === cur)) sel.value = cur;
   }
@@ -111,11 +111,14 @@ for (const up of $$(".songUpload")) {
     const fd = new FormData();
     fd.append("file", f);
     try {
-      const r = await api("/api/songs", { method: "POST", body: fd });
+      const { keep, PRIVATE_EXT } = await import("./lib/private-songs.js");
+      const r = (await isService()) && PRIVATE_EXT.test(f.name)
+        ? { name: await keep(f), kept: true }                 // a score: it stays in this browser
+        : await api("/api/songs", { method: "POST", body: fd });
       await loadSongs(r.name);
       await onSongChange("p");
       await onSongChange("a");
-      toast(t("practice.uploaded", { name: r.name }), true);
+      toast(t(r.kept ? "practice.kept_here" : "practice.uploaded", { name: r.name }), true);
     } catch (e) { toast(e.message); }
     up.value = "";
   });

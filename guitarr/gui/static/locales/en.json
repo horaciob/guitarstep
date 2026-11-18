@@ -119,6 +119,9 @@
    "challenge": "Weekly challenge done: {{what}}"
   },
   "errors": {
+   "song_not_loaded": "That song isn't here: open the app in the browser that has it",
+   "song_too_big": "That file is too big for a score",
+   "too_many_songs": "Too many songs kept in this browser",
    "too_many_requests": "Too many attempts from your connection; try again later.",
    "no_public_url": "The server needs its address (GUITARR_PUBLIC_URL) to send links: ask whoever runs it.",
    "too_many_jobs": "Wait for what's being prepared to finish first.",
@@ -196,6 +199,8 @@
    "blocked": "This account is blocked."
   },
   "practice": {
+   "kept_here": "{{name}} is kept in this browser: the server uses it while you practice and doesn't save it",
+   "song_here": "{{name}} (this browser)",
    "title": "🎧 Practice with listening",
    "subtitle": "Plug in your guitar: it listens and tells you which note or chord you missed, skipped or played out of time.",
    "what": "What you'll play",

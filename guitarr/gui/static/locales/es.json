@@ -119,6 +119,9 @@
    "challenge": "Desafío de la semana cumplido: {{what}}"
   },
   "errors": {
+   "song_not_loaded": "Ese tema no está acá: abrí la app en el navegador que lo tiene",
+   "song_too_big": "Ese archivo es demasiado grande para una partitura",
+   "too_many_songs": "Demasiados temas guardados en este navegador",
    "too_many_requests": "Demasiados intentos desde tu conexión; probá más tarde.",
    "no_public_url": "El servidor necesita su dirección (GUITARR_PUBLIC_URL) para mandar enlaces: avisale a quien lo administra.",
    "too_many_jobs": "Esperá a que termine lo que se está preparando.",
@@ -196,6 +199,8 @@
    "blocked": "Esta cuenta está bloqueada."
   },
   "practice": {
+   "kept_here": "{{name}} queda en este navegador: el servidor lo usa mientras practicás y no lo guarda",
+   "song_here": "{{name}} (este navegador)",
    "title": "🎧 Practicar con escucha",
    "subtitle": "Enchufá la guitarra: te escucha y te dice qué nota o acorde erraste, cuál salteaste y dónde te fuiste de tiempo.",
    "what": "Qué vas a tocar",

@@ -4,6 +4,10 @@ import { applyDom, initI18n, lang, LANGS, setLang, t } from "./lib/i18n.js";
 await initI18n();
 applyDom();
 
+// web service: the songs kept in this browser go to the server before any page asks for them
+if (await fetch("/api/status").then(r => r.json()).then(s => s.service, () => false)) {
+  await import("./lib/private-songs.js").then(m => m.handOver()).catch(() => {});
+}
 const { LISTENER_ROUTES, showListenerView, hideListenerViews } = await import("./app.js");
 const { $, $$, api, esc, isOnboarded, loadInstrument, toast } = await import("./lib/ui.js");
 await loadInstrument();

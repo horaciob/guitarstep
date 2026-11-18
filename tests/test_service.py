@@ -376,3 +376,28 @@ def test_one_address_cant_guess_many_passwords(links, monkeypatch):
         assert c.post("/api/auth/password", json=dict(email=who, password="nope")).json()["detail"]["code"] == "bad_password"
     r = c.post("/api/auth/password", json=dict(email="pw@example.com", password="a long enough password"))
     assert r.json()["detail"]["code"] == "too_many_requests"
+
+
+def test_a_score_kept_in_the_browser_is_used_but_never_saved(links, pg_url, midi_bytes):
+    """The file is held in memory while it's used: not in the user's folder, the database or a backup."""
+    c = signed_in(links, "midi@example.com")
+    (uid,), = _db(pg_url, "SELECT id::text FROM users WHERE email = 'midi@example.com'")
+    r = c.post("/api/songs/private", files=dict(file=("mine.mid", midi_bytes)))
+    assert r.json() == dict(name="mine.mid")
+    assert [s for s in c.get("/api/songs").json() if s["name"] == "mine.mid"][0]["private"] is True
+    assert c.get("/api/songs/mine.mid/tracks").status_code == 200
+    home = config.user_home(uid)
+    assert not [p for p in home.rglob("*") if p.name == "mine.mid"]
+    assert not _db(pg_url, "SELECT 1 FROM user_documents WHERE data::text LIKE '%%MThd%%'")
+    assert "mine.mid" not in str(zipfile_names(c.get("/api/backup").content))
+    assert signed_in(links, "other@example.com").get("/api/songs/mine.mid/tracks").json()["detail"]["code"] == "song_not_loaded"
+    assert c.delete("/api/songs/private/mine.mid").status_code == 200
+    assert c.get("/api/songs/mine.mid/tracks").json()["detail"]["code"] == "song_not_loaded"
+    bad = c.post("/api/songs/private", files=dict(file=("take.wav", b"RIFF")))
+    assert bad.json()["detail"]["code"] == "bad_format"           # recordings aren't kept this way
+
+
+def zipfile_names(data: bytes) -> list[str]:
+    import io
+    import zipfile
+    return zipfile.ZipFile(io.BytesIO(data)).namelist()

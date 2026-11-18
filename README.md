@@ -164,6 +164,11 @@ succeed. `GUITARR_PORT=8766` in `.env` moves it to another port (e.g. while the 
   the guitar) and analyzing a take take from seconds to minutes, so the request only queues a job, the `worker`
   runs it and the page waits for it. Each user has `GUITARR_QUOTA_MB` (1000) of space for songs and takes and up
   to `GUITARR_JOBS_PER_USER` (3) jobs waiting.
+- **Scores stay in your browser.** A MIDI, Guitar Pro, MusicXML or tab file you upload is kept in that browser
+  (IndexedDB), not on the server: when the app opens the browser hands it over and the server holds it in memory
+  (a RAM folder, `/dev/shm`) while you use it, never in your folder, the database or a backup. Your scores,
+  history and section progress for it are kept as usual, by its name. Use it from another browser by uploading it
+  there too. Recordings (audio) are still uploaded, since a worker transcribes them.
 - **Classes:** a teacher invites students with a link (Class → Invite students). A student who joins shares
   their weekly report with that teacher and gets the setlists the teacher sends, with a note and the teacher's
   own charts; either side can end it.

@@ -25,6 +25,20 @@ def demo_dir(tmp_path_factory):
     return main(tmp_path_factory.mktemp("demo"))
 
 
+@pytest.fixture
+def midi_bytes() -> bytes:
+    """A short MIDI file: four notes on a guitar track."""
+    import io
+    import pretty_midi
+    pm = pretty_midi.PrettyMIDI()
+    inst = pretty_midi.Instrument(program=25, name="Guitar")
+    inst.notes = [pretty_midi.Note(velocity=90, pitch=52 + i, start=i * 0.5, end=i * 0.5 + 0.4) for i in range(4)]
+    pm.instruments.append(inst)
+    buf = io.BytesIO()
+    pm.write(buf)
+    return buf.getvalue()
+
+
 # ---------------------------------------------------------------- Postgres (web service tests)
 def _pg_bin():
     import shutil

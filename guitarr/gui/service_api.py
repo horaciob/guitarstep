@@ -207,6 +207,8 @@ def job_state(job_id: int):
 def auth_signout(request: Request):
     from fastapi.responses import JSONResponse
     _need_service()
+    from .. import private_songs
+    private_songs.forget_all()          # the songs this browser handed over (another one hands them over again)
     accounts.sign_out(common.session_cookie(request.scope))
     r = JSONResponse(dict(ok=True))
     r.delete_cookie(accounts.COOKIE)
