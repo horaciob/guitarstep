@@ -12,16 +12,16 @@ from datetime import date
 
 from . import theory as th
 
-# drill → (positions, notes per beat, starting tempo, uses a key)
+# drill → (positions, notes per beat, starting tempo, uses a key, the level it comes in the day's rotation from)
 DRILLS = {
-    "spider": dict(positions=3, per_beat=4, start_bpm=60, uses_key=False),
-    "pentatonic": dict(positions=5, per_beat=2, start_bpm=70, uses_key=True),
-    "major": dict(positions=7, per_beat=2, start_bpm=60, uses_key=True),
-    "arpeggios": dict(positions=3, per_beat=2, start_bpm=60, uses_key=True),
-    "octaves": dict(positions=4, per_beat=2, start_bpm=60, uses_key=True),
-    "caged": dict(positions=5, per_beat=2, start_bpm=60, uses_key=True),
-    "legato": dict(positions=5, per_beat=2, start_bpm=60, uses_key=True),
-    "sweep": dict(positions=3, per_beat=3, start_bpm=50, uses_key=True),
+    "spider": dict(positions=3, per_beat=4, start_bpm=60, uses_key=False, level=1),
+    "pentatonic": dict(positions=5, per_beat=2, start_bpm=70, uses_key=True, level=1),
+    "major": dict(positions=7, per_beat=2, start_bpm=60, uses_key=True, level=2),
+    "arpeggios": dict(positions=3, per_beat=2, start_bpm=60, uses_key=True, level=3),
+    "octaves": dict(positions=4, per_beat=2, start_bpm=60, uses_key=True, level=2),
+    "caged": dict(positions=5, per_beat=2, start_bpm=60, uses_key=True, level=3),
+    "legato": dict(positions=5, per_beat=2, start_bpm=60, uses_key=True, level=4),
+    "sweep": dict(positions=3, per_beat=3, start_bpm=50, uses_key=True, level=5),
 }
 ORDER = list(DRILLS)
 KEYS_CYCLE = [9, 4, 11, 6, 1, 8, 3, 10, 5, 0, 7, 2]          # A E B F# C# Ab Eb Bb F C G D: the circle of fifths
@@ -38,17 +38,24 @@ class WarmupError(ValueError):
     pass
 
 
-def today_plan(today: date | None = None) -> dict:
-    """{drill, key, position} for a day: the drill changes daily; key and position after each round of drills."""
+def unlocked(level: int = 99) -> list[str]:
+    """The drills of the day's rotation at a level (progress.level): a beginner's day isn't sweep picking."""
+    return [d for d in ORDER if DRILLS[d]["level"] <= max(1, level)]
+
+
+def today_plan(today: date | None = None, level: int = 99) -> dict:
+    """{drill, key, position} for a day: the drill changes daily (among those of your level); key and position
+    after each round of drills."""
     n = (today or date.today()).toordinal()
-    drill = ORDER[n % len(ORDER)]
-    lap = n // len(ORDER)
+    pool = unlocked(level)
+    drill = pool[n % len(pool)]
+    lap = n // len(pool)
     return dict(drill=drill, key=th.plain_name(KEYS_CYCLE[lap % 12]), position=lap % DRILLS[drill]["positions"])
 
 
-def surprise(rng: random.Random | None = None) -> dict:
+def surprise(rng: random.Random | None = None, level: int = 99) -> dict:
     rng = rng or random.Random()
-    drill = rng.choice(ORDER)
+    drill = rng.choice(unlocked(level))
     return dict(drill=drill, key=th.plain_name(rng.randrange(12)), position=rng.randrange(DRILLS[drill]["positions"]))
 
 

@@ -71,3 +71,11 @@ def test_warmup_api_and_listener_reference():
     assert ctx == dict(type="warmup", mode="tempo", drill="spider", bpm=72.0)
     ref = load_reference(opts, log=lambda m: None)
     assert len(ref.notes) == 48
+
+
+def test_a_beginners_day_is_a_drill_of_their_level():
+    d0 = date(2026, 1, 5)
+    first = {warmup.today_plan(d0 + timedelta(days=i), level=1)["drill"] for i in range(30)}
+    assert first == {"spider", "pentatonic"}
+    assert "sweep" in {warmup.today_plan(d0 + timedelta(days=i), level=5)["drill"] for i in range(30)}
+    assert all(warmup.surprise(level=1)["drill"] in first for _ in range(20))

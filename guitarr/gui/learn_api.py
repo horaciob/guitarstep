@@ -164,7 +164,8 @@ def api_warmup(drill: str | None = None, key: str | None = None, position: int |
     from .. import theory as th
     from .. import warmup
 
-    plan = warmup.surprise() if surprise else warmup.today_plan()
+    lvl = progress.get()["level"]["level"]
+    plan = warmup.surprise(level=lvl) if surprise else warmup.today_plan(level=lvl)
     pick = dict(drill=drill or plan["drill"], key=key or plan["key"], position=plan["position"] if position is None else position)
     if pick["drill"] not in warmup.DRILLS:
         fail(400, "bad_drill", "Unknown drill")
@@ -174,7 +175,7 @@ def api_warmup(drill: str | None = None, key: str | None = None, position: int |
         fail(400, "bad_key", "Unknown key")
     saved = progress.get()["warmup"]
     info = warmup.DRILLS[pick["drill"]]
-    return dict(today=warmup.today_plan(), **pick, steps=warmup.steps(**pick), goal=warmup.goal(saved, pick["drill"]),
+    return dict(today=warmup.today_plan(level=lvl), **pick, steps=warmup.steps(**pick), goal=warmup.goal(saved, pick["drill"]),
                 per_beat=info["per_beat"], positions=info["positions"], uses_key=info["uses_key"],
                 label=warmup.position_label(pick["drill"], pick["position"]), raise_by=warmup.RAISE, need=warmup.PASS,
                 drills=[dict(id=k, goal=warmup.goal(saved, k), best=saved.get(k, {}).get("best"), positions=v["positions"],

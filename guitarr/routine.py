@@ -65,7 +65,8 @@ def build(today: date | None = None) -> dict:
                           category=category, params=params))
 
     add("tune", "tune", TUNE_MIN, "#/tuner", "tune" in checked, "technique")
-    w = warmup.today_plan(today)                          # the daily warm-up: one short drill, graded by the listener
+    # the daily warm-up: one short drill of your level, graded by the listener
+    w = warmup.today_plan(today, progress.level(d["xp"])["level"])
     add("warmup", "warmup", WARMUP_MIN, "#/tools?tab=warmup", any(v.get("day") == t for v in d.get("warmup", {}).values()),
         "technique", drill=w["drill"], key=w["key"])
 
