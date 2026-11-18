@@ -119,6 +119,10 @@
    "challenge": "Weekly challenge done: {{what}}"
   },
   "errors": {
+   "not_your_teacher": "You're not in that class",
+   "no_shared_take": "That take isn't shared with you",
+   "empty_comment": "Write something first",
+   "bad_bar": "The bar is a number",
    "song_not_loaded": "That song isn't here: open the app in the browser that has it",
    "song_too_big": "That file is too big for a score",
    "too_many_songs": "Too many songs kept in this browser",
@@ -3231,6 +3235,21 @@
    "browser_input": "This browser's input"
   },
   "class": {
+   "share_take": "Share a take",
+   "take": "Take",
+   "share_note_hint": "e.g. is my timing better?",
+   "share_it": "Share",
+   "shared_sent": "Shared with your teacher",
+   "no_takes": "No recorded takes yet: record one while practicing, or upload one in Analyze.",
+   "takes_to_you": "Takes they shared with you",
+   "takes_by_you": "Takes you shared",
+   "you": "You",
+   "at_bar": "bar {{bar}}",
+   "bar": "Bar",
+   "bar_any": "all",
+   "comment": "Comment",
+   "comment_hint": "e.g. rushing into the chorus",
+   "comment_send": "Send",
    "title": "Class",
    "subtitle": "Teach and learn with others: students share their week with their teacher and get the setlists they send.",
    "inbox": "Sent to you",

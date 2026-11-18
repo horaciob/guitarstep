@@ -1401,25 +1401,34 @@ def test_rig_tone_match_reads_a_recording(app_page, tmp_path):
     assert gains[-1] > gains[0] and all(-12 <= g <= 12 for g in gains)
 
 
-def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypatch, tmp_path, midi_bytes):
-    """Web service: an uploaded MIDI stays in IndexedDB; the server holds it in memory and gets it again if lost."""
-    from guitarr import accounts, private_songs
+def _service(pg_url, monkeypatch):
+    """Service mode on a fresh database; returns the sign-in links "sent" so far."""
+    from guitarr import accounts
     from guitarr.db import migrate
-
     monkeypatch.setenv("GUITARR_DATABASE_URL", pg_url)
     migrate.migrate(pg_url, log=lambda m: None)
     sent = {}
     monkeypatch.setattr(accounts, "send_link", lambda email, url: sent.__setitem__(email, url))
+    return sent
+
+
+def _sign_in(page, server_url, sent, email, route="practice"):
     page.goto(server_url + "/")
-    page.evaluate("""async () => { await fetch('/api/auth/link', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                                                 body: JSON.stringify({email: 'kept@example.com'})}); }""")
-    token = sent["kept@example.com"].split("token=")[1]
+    page.evaluate("""async e => { await fetch('/api/auth/link', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                               body: JSON.stringify({email: e})}); }""", email)
     page.evaluate("""async t => { await fetch('/api/auth/verify', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                                                  body: JSON.stringify({token: t})}); }""", token)
+                                                                  body: JSON.stringify({token: t})}); }""", sent[email].split("token=")[1])
+    page.goto(f"{server_url}/#/{route}")
+    page.reload()                                           # the sign-in page is gone: load the app
+
+
+def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypatch, tmp_path, midi_bytes):
+    """Web service: an uploaded MIDI stays in IndexedDB; the server holds it in memory and gets it again if lost."""
+    from guitarr import private_songs
+    sent = _service(pg_url, monkeypatch)
     midi = tmp_path / "mine.mid"
     midi.write_bytes(midi_bytes)
-    page.goto(server_url + "/#/practice")
-    page.reload()                                           # the sign-in page is gone: load the app
+    _sign_in(page, server_url, sent, "kept@example.com")
     page.locator("#pSong option").first.wait_for(state="attached")      # filled: the page is ready
     page.locator(".songUpload").first.set_input_files(str(midi))
     expect(page.locator("#pSong option", has_text="mine.mid (this browser)")).to_have_count(1)
@@ -1429,3 +1438,37 @@ def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypa
     n = page.evaluate("async () => (await (await import('/static/lib/ui.js')).api('/api/songs/mine.mid/tracks')).length")
     assert n >= 1
     page.goto("about:blank")                                # no more requests once its database is gone
+
+
+def test_a_teacher_hears_a_shared_take_and_comments_at_a_bar(browser, server_url, pg_url, monkeypatch, tmp_path):
+    import numpy as np
+    import soundfile as sf
+    sent = _service(pg_url, monkeypatch)
+    teo, ana = browser.new_page(), browser.new_page()
+    _sign_in(teo, server_url, sent, "teo@example.com", "class")
+    invite = teo.evaluate("async () => (await (await fetch('/api/class/invite', {method: 'POST'})).json()).code")
+    _sign_in(ana, server_url, sent, "ana@example.com", f"class?join={invite}")
+    ana.get_by_role("button", name="Join").click()
+    wav = tmp_path / "verse.wav"
+    sf.write(wav, np.zeros(4800, np.float32), 48000)
+    ana.evaluate("""async b => { const fd = new FormData(); fd.append('file', new File([new Uint8Array(b)], 'verse.wav'));
+                                 await fetch('/api/takes', {method: 'POST', body: fd}); }""", list(wav.read_bytes()))
+    ana.goto(f"{server_url}/#/class")
+    ana.get_by_role("button", name="Share a take").click()
+    expect(ana.locator(".share-form select option")).to_have_text("verse.wav")
+    ana.locator(".share-form [name=note]").fill("is my timing better?")
+    ana.get_by_role("button", name="Share", exact=True).click()
+    expect(ana.locator(".shared-takes")).to_contain_text("Takes you shared")
+    teo.goto(f"{server_url}/#/home")
+    teo.goto(f"{server_url}/#/class")
+    expect(teo.locator(".shared-takes")).to_contain_text("is my timing better?")
+    expect(teo.locator(".shared-takes audio")).to_have_count(1)
+    teo.locator(".comment-form [name=bar]").fill("3")
+    teo.locator(".comment-form [name=text]").fill("Rushing into the chorus")
+    teo.get_by_role("button", name="Send", exact=True).click()
+    expect(teo.locator(".take-comments")).to_contain_text("You · bar 3: Rushing into the chorus")
+    ana.goto(f"{server_url}/#/home")
+    ana.goto(f"{server_url}/#/class")
+    expect(ana.locator(".take-comments")).to_contain_text("teo@example.com · bar 3: Rushing into the chorus")
+    teo.goto("about:blank")
+    ana.goto("about:blank")

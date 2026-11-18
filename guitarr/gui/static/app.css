@@ -1389,4 +1389,9 @@ dialog.palette li.on small { color: inherit; }
 .class-list > li:first-child { border-top: 0; }
 .class-list > li > div { min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
 .class-list small { display: block; }
-.class-list .send-form, .class-list .field-error { flex-basis: 100%; }
+.class-list .send-form, .class-list .share-form, .class-list .field-error, .class-list .shared-takes { flex-basis: 100%; }
+.shared-takes ul { list-style: none; margin: 0; padding: 0; }
+.shared-takes > ul > li { padding: 8px 0; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+.shared-takes audio { width: 100%; max-width: 420px; }
+.take-comments { list-style: none; margin: 0; padding-left: 10px; border-left: 2px solid var(--border); }
+.comment-form .field input[name=bar] { width: 6em; }

@@ -171,7 +171,8 @@ succeed. `GUITARR_PORT=8766` in `.env` moves it to another port (e.g. while the 
   there too. Recordings (audio) are still uploaded, since a worker transcribes them.
 - **Classes:** a teacher invites students with a link (Class → Invite students). A student who joins shares
   their weekly report with that teacher and gets the setlists the teacher sends, with a note and the teacher's
-  own charts; either side can end it.
+  own charts. A student can share a recorded take with a teacher, who listens to it and comments on it, at a bar
+  or about all of it, and either can answer; either side can end the class, and what was shared goes with it.
 - **Admin:** the emails in `GUITARR_ADMINS` see accounts, space, practice this week and the jobs, and can block
   an account.
 

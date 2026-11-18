@@ -162,6 +162,28 @@ def class_answer(assignment_id: int, body: dict):
     return classes.answer(assignment_id, bool(body.get("accept")))
 
 
+@router.post("/api/class/teachers/{teacher_id}/takes")
+def class_share_take(teacher_id: str, body: dict):
+    """A student shares one of their takes with a teacher of theirs."""
+    from .. import classes
+    _need_service()
+    return classes.share_take(_uuid(teacher_id), body.get("take"), body.get("note") or "")
+
+
+@router.get("/api/class/takes/{shared_id}/audio")
+def class_take_audio(shared_id: int):
+    from .. import classes
+    _need_service()
+    return FileResponse(classes.shared_take_path(shared_id), media_type="audio/wav")
+
+
+@router.post("/api/class/takes/{shared_id}/comments")
+def class_take_comment(shared_id: int, body: dict):
+    from .. import classes
+    _need_service()
+    return classes.comment(shared_id, body.get("text"), body.get("bar"))
+
+
 def _uuid(v: str) -> str:
     import uuid
     try:

@@ -64,3 +64,34 @@ def test_the_admin_page_and_blocking(links, pg_url, monkeypatch):
     assert ana.post("/api/auth/verify", json=dict(token=tok)).json()["detail"]["code"] == "blocked"
     assert boss.post(f"/api/admin/users/{a['id']}", json=dict(blocked=False)).status_code == 200
     assert signed_in(links, "ana@example.com").get("/api/progress").status_code == 200
+
+
+def test_a_student_shares_a_take_and_the_teacher_comments(links, pg_url):
+    import io
+    import numpy as np
+    import soundfile as sf
+    teo, ana, bob = (signed_in(links, f"{n}@example.com") for n in ("teo", "ana", "bob"))
+    inv = teo.post("/api/class/invite").json()
+    ana.post("/api/class/join", json=dict(code=inv["code"]))
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(4800, np.float32), 48000, format="WAV")
+    assert ana.post("/api/takes", files=dict(file=("verse.wav", buf.getvalue()))).status_code == 200
+    t, b = uid(pg_url, "teo@example.com"), uid(pg_url, "bob@example.com")
+    assert ana.post(f"/api/class/teachers/{t}/takes", json=dict(take="nope.wav")).json()["detail"]["code"] == "take_not_found"
+    assert ana.post(f"/api/class/teachers/{b}/takes", json=dict(take="verse.wav")).json()["detail"]["code"] == "not_your_teacher"
+    sid = ana.post(f"/api/class/teachers/{t}/takes", json=dict(take="verse.wav", note="the verse")).json()["id"]
+    shared, = teo.get("/api/class").json()["students"][0]["takes"]
+    assert (shared["take"], shared["note"], shared["comments"]) == ("verse.wav", "the verse", [])
+    audio = teo.get(f"/api/class/takes/{sid}/audio")
+    assert audio.status_code == 200 and audio.content[:4] == b"RIFF"
+    assert bob.get(f"/api/class/takes/{sid}/audio").json()["detail"]["code"] == "no_shared_take"
+    assert teo.post(f"/api/class/takes/{sid}/comments", json=dict(text="Rushing here", bar=3)).status_code == 200
+    assert ana.post(f"/api/class/takes/{sid}/comments", json=dict(text="Thanks!")).status_code == 200
+    assert teo.post(f"/api/class/takes/{sid}/comments", json=dict(text=" ")).json()["detail"]["code"] == "empty_comment"
+    assert bob.post(f"/api/class/takes/{sid}/comments", json=dict(text="hi")).json()["detail"]["code"] == "no_shared_take"
+    mine, = ana.get("/api/class").json()["teachers"][0]["takes"]
+    assert [(c["bar"], c["text"], c["by"], c["mine"]) for c in mine["comments"]] == [
+        (3, "Rushing here", "teo@example.com", False), (None, "Thanks!", "ana@example.com", True)]
+    ana.delete(f"/api/class/teachers/{t}")                         # leaving the class: nothing shared anymore
+    assert teo.get(f"/api/class/takes/{sid}/audio").json()["detail"]["code"] == "no_shared_take"
+    assert not _db(pg_url, "SELECT 1 FROM shared_takes")

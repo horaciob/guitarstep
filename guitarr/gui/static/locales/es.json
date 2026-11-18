@@ -119,6 +119,10 @@
    "challenge": "Desafío de la semana cumplido: {{what}}"
   },
   "errors": {
+   "not_your_teacher": "No estás en esa clase",
+   "no_shared_take": "Esa toma no está compartida con vos",
+   "empty_comment": "Escribí algo primero",
+   "bad_bar": "El compás es un número",
    "song_not_loaded": "Ese tema no está acá: abrí la app en el navegador que lo tiene",
    "song_too_big": "Ese archivo es demasiado grande para una partitura",
    "too_many_songs": "Demasiados temas guardados en este navegador",
@@ -3231,6 +3235,21 @@
    "browser_input": "Entrada de este navegador"
   },
   "class": {
+   "share_take": "Compartir una toma",
+   "take": "Toma",
+   "share_note_hint": "ej. ¿mejoró mi tiempo?",
+   "share_it": "Compartir",
+   "shared_sent": "Compartida con tu profe",
+   "no_takes": "Todavía no tenés tomas grabadas: grabá una mientras practicás, o subila en Analizar.",
+   "takes_to_you": "Tomas que te compartió",
+   "takes_by_you": "Tomas que compartiste",
+   "you": "Vos",
+   "at_bar": "compás {{bar}}",
+   "bar": "Compás",
+   "bar_any": "todo",
+   "comment": "Comentario",
+   "comment_hint": "ej. te apurás al entrar al estribillo",
+   "comment_send": "Enviar",
    "title": "Clase",
    "subtitle": "Enseñá y aprendé con otros: los alumnos comparten su semana con su profe y reciben los setlists que les manda.",
    "inbox": "Te mandaron",

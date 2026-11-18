@@ -9,6 +9,18 @@ let root = null;
 const day = iso => new Intl.DateTimeFormat(lang(), { day: "numeric", month: "short" }).format(new Date(iso));
 const showErr = (el, e) => { el.textContent = e.message; el.hidden = false; };
 
+// takes a student shared with a teacher: listened to and commented on (at a bar, or about all of it) by both
+const sharedHtml = (takes, heading) => takes.length ? `<div class="shared-takes"><h3 class="small">${esc(heading)}</h3><ul>${takes.map(s => `
+  <li data-shared="${s.id}"><div class="small"><b>${esc(s.take)}</b> · ${esc(day(s.created_at))}${s.note ? ` — ${esc(s.note)}` : ""}</div>
+    <audio controls preload="none" src="/api/class/takes/${s.id}/audio"></audio>
+    ${s.comments.length ? `<ul class="take-comments">${s.comments.map(c => `<li class="small"><b>${esc(c.mine ? t("class.you") : c.by)}</b>${
+      c.bar ? ` · ${esc(t("class.at_bar", { bar: c.bar }))}` : ""}: ${esc(c.text)}</li>`).join("")}</ul>` : ""}
+    <form class="comment-form row wrap">
+      <label class="field"><span>${esc(t("class.bar"))}</span><input name="bar" type="number" min="1" max="9999" inputmode="numeric" placeholder="${esc(t("class.bar_any"))}"></label>
+      <label class="field grow"><span>${esc(t("class.comment"))}</span><input name="text" maxlength="2000" required placeholder="${esc(t("class.comment_hint"))}"></label>
+      <button class="btn small" type="submit">${esc(t("class.comment_send"))}</button>
+      <p class="field-error" hidden></p></form></li>`).join("")}</ul></div>` : "";
+
 export async function mount(el, { params = {} } = {}) {
   root = el;
   let c, lists;
@@ -44,13 +56,21 @@ export async function mount(el, { params = {} } = {}) {
           <label class="field"><span>${esc(t("class.setlist"))}</span><select name="setlist">${lists.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select></label>
           <label class="field grow"><span>${esc(t("class.note"))}</span><input name="note" maxlength="2000" placeholder="${esc(t("class.note_hint"))}"></label>
           <button class="btn primary small" type="submit">${esc(t("class.send_it"))}</button>
-          <p class="field-error" hidden></p></form></li>`).join("")}</ul>`
+          <p class="field-error" hidden></p></form>
+        ${sharedHtml(s.takes || [], t("class.takes_to_you"))}</li>`).join("")}</ul>`
         : `<p class="muted">${esc(t(lists.length ? "class.no_students" : "class.no_students_no_lists"))}</p>`}
     </section>
     <section class="panel" aria-labelledby="tcTitle"><h2 id="tcTitle">${esc(t("class.teachers"))}</h2>
       ${c.teachers.length ? `<p class="muted small">${esc(t("class.shared"))}</p><ul class="class-list">${c.teachers.map(tc => `<li data-t="${esc(tc.id)}">
         <div><b>${esc(tc.email)}</b> <small class="muted">${esc(t("class.since", { date: day(tc.joined_at) }))}</small></div>
-        <span class="rm"><button class="btn small ghost" data-leave>${esc(t("class.leave"))}</button></span></li>`).join("")}</ul>`
+        <span class="row left"><button class="btn small" data-share>${esc(t("class.share_take"))}</button>
+          <span class="rm"><button class="btn small ghost" data-leave>${esc(t("class.leave"))}</button></span></span>
+        <form class="share-form row wrap" hidden>
+          <label class="field"><span>${esc(t("class.take"))}</span><select name="take"></select></label>
+          <label class="field grow"><span>${esc(t("class.note"))}</span><input name="note" maxlength="2000" placeholder="${esc(t("class.share_note_hint"))}"></label>
+          <button class="btn primary small" type="submit">${esc(t("class.share_it"))}</button>
+          <p class="field-error" hidden></p></form>
+        ${sharedHtml(tc.takes || [], t("class.takes_by_you"))}</li>`).join("")}</ul>`
         : `<p class="muted">${esc(t("class.no_teachers"))}</p>`}
     </section>`;
   bind(el);
@@ -103,10 +123,44 @@ function bind(el) {
     });
   });
   $$("[data-t]", el).forEach(li => {
+    const form = $(".share-form", li);
+    li.querySelector("[data-share]").onclick = async () => {
+      form.hidden = !form.hidden;
+      if (form.hidden || form.take.options.length) return;
+      const err = $(".field-error", form);
+      try {
+        const takes = await api("/api/takes");
+        form.take.innerHTML = takes.map(tk => `<option value="${esc(tk.name)}">${esc(tk.name)}</option>`).join("");
+        if (!takes.length) showErr(err, new Error(t("class.no_takes")));
+        form.querySelector("[type=submit]").disabled = !takes.length;
+      } catch (e) { showErr(err, e); }
+    };
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const err = $(".field-error", form);
+      err.hidden = true;
+      try {
+        await api(`/api/class/teachers/${li.dataset.t}/takes`, { json: { take: form.take.value, note: form.note.value } });
+        toast(t("class.shared_sent"), true);
+        reload();
+      } catch (e) { showErr(err, e); }
+    };
     const rm = $(".rm", li);
     rm.querySelector("[data-leave]").onclick = () => confirmIn(rm, t("class.leave_q"), async () => {
       try { await api(`/api/class/teachers/${li.dataset.t}`, { method: "DELETE" }); reload(); } catch (e) { toast(e.message); }
     });
+  });
+  $$("[data-shared]", el).forEach(li => {
+    const form = $(".comment-form", li);
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const err = $(".field-error", form);
+      err.hidden = true;
+      try {
+        await api(`/api/class/takes/${li.dataset.shared}/comments`, { json: { text: form.text.value, bar: form.bar.value || null } });
+        reload();
+      } catch (e) { showErr(err, e); }          // what you typed stays
+    };
   });
   $$("[data-a]", el).forEach(li => {
     const answer = async accept => {
