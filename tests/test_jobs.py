@@ -122,3 +122,13 @@ def test_a_take_against_a_song_kept_in_the_browser_is_analyzed_here(links, pg_ur
     assert c.post("/api/songs/private", files=dict(file=("kept.mid", data))).status_code == 200
     r = c.post("/api/analyze", data=dict(options=json.dumps(dict(song="kept.mid", take=d["take"]))))
     assert r.status_code == 200 and r.json()["summary"]["score"] > 80
+
+
+def test_copies_of_moved_in_files_go_after_a_month(tmp_path, monkeypatch):
+    home = config.BASE / "users" / "u1"
+    (home / "history.imported" / "song").mkdir(parents=True)
+    (home / "plan.json.imported").write_text("{}")
+    (home / "plan.json").write_text("{}")
+    assert jobs.tidy_imported() == 0                        # just moved in: kept for now
+    assert jobs.tidy_imported(days=-1) == 2                 # a month later
+    assert not list(home.glob("*.imported")) and (home / "plan.json").exists()

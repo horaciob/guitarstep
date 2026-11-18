@@ -134,6 +134,27 @@ def tidy(conn) -> None:
     conn.execute("DELETE FROM sessions WHERE expires_at < now()")
     conn.execute("DELETE FROM class_invites WHERE expires_at < now()")
     conn.execute("DELETE FROM auth_attempts WHERE at < now() - interval '1 day'")
+    tidy_imported()
+
+
+IMPORTED_DAYS = 30
+
+
+def tidy_imported(days: int = IMPORTED_DAYS) -> int:
+    """Deletes the files and folders kept as `<name>.imported` once moved into the database (plan.json.imported,
+    history.imported, charts.imported…) after `days`: they were a safety copy, and they count against the space."""
+    import shutil
+    cutoff = time.time() - days * 86400
+    gone = 0
+    for p in (config.BASE / "users").glob("*/*.imported"):
+        try:
+            st = p.stat()
+            if max(st.st_mtime, st.st_ctime) < cutoff:     # ctime: when it was renamed (moved in)
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+                gone += 1
+        except OSError:
+            continue
+    return gone
 
 
 def work(stop: threading.Event | None = None, idle_s: float = 1.0) -> None:
