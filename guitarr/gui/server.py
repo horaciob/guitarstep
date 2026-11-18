@@ -48,12 +48,26 @@ async def job_pending(request, e: jobs.JobPending):
     return JSONResponse(status_code=202, content=dict(job=e.job, retry=e.retry))
 
 
+# What the page may load: only its own files (the hand tracker's WebAssembly included), lesson videos from
+# youtube-nocookie, its own sockets; no other site may frame it. Inline styles stay (bars set their width).
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; worker-src 'self' blob:; "
+       "frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'; "
+       "frame-ancestors 'none'")
+
+
 @app.middleware("http")
-async def revalidate_static(request, call_next):
-    """Make the browser revalidate JS/CSS (via ETag) so it never runs stale versions."""
+async def headers(request, call_next):
+    """Make the browser revalidate JS/CSS (via ETag) so it never runs stale versions; security headers."""
     resp = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         resp.headers["Cache-Control"] = "no-cache"
+    resp.headers.setdefault("Content-Security-Policy", CSP)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    if (os.environ.get("GUITARR_PUBLIC_URL") or "").startswith("https://"):
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     return resp
 
 

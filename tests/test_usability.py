@@ -83,3 +83,10 @@ def test_rig_errors_are_translated():
     for lang in ("en", "es"):
         errors = json.loads((root / "gui/static/locales" / f"{lang}.json").read_text())["ui"]["errors"]
         assert codes <= set(errors), (lang, sorted(codes - set(errors)))
+
+
+def test_pages_send_security_headers():
+    from fastapi.testclient import TestClient
+    r = TestClient(app).get("/")
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
