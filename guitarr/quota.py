@@ -6,6 +6,9 @@ responses, backups' safety copies). The local app has no limit.
 from __future__ import annotations
 
 import os
+import threading
+import time
+from pathlib import Path
 
 from . import config, store
 from .errors import CodedError
@@ -17,18 +20,34 @@ def limit_bytes() -> int:
     return int(float(os.environ.get("GUITARR_QUOTA_MB") or 1000) * MB)
 
 
+SHOWN_FOR_S = 60          # a folder's size shown on a page may be this old; the check on keeping a file never is
+_sizes: dict[str, tuple[float, int]] = {}
+_guard = threading.Lock()
+
+
+def folder_bytes(home: Path, fresh: bool = True) -> int:
+    """The bytes of the files in a folder (walked: exact), or a size walked less than SHOWN_FOR_S ago."""
+    key = str(home)
+    if not fresh:
+        with _guard:
+            hit = _sizes.get(key)
+        if hit and time.monotonic() - hit[0] < SHOWN_FOR_S:
+            return hit[1]
+    n = sum(p.stat().st_size for p in home.rglob("*") if p.is_file() and not p.is_symlink()) if home.is_dir() else 0
+    with _guard:
+        _sizes[key] = (time.monotonic(), n)
+    return n
+
+
 def used_bytes() -> int:
-    home = config.HOME
-    if not home.is_dir():
-        return 0
-    return sum(p.stat().st_size for p in home.rglob("*") if p.is_file() and not p.is_symlink())
+    return folder_bytes(config.HOME)
 
 
 def usage() -> dict | None:
-    """{used_mb, quota_mb} as a web service, else None."""
+    """{used_mb, quota_mb} as a web service, else None (for showing: it may be a minute old)."""
     if not store.in_db():
         return None
-    return dict(used_mb=round(used_bytes() / MB, 1), quota_mb=round(limit_bytes() / MB))
+    return dict(used_mb=round(folder_bytes(config.HOME, fresh=False) / MB, 1), quota_mb=round(limit_bytes() / MB))
 
 
 def check(adding: int = 0) -> None:

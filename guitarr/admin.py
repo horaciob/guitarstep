@@ -6,7 +6,7 @@ import os
 
 from . import config, db
 from .errors import CodedError
-from .quota import MB
+from .quota import MB, folder_bytes
 
 
 def admins() -> set[str]:
@@ -18,8 +18,7 @@ def is_admin(user: dict | None) -> bool:
 
 
 def _folder_bytes(user_id: str) -> int:
-    home = config.user_home(user_id)
-    return sum(p.stat().st_size for p in home.rglob("*") if p.is_file() and not p.is_symlink()) if home.is_dir() else 0
+    return folder_bytes(config.user_home(user_id), fresh=False)
 
 
 def overview() -> dict:
