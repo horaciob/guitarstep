@@ -6,11 +6,68 @@ import { useOutput } from "../output.js";
 import { biquad, dbToGain, gainNode, ramp } from "./dsp.js";
 import { buildAmp, buildCab, buildGuitar, EFFECTS } from "./effects.js";
 import { defaultRig, normalize } from "./presets.js";
-import { VirtualGuitar } from "./synth.js";
+import { RIFFS, VirtualGuitar } from "./synth.js";
 import { detectPitch, noteOf } from "./pitch.js";
 
 const WORKLETS = "/static/lib/rig/worklets.js";
 const MAX_RECORD_S = 600;           // 10 minutes of stereo 16-bit ≈ 115 MB in memory
+const TARGET_LOUDNESS = -18;        // dB (weighted RMS of the test strum) every built-in sound is set to
+
+const LEVELS_KEY = "guitarr.rig.levels";
+/** Measured levels of built-in sounds on this browser, by what the sound is (so a changed preset is measured again). */
+function levelKey(state) {
+  const sound = { ...state, input: null, master: null, level: null };      // your volume and trim don't count
+  const text = TARGET_LOUDNESS + JSON.stringify(sound, (k, v) => (k === "uid" ? undefined : v));
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+function savedLevels() {
+  try { return JSON.parse(localStorage.getItem(LEVELS_KEY) || "{}") || {}; } catch { return {}; }
+}
+function saveLevel(key, level) {
+  try { localStorage.setItem(LEVELS_KEY, JSON.stringify({ ...savedLevels(), [key]: level })); } catch { /* private window */ }
+}
+
+/** Builds a sound's chain (guitar → pedals → amp → cab → effects) between `input` and `output`. */
+function buildChain(c, s, input, output, irs) {
+  const mods = { fx: new Map() }, list = [];
+  mods.guitar = buildGuitar(c, s.guitar.type, s.guitar.pickup);
+  list.push(mods.guitar);
+  const fx = e => { const m = EFFECTS[e.type].build(c, { ...e.params }); mods.fx.set(e.uid, m); return m; };
+  for (const e of s.pedals) if (e.on) list.push(fx(e));
+  if (s.amp.on) { mods.amp = buildAmp(c, s.amp.type, s.amp.params); list.push(mods.amp); }
+  if (s.cab.on) { mods.cab = buildCab(c, s.cab.type, s.mic, irs.get(s.cab.ir) || null); list.push(mods.cab); }
+  for (const e of s.post) if (e.on) list.push(fx(e));
+  let last = input;
+  for (const m of list) { last.connect(m.input); last = m.output; }
+  last.connect(output);
+  return mods;
+}
+
+/** Loudness (dB) of a sound at level 0: plays a fixed strum through it offline (nothing reaches the speakers)
+ *  and measures the RMS with a rough ear weighting (less low end, a little more presence). */
+async function measureLoudness(state, sampleRate, irs) {
+  const R = RIFFS.open_chords, spb = 60 / R.bpm, seconds = 8 * spb + 0.5;
+  const c = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+  await c.audioWorklet.addModule(WORKLETS);
+  const input = gainNode(c), out = gainNode(c);
+  buildChain(c, state, input, out, irs);
+  out.connect(biquad(c, "highpass", 80)).connect(biquad(c, "highshelf", 1500, 0.707, 4)).connect(c.destination);
+  const vg = new VirtualGuitar(c, input);
+  for (const [beat, notes, len, o = {}] of R.events) {
+    if (beat >= 8) break;
+    const ns = o.up ? [...notes].reverse() : notes;
+    ns.forEach((m, k) => vg.note(m, 0.05 + beat * spb + k * 0.012, len * spb, { vel: (o.up ? 0.18 : 0.26) * 0.75 }));
+  }
+  const buf = await c.startRendering();
+  let sum = 0, n = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = Math.floor(0.05 * sampleRate); i < d.length; i++) { sum += d[i] * d[i]; n++; }
+  }
+  return sum > 0 ? 10 * Math.log10(sum / n) : null;
+}
 
 class Rig extends EventTarget {
   constructor() {
@@ -276,7 +333,7 @@ class Rig extends EventTarget {
     if (!this.ctx) return;
     ramp(this.ctx, this.inTrim.gain, dbToGain(this.state.input.trim));
     ramp(this.ctx, this.master.gain, this.tuning ? 0 : dbToGain(this.state.master.volume));
-    ramp(this.ctx, this.level.gain, dbToGain(this.state.level || 0));
+    ramp(this.ctx, this.level.gain, this.levelPending ? 0 : dbToGain(this.state.level || 0));
     if (this.match) ramp(this.ctx, this.match.gain, dbToGain(this.matchDb || 0));
   }
 
@@ -390,27 +447,12 @@ class Rig extends EventTarget {
     const go = () => {
       if (token !== this._rb) return;
       this.teardown();
-      const c = this.ctx, s = this.state, mods = [];
-      this.mods.guitar = buildGuitar(c, s.guitar.type, s.guitar.pickup);
-      mods.push(this.mods.guitar);
-      for (const e of s.pedals) if (e.on) mods.push(this.fx(e));
-      if (s.amp.on) { this.mods.amp = buildAmp(c, s.amp.type, s.amp.params); mods.push(this.mods.amp); }
-      if (s.cab.on) { this.mods.cab = buildCab(c, s.cab.type, s.mic, this.irs.get(s.cab.ir) || null); mods.push(this.mods.cab); }
-      for (const e of s.post) if (e.on) mods.push(this.fx(e));
-      let last = this.chainIn;
-      for (const m of mods) { last.connect(m.input); last = m.output; }
-      last.connect(this.chainOut);
-      ramp(c, this.chainOut.gain, 1, 0.04);
+      this.mods = buildChain(this.ctx, this.state, this.chainIn, this.chainOut, this.irs);
+      ramp(this.ctx, this.chainOut.gain, 1, 0.04);
     };
     if (immediate) { this.chainOut.gain.value = 0; go(); return; }
     ramp(this.ctx, this.chainOut.gain, 0, 0.015);
     setTimeout(go, 25);
-  }
-
-  fx(e) {
-    const m = EFFECTS[e.type].build(this.ctx, { ...e.params });
-    this.mods.fx.set(e.uid, m);
-    return m;
   }
 
   teardown() {
@@ -534,15 +576,46 @@ class Rig extends EventTarget {
     if (this.state.cab.ir === name) this.clearIR();
   }
 
-  /** Loads a preset or saved sound. Your listening volume and input trim stay as they are. */
+  /** Loads a preset or saved sound. Your listening volume and input trim stay as they are.
+   *  A built-in sound gets the level that makes it as loud as the others (your saved sounds keep theirs). */
   loadState(rigState, preset) {
     const keep = { input: this.state.input, master: this.state.master };
     this.state = { ...normalize(JSON.parse(JSON.stringify(rigState))), ...keep };
     this.preset = preset;
+    this.levelPending = null;
+    if (preset && preset.kind === "factory") this.autoLevel(preset.id);
     this.applyLevels();
     this.rebuild();
     this.save();
     this.emit();
+  }
+
+  /** Sets a built-in sound's level to reach TARGET_LOUDNESS. Measuring takes about half a second (offline) the
+   *  first time a sound is picked on this browser; meanwhile the sound stays muted rather than play too loud. */
+  autoLevel(id) {
+    this.autoLevels = this.autoLevels || new Map();
+    const key = levelKey(this.state), apply = level => {
+      if (!this.preset || this.preset.kind !== "factory" || this.preset.id !== id) return false;
+      if (level != null && !this.preset.edited) this.state.level = level;
+      return true;
+    };
+    const saved = savedLevels()[key];
+    if (typeof saved === "number") { apply(saved); return; }
+    if (!this.autoLevels.has(key)) {
+      const state = JSON.parse(JSON.stringify(this.state));
+      this.autoLevels.set(key, measureLoudness(state, this.ctx ? this.ctx.sampleRate : 48000, this.irs)
+        .then(L => (L == null ? null : Math.max(-24, Math.min(12, Math.round((TARGET_LOUDNESS - L) * 2) / 2))))
+        .catch(() => null)
+        .then(level => { if (level != null) saveLevel(key, level); return level; }));
+    }
+    this.levelPending = key;
+    this.autoLevels.get(key).then(level => {
+      if (this.levelPending !== key) return;          // another sound was picked meanwhile
+      this.levelPending = null;
+      if (apply(level)) this.save();
+      this.applyLevels();
+      this.emit();
+    });
   }
 
   // ---------------------------------------------------------------- looper, meters
