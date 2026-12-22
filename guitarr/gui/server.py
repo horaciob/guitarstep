@@ -993,11 +993,11 @@ def tracks(name: str):
 
 @app.get("/api/songs/{name}/band")
 def song_band(name: str):
-    """Every instrument of a MIDI file and when each one plays."""
+    """Every instrument of a MIDI or Guitar Pro file and when each one plays."""
     from .. import band
 
     try:
-        return band.describe(_midi_song(name))
+        return band.describe(_band_song(name))
     except ReferenceError as e:
         fail(400, "reference", str(e))
 
@@ -1010,17 +1010,17 @@ def song_band_midi(name: str, track: int | None = None, sound: str | None = None
     from .. import band
 
     try:
-        return Response(band.whole_midi(_midi_song(name), track, sound), media_type="audio/midi")
+        return Response(band.whole_midi(_band_song(name), track, sound), media_type="audio/midi")
     except ReferenceError as e:
         fail(400, "reference", str(e))
 
 
-def _midi_song(name: str) -> Path:
-    from ..reference import MIDI_EXT
+def _band_song(name: str) -> Path:
+    from ..reference import GP_EXT, MIDI_EXT
 
     p = song_path(name)
-    if p.suffix.lower() not in MIDI_EXT:
-        fail(404, "not_midi", f"'{name}' is not a MIDI file")
+    if p.suffix.lower() not in MIDI_EXT | GP_EXT:
+        fail(404, "not_midi", f"'{name}' is not a MIDI or Guitar Pro file")
     return p
 
 
@@ -1042,8 +1042,9 @@ def preview(body: dict):
         lead=round(g.beat_pos(g.bar_time(own_first))) - beat0,      # beats before the part comes in
         beats=[round(g.beat_time(k), 3) for k in range(beat0, beat1 + 1)],
         program=ref.program,
-        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label)
+        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label, marks=n.marks)
                for n, ring in zip(ref.notes, ring_ends(ref))],
+        muted=[dict(s=round(n.start, 3), string=n.string) for n in ref.muted if n.string],
         downbeats=[round(g.bar_time(b), 3) for b in range(first_bar, last_bar + 2)],
         bpm=round(60 / g.beat_len(ref.notes[0].start), 1),
     )

@@ -10,7 +10,7 @@
     guitarr progress                     # level, XP, streak, lessons and mastered chords
     guitarr devices | tracks FILE | config | demo
 
-REFERENCE: MIDI (.mid), Guitar Pro (.gp3/.gp4/.gp5) or audio (.wav/.mp3).
+REFERENCE: MIDI (.mid), Guitar Pro (3 to 8) or audio (.wav/.mp3).
 For a full-mix audio reference, use --separate to isolate the guitar.
 """
 from __future__ import annotations

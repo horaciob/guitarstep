@@ -7,7 +7,8 @@ tempo (or each column is an eighth note when there are no bar lines). h, p, /, \
 are read as legato marks and ignored.
 
 MusicXML (.musicxml, .xml, .mxl): the first part with notes; pitches, durations, chords,
-ties, backup/forward, time signature and tempo; <string>/<fret> fingerings when present.
+ties, backup/forward, time signatures, tempo changes, pickups, grace notes and techniques; <string>/<fret> fingerings
+when present. Repeats, endings and jumps (D.C., D.S., coda, fine) are played out.
 Files that declare XML entities are rejected (entity-expansion attacks).
 """
 from __future__ import annotations
@@ -18,7 +19,9 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .core import NOTE_NAMES, Grid, Note, Reference
+from . import score
+from .core import NOTE_NAMES, STANDARD_TUNING, Grid, Note, Reference
+from .score import Bar, Part, Score, ScoreNote
 
 TAB_EXT = {".tab"}
 MUSICXML_EXT = {".musicxml", ".xml", ".mxl"}
@@ -193,24 +196,43 @@ def load_musicxml(path: Path) -> Reference:
 
 
 def _part(part, title: str, path: Path) -> Reference | None:
-    divisions, bpm, bpb = 1.0, None, 4
-    t = 0.0                  # in quarter notes
-    notes: list[Note] = []
-    open_ties: dict[int, Note] = {}
-    last_start = 0.0
+    bars: list[Bar] = []
+    lines: list[list[ScoreNote]] = []
+    divisions, num, den, ending = 1.0, 4, 4, frozenset()
+    tuning, capo, key, strings = {}, 0, None, 6
+    graces: dict[object, int] = {}                   # string (or None) → the grace note waiting for its main note
     for measure in part.findall("measure"):
+        bar, notes = Bar(num, den), []
+        t = last_start = longest = 0.0               # in quarter notes from the bar line
+        stop = False
         for el in measure:
             if el.tag == "attributes":
                 divisions = float(el.findtext("divisions") or divisions)
-                beats = el.findtext("time/beats")
-                if beats and beats.isdigit():
-                    bpb = int(beats)
+                beats, unit = el.findtext("time/beats") or "", el.findtext("time/beat-type") or ""
+                if beats and unit.isdigit() and all(x.strip().isdigit() for x in beats.split("+")):
+                    num, den = sum(int(x) for x in beats.split("+")), int(unit)          # "3+2" is five
+                    bar.num, bar.den = num, den
+                if key is None and (fifths := el.findtext("key/fifths")):
+                    key = (int(fifths), (el.findtext("key/mode") or "") == "minor")
+                strings = int(el.findtext("staff-details/staff-lines") or strings)
+                for st in el.findall("staff-details/staff-tuning"):
+                    step = _STEP[st.findtext("tuning-step")] + int(float(st.findtext("tuning-alter") or 0))
+                    tuning[int(st.get("line"))] = 12 * (int(st.findtext("tuning-octave")) + 1) + step
+                capo = int(el.findtext("staff-details/capo") or capo)
             elif el.tag in ("sound", "direction"):
-                snd = el if el.tag == "sound" else el.find(".//sound")
-                if snd is not None and snd.get("tempo") and bpm is None:
-                    bpm = float(snd.get("tempo"))
+                _direction(el, bar, t)
+            elif el.tag == "barline":
+                rep, end = el.find("repeat"), el.find("ending")
+                if end is not None and end.get("type") == "start":
+                    ending = frozenset(int(x) for x in re.findall(r"\d+", end.get("number") or "")) or frozenset({1})
+                elif end is not None:
+                    stop = True
+                if rep is not None and rep.get("direction") == "forward":
+                    bar.open = True
+                elif rep is not None:
+                    bar.close = max(1, int(rep.get("times") or 2) - 1)
             elif el.tag == "backup":
-                t -= float(el.findtext("duration") or 0) / divisions
+                t = max(0.0, t - float(el.findtext("duration") or 0) / divisions)
             elif el.tag == "forward":
                 t += float(el.findtext("duration") or 0) / divisions
             elif el.tag == "note":
@@ -220,28 +242,71 @@ def _part(part, title: str, path: Path) -> Reference | None:
                 if not is_chord:
                     t += dur
                     last_start = start
-                if el.find("rest") is not None or el.find("pitch") is None or el.find("grace") is not None:
+                longest = max(longest, t)
+                if el.find("rest") is not None or el.find("pitch") is None:
                     continue
-                step = el.findtext("pitch/step")
-                pitch = 12 * (int(el.findtext("pitch/octave")) + 1) + _STEP[step] + int(float(el.findtext("pitch/alter") or 0))
-                ties = {x.get("type") for x in el.findall("tie")}
-                if "stop" in ties and pitch in open_ties:          # continues a held note
-                    open_ties[pitch].end = start + dur
-                    if "start" not in ties:
-                        open_ties.pop(pitch)
+                n = _xml_note(el, start, dur)
+                if el.find("grace") is not None:     # takes no time: it's how the next note is reached
+                    graces[n.string] = n.pitch
                     continue
-                s = el.findtext("notations/technical/string")
-                f = el.findtext("notations/technical/fret")
-                n = Note(start, start + dur, pitch, 0.8, int(s) if s else None, int(f) if f else None)
+                n.grace = graces.get(n.string)
+                graces = {} if not is_chord else graces
                 notes.append(n)
-                if "start" in ties:
-                    open_ties[pitch] = n
-    if not notes:
+        bar.endings = ending
+        if stop:
+            ending = frozenset()
+        if measure.get("implicit") == "yes" and 0 < longest < bar.quarters and (longest * bar.den / 4).is_integer():
+            bar.num = int(longest * bar.den / 4)     # a pickup: only the beats written
+        bars.append(bar)
+        lines.append(notes)
+    if not any(lines):
         return None
-    bpm = bpm or DEFAULT_BPM
-    q = 60.0 / bpm                    # seconds per quarter note
-    for n in notes:
-        n.start, n.end = n.start * q, n.end * q
-    notes.sort(key=lambda n: (n.start, n.pitch))
-    grid = Grid.from_bpm(bpm, 0.0, bpb, notes[-1].end + 10)
-    return Reference(notes, grid, name=title, path=str(path), track=part.get("id"))
+    open_ = [tuning[k] for k in sorted(tuning, reverse=True)] if len(tuning) == strings else list(STANDARD_TUNING)
+    first = bars[0].tempos[0][1] if bars[0].tempos else next((b.tempos[0][1] for b in bars if b.tempos), DEFAULT_BPM)
+    sc = Score(bars, [Part(part.get("id") or "", lines, open_, capo)], title, bpm=first, key=key)
+    ref = score.reference(sc, sc.parts[0], str(path), title)
+    ref.program = None
+    return ref if ref.notes else None
+
+
+def _direction(el, bar: Bar, at: float) -> None:
+    """Tempo changes and jumps: <sound> says how to play what the words on the page say."""
+    snd = el if el.tag == "sound" else el.find("sound")
+    if el.find("direction-type/segno") is not None:
+        bar.targets |= {"segno"}
+    if el.find("direction-type/coda") is not None and (snd is None or not snd.get("tocoda")):
+        bar.targets |= {"coda"}
+    words = " ".join(w.text or "" for w in el.findall("direction-type/words")).lower()
+    if snd is None:
+        return
+    if float(snd.get("tempo") or 0) > 0:
+        bar.tempos.append((at, float(snd.get("tempo"))))
+    if snd.get("segno"):
+        bar.targets |= {"segno"}
+    if snd.get("coda"):
+        bar.targets |= {"coda"}
+    if snd.get("fine"):
+        bar.targets |= {"fine"}
+    if snd.get("tocoda"):
+        bar.to_coda = "coda"
+    if snd.get("dacapo") == "yes" or snd.get("dalsegno"):
+        end = " coda" if "coda" in words else " fine" if "fine" in words else ""
+        bar.jump = ("dc" if snd.get("dacapo") == "yes" else "ds") + end
+
+
+def _xml_note(el, start: float, dur: float) -> ScoreNote:
+    pitch = 12 * (int(el.findtext("pitch/octave")) + 1) + _STEP[el.findtext("pitch/step")] + int(float(el.findtext("pitch/alter") or 0))
+    tech = "notations/technical"
+    s, f = el.findtext(f"{tech}/string"), el.findtext(f"{tech}/fret")
+    starts = lambda *paths: any(x.get("type") == "start" for p in paths for x in el.findall(p))
+    n = ScoreNote(start, dur, pitch, int(s) if s else None, int(f) if f else None, 102,
+                  tie=any(x.get("type") == "stop" for x in el.findall("tie")), dead=(el.findtext("notehead") or "") == "x",
+                  hammer=starts(f"{tech}/hammer-on", f"{tech}/pull-off"), slide=starts("notations/slide", "notations/glissando"),
+                  bend=max((float(b.text or 0) for b in el.findall(f"{tech}/bend/bend-alter")), default=0.0))
+    marks = []
+    if el.find(f"{tech}/harmonic") is not None:
+        marks.append("harm")
+    if el.find("notations/ornaments/wavy-line") is not None:
+        marks.append("~")
+    n.marks = tuple(marks)
+    return n

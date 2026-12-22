@@ -212,9 +212,18 @@
    "blocked": "This account is blocked.",
    "bad_experience": "Pick one of the options.",
    "bad_wording": "Pick one of the options.",
-   "not_midi": "That song is not a MIDI file."
+   "not_midi": "That song is not a MIDI or Guitar Pro file."
   },
   "practice": {
+   "mark_hammer": "(hammer-on)",
+   "mark_pull": "(pull-off)",
+   "mark_slide": "(slide into it)",
+   "mark_bend": "(bend it)",
+   "mark_vibrato": "(vibrato)",
+   "mark_mute": "(palm muted)",
+   "mark_harmonic": "(harmonic)",
+   "mark_ring": "(let it ring)",
+   "mark_trill": "(trill)",
    "session_lost": "The session was cut off (the server restarted): your settings are still here, press Start to play again",
    "kept_here": "{{name}} is kept in this browser: the server uses it while you practice and doesn't save it",
    "song_here": "{{name}} (this browser)",

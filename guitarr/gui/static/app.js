@@ -261,8 +261,8 @@ function groupEvents(notes) {
   for (const n of notes) {
     const last = evs[evs.length - 1];
     if (last && n.s - last.time <= 0.035) {
-      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.starts.push(n.s); last.rings.push(n.r); last.vels.push(n.v); last.tab.push([n.string, n.fret]); last.ends.push(n.e); }
-    } else evs.push({ time: n.s, pitches: [n.p], starts: [n.s], rings: [n.r], vels: [n.v], tab: [[n.string, n.fret]], ends: [n.e], status: "pending", name: n.label });
+      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.starts.push(n.s); last.rings.push(n.r); last.vels.push(n.v); last.tab.push([n.string, n.fret, n.marks]); last.ends.push(n.e); }
+    } else evs.push({ time: n.s, pitches: [n.p], starts: [n.s], rings: [n.r], vels: [n.v], tab: [[n.string, n.fret, n.marks]], ends: [n.e], status: "pending", name: n.label });
   }
   return evs.map((e, i) => ({ ...e, i, label: e.name || [...e.pitches].sort((a, b) => a - b).map(noteName).join("+") }));
 }
@@ -562,7 +562,7 @@ function drawTab() {
   drawLane(cv, {
     layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, big: App.live, icons: ICON,
     beat: beat == null || beat < -0.05 ? null : Math.floor(beat + 0.05),
-    tuning: (App.preview && App.preview.tuning) || instrument.strings,
+    muted: App.preview && App.preview.muted, tuning: (App.preview && App.preview.tuning) || instrument.strings,
     colors: { ...STATUS_COLOR(), text: css("--text"), muted: css("--muted"), panel: css("--gl-panel"), string: css("--gl-string"),
               accent: css("--gl-accent"), ink: css("--gl-accent-ink") },
     text: { bar: n => t("practice.bar_short", { n }), empty: t("practice.tab_placeholder") },
@@ -641,7 +641,7 @@ function startHearing() {
 }
 $("#pListen").addEventListener("click", () => band ? toggleBand() : hearing ? stopHearing() : startHearing());
 
-// ------------------------------------------------------------------ the whole song (MIDI files): the band plays, the tab follows your instrument
+// ------------------------------------------------------------------ the whole song (MIDI and Guitar Pro files): the band plays, the tab follows your instrument
 let band = null, bandRaf = 0, bandLoading = false;
 const savedSound = () => { try { return localStorage.getItem("guitarr.songSound") || "auto"; } catch { return "auto"; } };
 function closeBand() {
@@ -656,7 +656,7 @@ function closeBand() {
   $("#pSound").value = savedSound();
 }
 async function loadBand(song) {
-  if (!/\.midi?$/i.test(song)) return closeBand();
+  if (!/\.(midi?|gp[345x]?|gtp)$/i.test(song)) return closeBand();
   let info;
   try { info = await api(`/api/songs/${encodeURIComponent(song)}/band`); }
   catch (e) { closeBand(); return toast(e.message); }
@@ -803,11 +803,12 @@ strip.addEventListener("keydown", e => {
 });
 
 /** The canvas is a picture: tell screen readers what it shows (the note or chord to play now). */
+const MARK_KEYS = { h: "hammer", p: "pull", "/": "slide", "\\": "slide", b: "bend", "~": "vibrato", PM: "mute", harm: "harmonic", ring: "ring", tr: "trill" };
 function describeTab(lane) {
   let label = t("practice.tab_placeholder");
   if (lane && lane.length) {
     const e = lane[Math.min(App.k, lane.length - 1)];
-    const where = (e.tab || []).filter(tb => tb && tb[0]).map(([s, f]) => t("practice.string_fret", { s, f })).join(", ");
+    const where = (e.tab || []).filter(tb => tb && tb[0]).map(([s, f, m]) => [t("practice.string_fret", { s, f }), ...(m || []).filter(x => MARK_KEYS[x]).map(x => t(`practice.mark_${MARK_KEYS[x]}`))].join(" ")).join(", ");
     label = t("practice.tab_now", { label: e.label, where: where || "—", k: e.i + 1, total: lane.length });
   }
   if (cv.getAttribute("aria-label") !== label) cv.setAttribute("aria-label", label);

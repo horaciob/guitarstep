@@ -116,3 +116,16 @@ def test_the_tab_sits_inside_the_whole_song(tmp_path):
     assert client.get("/api/songs/s.mid/band.mid").content[:4] == b"MThd"
     (config.SONGS_DIR / "x.tab").write_text("e|--0--|")
     assert client.get("/api/songs/x.tab/band").json()["detail"]["code"] == "not_midi"
+
+
+def test_a_guitar_pro_file_is_a_band_too(tmp_path):
+    from tests.test_score import write_gp7
+    p = write_gp7(tmp_path / "t.gp")
+    d = band.describe(p)
+    assert [(t["index"], t["name"], t["program"], t["drum"]) for t in d["tracks"]] == [(0, "Lead", 29, False), (None, "Kit", 25, True)]
+    assert d["bars"][:3] == [0, 3, 6] and d["duration"] == pytest.approx(5.67, abs=0.6)              # the repeat is there
+    ref = load_reference(RefOptions(p), log=lambda m: None)
+    assert [round(ref.grid.bar_time(b), 2) for b in (1, 2, 3)] == [0, 3, 6]                          # the same bars as the tab
+    plain, nylon = band.whole_midi(p), band.whole_midi(p, 0, "classical")
+    programs = lambda b: {m.program for tr in mido.MidiFile(file=io.BytesIO(b)).tracks for m in tr if m.type == "program_change" and m.channel != 9}
+    assert programs(plain) == {29} and programs(nylon) == {24}

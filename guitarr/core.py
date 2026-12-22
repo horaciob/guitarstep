@@ -37,6 +37,7 @@ class Note:
     fret: int | None = None
     label: str | None = None    # chord name it belongs to (charts)
     glide_from: int | None = None  # reached by bending/sliding from this pitch (licks)
+    marks: tuple[str, ...] = ()    # how it's played, to draw it: h p / \\ b x PM ~ harm ring tr
 
 
 def note_name(p: int) -> str:
@@ -45,7 +46,7 @@ def note_name(p: int) -> str:
 
 def shifted(n: Note, dt: float = 0.0, dp: int = 0) -> Note:
     return Note(n.start + dt, n.end + dt, n.pitch + dp, n.amp, n.string, n.fret, n.label,
-                None if n.glide_from is None else n.glide_from + dp)
+                None if n.glide_from is None else n.glide_from + dp, n.marks)
 
 
 # ---------------------------------------------------------------- bar grid
@@ -169,6 +170,7 @@ class Reference:
     capo: int = 0                          # charts with a capo: tab and names are relative to it
     program: int | None = None             # the General MIDI instrument the file gives the track
     pedal: list[tuple[float, float]] = field(default_factory=list)   # when a MIDI file holds the sustain pedal
+    muted: list[Note] = field(default_factory=list)   # muted notes (x): drawn, never graded
 
     @property
     def end(self) -> float:

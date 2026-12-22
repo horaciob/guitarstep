@@ -57,8 +57,8 @@ retakes them in both themes.
 - **Live practice** with a tablature that shows the rhythm: bar lines, the beats to count and how long each note rings. **Hear how it goes** plays it first; click a bar, or drag over several, to practice only those. While you play, only the tab and Stop stay on screen; at the end your mistakes stay marked on it, with the score and one thing to do next.
   - *At my pace* (`--mode wait`): waits until you play each note or chord right.
   - *With the metronome* (`--mode tempo`): count-in, and it judges both note and timing.
-- **The whole band** (MIDI files): every instrument plays with its own sound, from a General MIDI sound bank that comes with the app. One row per instrument shows when it plays; click one and the tab becomes its part, in the context of the song, while the music goes on. Solo or mute any of them, slow the song down, make your part louder or leave it out to play it yourself, or hear it as another guitar.
-- **Hear how it goes** (Guitar Pro, MusicXML, tabs, charts): the track you picked, played by an acoustic, electro-acoustic, classical, clean or distorted electric guitar (by default, the one the file asks for).
+- **The whole band** (MIDI and Guitar Pro files): every instrument plays with its own sound, from a General MIDI sound bank that comes with the app. One row per instrument shows when it plays; click one and the tab becomes its part, in the context of the song, while the music goes on. Solo or mute any of them, slow the song down, make your part louder or leave it out to play it yourself, or hear it as another guitar.
+- **Hear how it goes** (MusicXML, tabs, charts): the track you picked, played by an acoustic, electro-acoustic, classical, clean or distorted electric guitar (by default, the one the file asks for).
 - **Speed trainer**: loop a section; the tempo goes up after every clean pass and down after a bad one.
 - **Chord charts**: chords per bar, played with a metronome. Filler strums don't count as mistakes, and a capo is handled for you (tab and chord names stay relative to the capo). Write your own in a simple text format.
 - **Legato detection**: hammer-ons, pull-offs and slides are caught even without a pick attack.
@@ -351,13 +351,13 @@ guitarr live song.gp5 --track lead --start-bar 9 --save-preset # remember these 
 
 ## References: what you play against
 
-The best reference is a **Guitar Pro file** (`.gp3/.gp4/.gp5`) or a **MIDI file exported from a tab** (Guitar Pro, Songsterr, MuseScore).
+The best reference is a **Guitar Pro file** (versions 3 to 8: `.gp3` `.gp4` `.gp5` `.gpx` `.gp`) or a **MIDI file exported from a tab** (Guitar Pro, Songsterr, MuseScore).
 
 - Guitar Pro files carry the real string and fret. For MIDI and audio, the tablature is estimated so the hand moves as little as possible.
 - **MusicXML** (`.musicxml`, `.xml`, `.mxl`, e.g. exported from MuseScore) works too; string/fret are read when the file has them.
 - **Text tabs** (`e|---0---2---|`, uploaded as `.txt`) are read with their tuning from the string names. Tabs rarely carry rhythm, so each bar is spread evenly over 4 beats: set the tempo (BPM) in the section options.
 - The tablature follows your tuning (Settings → Instrument).
-- Time-signature changes are respected. Guitar Pro repeats are read as written (not unfolded).
+- Time-signature changes are respected. Repeats, 1st and 2nd endings and jumps (D.C., D.S., coda, fine) of Guitar Pro and MusicXML files are played out, so bars are numbered as you play them. Bends, slides, hammer-ons, pull-offs, palm mutes and harmonics are drawn on the tab; muted notes (x) are drawn but not graded.
 - Several tracks? `guitarr tracks song.mid`, then `--track 2` or `--track "lead"`.
 - Audio references are transcribed with basic-pitch. Use `--separate` (Demucs) for a full mix, and `--bpm/--first-beat/--beats-per-bar` if the bar grid comes out shifted.
 - Different tuning? `--transpose N`. When analyzing a take, guitarr suggests a value if the tuning seems off.
@@ -439,7 +439,7 @@ To add a language, copy `en.json` to `<lang>.json`, translate it, and add the la
 
   **Measure it on your guitar**: record one strum per file in a folder per chord you were asked for, named after what you played (`G/ok-1.wav`, `G/A-1.wav`, `Am/A-1.wav`), then run `guitarr judge-check recordings/`. It reports false mistakes, wrong chords caught and major/minor swaps caught. Chords that share two notes (G and Em) can pass as right.
 - **Live timing** depends on the measured latency: run `guitarr calibrate` once per setup.
-- **Guitar Pro repeats** are not unfolded. **Demucs** separation is slow and optional.
+- **Demucs** separation is slow and optional.
 - The **camera** needs a clear, front-facing view of the neck. Calibration is stored per browser.
 
 ## Data and files
@@ -490,6 +490,8 @@ The tests cover:
 ```
 guitarr/
   core.py        notes, bar grid, Reference
+  score.py       a written score and how it's played (repeats, endings, jumps), as notes or as MIDI
+  gp.py          Guitar Pro 3 to 8 files as a score
   reference.py   MIDI / Guitar Pro / audio / chart loading, transcription cache, tab assignment
   importers.py   text tab (ASCII) and MusicXML import
   analysis.py    file mode: alignment and matching

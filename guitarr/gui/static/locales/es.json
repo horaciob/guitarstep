@@ -212,9 +212,18 @@
    "blocked": "Esta cuenta está bloqueada.",
    "bad_experience": "Elegí una de las opciones.",
    "bad_wording": "Elegí una de las opciones.",
-   "not_midi": "Esa canción no es un archivo MIDI."
+   "not_midi": "Esa canción no es un archivo MIDI ni Guitar Pro."
   },
   "practice": {
+   "mark_hammer": "(ligado ascendente)",
+   "mark_pull": "(ligado descendente)",
+   "mark_slide": "(llegá deslizando)",
+   "mark_bend": "(estirá la cuerda)",
+   "mark_vibrato": "(vibrato)",
+   "mark_mute": "(apagado con la palma)",
+   "mark_harmonic": "(armónico)",
+   "mark_ring": "(dejá sonar)",
+   "mark_trill": "(trino)",
    "session_lost": "La sesión se cortó (el servidor se reinició): tu configuración sigue acá, tocá Empezar para seguir",
    "kept_here": "{{name}} queda en este navegador: el servidor lo usa mientras practicás y no lo guarda",
    "song_here": "{{name}} (este navegador)",

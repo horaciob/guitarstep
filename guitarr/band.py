@@ -1,13 +1,16 @@
-"""A MIDI file as a band: its instruments, when each one plays, and the file rewritten so that every instrument has
+"""A MIDI or Guitar Pro file as a band: its instruments, when each one plays, and the file rewritten so that every instrument has
 a channel of its own (to play it whole and to mute, solo or change the sound of one)."""
 from __future__ import annotations
 
+import contextlib
 import io
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import mido
 
+from . import gp, score
 from .reference import ReferenceError, midi_file, midi_grid, string_tracks
 
 DRUMS = 9                                  # the General MIDI drum channel (0-based)
@@ -135,10 +138,42 @@ def _boost(mid: mido.MidiFile, lines: list[Line]) -> float:
     return round(min(5.0, max(0.7, 0.5 / loud)), 2)
 
 
+@contextlib.contextmanager
+def _as_midi(path: Path):
+    """→ (the song as a MIDI file, the numbers list_tracks gives its tracks or None when they're the MIDI's own).
+    A Guitar Pro file is written out as MIDI, with its repeats played, only while it's read."""
+    if Path(path).suffix.lower() not in gp.GP_EXT:
+        yield path, None
+        return
+    try:
+        sc = gp.load(path)
+    except gp.GpError as e:
+        raise ReferenceError(str(e)) from e
+    mid, parts = score.midi(sc)
+    listed = [k for k, p in enumerate(sc.parts) if not p.drum]
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "band.mid"
+        mid.save(str(out))
+        yield out, {k + 1: listed.index(p) if p in listed else None for k, p in enumerate(parts)}
+
+
+def _load_song(path: Path, numbers: dict | None) -> tuple[mido.MidiFile, list[Line], list[dict]]:
+    mid, lines, rows = _load(path)
+    if numbers is not None:                                       # tracks without notes keep their number there
+        for r in rows:
+            r["index"] = None if r.get("drum") else numbers[r["lines"][0].track]
+    return mid, lines, rows
+
+
 def describe(path: Path) -> dict:
     """The instruments with their General MIDI sound, their channels in `whole_midi` and when each one plays."""
+    with _as_midi(path) as (midi, numbers):
+        return _describe(midi, numbers)
+
+
+def _describe(path: Path, numbers: dict | None) -> dict:
     pm, grid = midi_grid(path)
-    mid, lines, rows = _load(path)
+    mid, lines, rows = _load_song(path, numbers)
     sec = pm.tick_to_time
     end = max(sec(n[1]) for r in rows for ln in r["lines"] for n in ln.notes)
     bar = grid.bar_time(2) - grid.bar_time(1)
@@ -151,7 +186,8 @@ def describe(path: Path) -> dict:
 
 def whole_midi(path: Path, track: int | None = None, sound: str | None = None) -> bytes:
     """The song rewritten with one channel per instrument. `sound` (one of SOUNDS) changes what instrument `track` plays."""
-    mid, lines, rows = _load(path)
+    with _as_midi(path) as (midi, numbers):
+        mid, lines, rows = _load_song(midi, numbers)
     swap = SOUNDS.get(sound or "") if track is not None else None
     swapped = {id(ln) for r in rows if r["index"] == track for ln in r["lines"]} if swap else set()
     head: list[tuple[int, int, object]] = []                      # tick, order, message

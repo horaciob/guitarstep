@@ -131,3 +131,42 @@ def test_a_broken_score_is_a_reference_error(tmp_path):
     p.write_bytes(b"not a zip at all")
     with pytest.raises(ReferenceError):
         load_reference(RefOptions(path=p), log=lambda m: None)
+
+
+def _xml(measures: str) -> str:
+    return f'<score-partwise><work><work-title>T</work-title></work><part id="P1">{measures}</part></score-partwise>'
+
+
+def _n(step, dur=4, more="", octave=4):
+    return f"<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>{dur}</duration>{more}</note>"
+
+
+def test_musicxml_is_played_out(tmp_path):
+    """A pickup, a time change, two endings, a tempo change and a grace note."""
+    p = tmp_path / "t.musicxml"
+    p.write_text(_xml(
+        f'<measure number="0" implicit="yes"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+        f'<sound tempo="60"/>{_n("C", 1)}</measure>'
+        f'<measure><barline location="left"><repeat direction="forward"/></barline>{_n("D")}</measure>'
+        f'<measure><barline location="left"><ending number="1" type="start"/></barline>{_n("E")}'
+        f'<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline></measure>'
+        f'<measure><attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes><barline location="left"><ending number="2" type="start"/></barline>'
+        f'<direction><direction-type><words>faster</words></direction-type><sound tempo="120"/></direction>'
+        f'<note><grace/><pitch><step>E</step><octave>4</octave></pitch></note>{_n("F", 3)}<barline><ending number="2" type="discontinue"/></barline></measure>'))
+    ref = load_musicxml(p)
+    assert [(n.pitch, round(n.start, 2)) for n in ref.notes] == [(60, 0), (62, 1), (64, 5), (62, 9), (65, 13)]
+    assert ref.notes[-1].glide_from == 64 and ref.notes[-1].end == pytest.approx(14.5)          # three beats at 120
+    assert [ref.grid.beats_in_bar(k) for k in range(1, 6)] == [1, 4, 4, 4, 3]
+
+
+def test_musicxml_jumps_and_techniques(tmp_path):
+    p = tmp_path / "t.musicxml"
+    tab = lambda s, f, x="": f"<notations><technical><string>{s}</string><fret>{f}</fret>{x}</technical></notations>"
+    p.write_text(_xml(
+        f'<measure><attributes><divisions>1</divisions></attributes>{_n("E", 2, tab(1, 0, "<hammer-on type=%sstart%s/>" % (chr(34), chr(34))))}{_n("G", 2, tab(1, 3))}'
+        f'<sound tocoda="coda"/></measure>'
+        f'<measure>{_n("A", 4, tab(1, 5, "<bend><bend-alter>2</bend-alter></bend>"))}<direction><direction-type><words>D.C. al Coda</words></direction-type><sound dacapo="yes"/></direction></measure>'
+        f'<measure><direction><direction-type><coda/></direction-type></direction>{_n("C")}</measure>'))
+    ref = load_musicxml(p)
+    assert [n.pitch for n in ref.notes] == [64, 67, 71, 64, 67, 60]
+    assert ref.notes[1].marks == ("h",) and ref.notes[2].marks == ("b",) and ref.notes[2].glide_from == 69

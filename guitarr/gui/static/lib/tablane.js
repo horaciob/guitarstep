@@ -39,6 +39,13 @@ export function laneLayout(pv, events) {
   return { xAt, timeOf, beatAt, timeAt, bars, counts };
 }
 
+/** A fret with how it's played, as written tab does: h7 (hammer-on), p5 (pull-off), /9 \\5 (slides), 7b (bend), 7~ (vibrato), <12> (harmonic). */
+function fretText(fret, marks = []) {
+  const has = m => marks.includes(m), before = marks.find(m => "hp/\\".includes(m)) || "";
+  const core = has("harm") ? `<${fret}>` : fret;
+  return `${before}${core}${has("b") ? "b" : ""}${has("tr") ? "tr" : ""}${has("~") ? "~" : ""}`;
+}
+
 /** Draws the lane. o: { layout, lane, k (the event to play now), x (what sits on the playhead), active (playing or
  * sounding), beat (the beat lit up, or null), tuning, colors, text: { bar(n), empty } , big } */
 export function drawLane(cv, o) {
@@ -108,6 +115,12 @@ export function drawLane(cv, o) {
       g.beginPath(); g.roundRect(x, rowY(tb[0]) - 5 * z, x2 - x, 10 * z, 5 * z); g.fill();
     });
   }
+  for (const m of o.muted || []) {                         // muted notes: an x to see, not graded
+    const x = sx(xAt(m.s));
+    if (!seen(x)) continue;
+    font(700, 14, MONO); g.fillStyle = c.muted;
+    g.fillText("x", x, rowY(m.string) + 5 * z);
+  }
   let labelEnd = -1e9;
   for (const [i, e] of o.lane.entries()) {
     const x = sx(xAt(e.time));
@@ -115,8 +128,8 @@ export function drawLane(cv, o) {
     if (!seen(x)) continue;
     const now = e.i === o.k && o.active, col = c[e.status] || c.pending;
     const tab = (e.tab || []).filter(tb => tb && tb[0]);
-    for (const [s, f] of tab) {
-      const y = rowY(s), txt = String(f);
+    for (const [s, f, marks] of tab) {
+      const y = rowY(s), txt = fretText(f, marks || []);
       font(800, 15, MONO);
       const w = Math.max(20 * z, g.measureText(txt).width + 10 * z);
       g.fillStyle = now ? c.accent : c.panel;
@@ -124,6 +137,7 @@ export function drawLane(cv, o) {
       g.fillStyle = now ? c.ink : e.status === "pending" ? c.text : col;
       g.fillText(txt, x, y + 5 * z);
     }
+    if (tab.some(tb => (tb[2] || []).includes("PM"))) { font(600, 10); g.fillStyle = c.muted; g.fillText("PM", x, top - 7 * z - (rowY(1) < rowY(2) && tab.some(tb => tb[0] === 1) ? 6 * z : 0)); }
     if (!tab.length) { font(700, 13); g.fillStyle = col; g.fillText(e.label, x, (top + bottom) / 2); }
     const chord = tab.length > 2;
     font(chord || now ? 700 : 500, chord ? 14 : 11);

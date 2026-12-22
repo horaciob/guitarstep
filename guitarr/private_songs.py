@@ -19,9 +19,10 @@ from pathlib import Path
 
 from . import config
 from .errors import CodedError
+from .gp import GP_EXT
 from .importers import MUSICXML_EXT, TAB_EXT
 
-EXT = {".mid", ".midi", ".gp3", ".gp4", ".gp5", ".gtp", ".txt"} | MUSICXML_EXT | TAB_EXT
+EXT = {".mid", ".midi", ".txt"} | GP_EXT | MUSICXML_EXT | TAB_EXT
 MAX_BYTES = 5 * 1024 * 1024           # a score is small; this keeps memory in check
 MAX_SONGS = 100                        # per user
 IDLE_S = 12 * 3600                     # unused this long: forgotten

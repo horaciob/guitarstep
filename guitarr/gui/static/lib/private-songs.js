@@ -2,7 +2,7 @@
 // IndexedDB, and the server never saves them. When the app opens they are handed over, and the server holds
 // them in memory while you use them; if it lost one (a restart), api() hands it over again (song_not_loaded).
 const DB = "guitarr-songs", STORE = "songs";
-export const PRIVATE_EXT = /\.(mid|midi|gp3|gp4|gp5|gtp|musicxml|xml|mxl|tab|txt)$/i;
+export const PRIVATE_EXT = /\.(mid|midi|gp|gpx|gp3|gp4|gp5|gtp|musicxml|xml|mxl|tab|txt)$/i;
 
 function open() {
   return new Promise((resolve, reject) => {

@@ -16,11 +16,11 @@ from typing import Callable
 
 import numpy as np
 
-from . import config
+from . import config, gp, score
 from .core import STANDARD_TUNING, TUNINGS, Grid, Note, Reference
+from .gp import GP_EXT
 
 MIDI_EXT = {".mid", ".midi"}
-GP_EXT = {".gp3", ".gp4", ".gp5", ".gtp"}
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
 from .importers import MUSICXML_EXT, TAB_EXT, ImportError_, load_musicxml, load_tab  # noqa: E402
 
@@ -439,82 +439,31 @@ def load_midi(path: Path, track: str | None = None, log: Log = print) -> Referen
 
 
 # ---------------------------------------------------------------- Guitar Pro
-def _gp_tracks(song):
-    return [t for t in song.tracks if not t.isPercussionTrack]
+def _gp_parts(sc) -> list:
+    return [p for p in sc.parts if not p.drum]
 
 
 def load_gp(path: Path, track: str | None = None, log: Log = print) -> Reference:
-    """Guitar Pro 3-5: comes with real string and fret. Repeats are read as written
-    (not unfolded)."""
-    import guitarpro
-
-    try:
-        song = guitarpro.parse(str(path))
-    except Exception as e:  # invalid format / unsupported version
-        raise ReferenceError(f"Could not read the Guitar Pro file: {e}") from e
-    tracks = _gp_tracks(song)
-    if not tracks:
+    """Guitar Pro (3 to 8): comes with real string and fret, and its repeats, endings and jumps are played out."""
+    sc = _gp_score(path)
+    parts = _gp_parts(sc)
+    if not parts:
         raise ReferenceError("The file has no guitar tracks.")
-    tr = _pick(tracks, track, lambda t: t.name, lambda t: len(t.strings) in (6, 7, 8), path, log)
+    part = _pick(parts, track, lambda p: p.name, lambda p: len(p.tuning) in (6, 7, 8), path, log)
+    ref = score.reference(sc, part, str(path), path.stem)
+    if not ref.notes:
+        raise ReferenceError(f"Track '{part.name}' has no notes.")
+    if any(n.string is None for n in ref.notes):         # written on two staves: no strings in the file
+        ref.tuning = config.instrument_tuning()
+        assign_tab(ref.notes, ref.tuning)
+    return ref
 
-    # tempo map (ticks -> seconds) built from the tempo changes of every track
-    changes = {0: float(song.tempo)}
-    t0 = song.measureHeaders[0].start if song.measureHeaders else 0
-    for t in song.tracks:
-        for m in t.measures:
-            for v in m.voices:
-                for b in v.beats:
-                    mt = b.effect.mixTableChange
-                    if mt is not None and mt.tempo is not None and mt.tempo.value > 0:
-                        changes[b.start - t0] = float(mt.tempo.value)
-    ticks = np.array(sorted(changes))
-    bpms = np.array([changes[k] for k in ticks])
-    secs = np.concatenate([[0.0], np.cumsum(np.diff(ticks) * 60 / (bpms[:-1] * 960))])
 
-    def sec(tick: float) -> float:
-        tick -= t0
-        i = int(np.searchsorted(ticks, tick, side="right") - 1)
-        i = max(i, 0)
-        return float(secs[i] + (tick - ticks[i]) * 60 / (bpms[i] * 960))
-
-    beats, bar_starts = [], []
-    for h in song.measureHeaders:
-        bar_starts.append(len(beats))
-        unit = h.timeSignature.denominator.time
-        for k in range(h.timeSignature.numerator):
-            beats.append(sec(h.start + k * unit))
-    last = song.measureHeaders[-1] if song.measureHeaders else None
-    if last is not None:
-        beats.append(sec(last.end))
-    tuning = [s.value for s in tr.strings]
-    capo = int(getattr(tr, "offset", 0) or 0)
-
-    notes: list[Note] = []
-    open_by_string: dict[int, Note] = {}
-    for m in tr.measures:
-        for v in m.voices:
-            for b in v.beats:
-                if b.start is None:
-                    continue
-                s_t = sec(b.start)
-                for n in b.notes:
-                    dur_ticks = b.duration.time * (n.durationPercent or 1.0)
-                    e_t = sec(b.start + dur_ticks)
-                    if n.type == guitarpro.NoteType.tie and n.string in open_by_string:
-                        open_by_string[n.string].end = e_t
-                        continue
-                    if n.type != guitarpro.NoteType.normal:
-                        continue
-                    note = Note(s_t, e_t, int(n.realValue) + capo, n.velocity / 127, n.string, n.value)
-                    notes.append(note)
-                    open_by_string[n.string] = note
-    if not notes:
-        raise ReferenceError(f"Track '{tr.name}' has no notes.")
-    notes.sort(key=lambda n: (n.start, n.pitch))
-    bpb = last.timeSignature.numerator if last is not None else 4
-    grid = Grid(beats, bpb, bar_starts)
-    return Reference(notes, grid, name=song.title or path.stem, path=str(path), track=tr.name, program=int(tr.channel.instrument),
-                     tuning=[t + capo for t in tuning])
+def _gp_score(path: Path):
+    try:
+        return gp.load(path)
+    except gp.GpError as e:
+        raise ReferenceError(str(e)) from e
 
 
 # ---------------------------------------------------------------- chord charts
@@ -612,12 +561,8 @@ def list_tracks(path: Path) -> list[dict]:
             kind = "guitar" if 24 <= i.program <= 31 else pretty_midi.program_to_instrument_name(i.program)
             out.append(dict(index=k, name=i.name or "(unnamed)", kind=kind, notes=len(i.notes)))
     elif ext in GP_EXT:
-        import guitarpro
-
-        song = guitarpro.parse(str(path))
-        for k, t in enumerate(_gp_tracks(song)):
-            n = sum(len(b.notes) for m in t.measures for v in m.voices for b in v.beats)
-            out.append(dict(index=k, name=t.name, kind=f"{len(t.strings)} strings", notes=n))
+        for k, p in enumerate(_gp_parts(_gp_score(path))):
+            out.append(dict(index=k, name=p.name, kind=f"{len(p.tuning)} strings", notes=sum(len(b) for b in p.bars)))
     return out
 
 
@@ -674,6 +619,7 @@ def _slice(ref: Reference, opts: RefOptions, log: Log) -> Reference:
         t1 = ref.grid.bar_time(opts.end_bar + 1) if opts.end_bar else np.inf
         ref.all_notes = ref.notes
         ref.notes = [n for n in ref.notes if t0 - 0.02 <= n.start < t1 - 0.02]
+        ref.muted = [n for n in ref.muted if t0 - 0.02 <= n.start < t1 - 0.02]
         log(f"Practicing bars {opts.start_bar or 1}–{opts.end_bar or 'end'} ({len(ref.notes)} notes)")
     if not ref.notes:
         raise ReferenceError("The reference has no notes (empty bar range?).")
