@@ -68,7 +68,8 @@ $("#remOn").addEventListener("change", saveReminder);
 $("#remTime").addEventListener("change", saveReminder);
 $("#remTest").addEventListener("click", async () => {
   await saveReminder();
-  const r = await api("/api/reminder/test", { method: "POST" });
+  let r;
+  try { r = await api("/api/reminder/test", { method: "POST" }); } catch (e) { $("#remStatus").textContent = e.message; return; }
   if (!r.desktop) showBrowserNotification(t("reminder.notif_title"), t("reminder.notif_body").replace("{left}", "0:15"));
 });
 $("#remAllow").addEventListener("click", async () => {
@@ -76,8 +77,10 @@ $("#remAllow").addEventListener("click", async () => {
   loadReminder();
 });
 export function showBrowserNotification(title, body) {
-  if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
-  else toast(body);
+  if ("Notification" in window && Notification.permission === "granted") {
+    try { new Notification(title, { body }); return; } catch { /* phones only allow them from a service worker */ }
+  }
+  toast(body);
 }
 
 /** Where each setting comes from (environment, saved by you, auto-detected or default), so a hidden override
@@ -213,7 +216,7 @@ export function stopTest() {
   $("#sTest").textContent = t("settings.test_start");
   setMeter($("#sMeter"), -120);
 }
-function restartTest() { if (Settings.test) { stopTest(); setTimeout(startTest, 300); } }
+function restartTest() { if (Settings.test) { stopTest(); setTimeout(() => { if (!$("#view-settings").hidden) startTest(); }, 300); } }
 $("#sTest").addEventListener("click", () => (Settings.test ? stopTest() : startTest()));
 /** The cable help's drawing: the metronome output going back into input 2 (labels translated, colors from the theme). */
 function cableDiagram() {
@@ -258,8 +261,14 @@ function runCalibration(body, status) {
     try {
       await startCalibration(body);
       $("#cStart").disabled = $("#cLoop").disabled = true;
+      let failed = 0, ended = false;
       const poll = setInterval(async () => {
-        const s = await api("/api/calibrate");
+        let s;
+        try { s = await api("/api/calibrate"); failed = 0; } catch (e) {
+          if (++failed < 40) return;                       // a few seconds without the server: give up
+          s = { running: false, result: { message: e.message } };
+        }
+        if (ended) return;                                 // a slower answer after the last one
         if (s.running) {
           status.innerHTML = s.mode === "loopback"
             ? `<span class="muted">${esc(t("latency.loop_running", { beat: s.beat, total: s.total }))}</span>`
@@ -268,6 +277,7 @@ function runCalibration(body, status) {
               : `<b style="color:var(--gl-accent)">${esc(t("settings.cal_play", { beat: s.beat, total: s.total }))}</b>`;
           return;
         }
+        ended = true;
         clearInterval(poll);
         $("#cStart").disabled = $("#cLoop").disabled = false;
         const r = s.result || {};

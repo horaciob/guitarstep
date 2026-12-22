@@ -303,3 +303,44 @@ def test_a_dropped_stream_connects_again_and_the_session_goes_on():
             pass
     server.S.thread.join(20)
     assert c.get("/api/live/state").json()["report"]["summary"]["judged"] == 33
+
+
+def test_a_preset_needs_a_song():
+    assert client().post("/api/presets", json=dict(track="x")).status_code == 400
+
+
+def test_a_failed_upload_keeps_the_file_that_was_there(monkeypatch, midi_bytes):
+    from guitarr import config
+    from guitarr.gui import server
+    c = client()
+    assert c.post("/api/songs", files=dict(file=("riff.mid", midi_bytes))).status_code == 200
+
+    def broken(src, dst):
+        dst.write(b"half")
+        raise OSError("disk full")
+    monkeypatch.setattr(server.shutil, "copyfileobj", broken)
+    with pytest.raises(OSError):
+        c.post("/api/songs", files=dict(file=("riff.mid", b"other")))
+    assert (config.SONGS_DIR / "riff.mid").read_bytes() == midi_bytes
+    assert [p.name for p in config.SONGS_DIR.iterdir()] == ["riff.mid"]
+
+
+def test_takes_of_every_audio_format_are_listed():
+    c = client()
+    c.post("/api/takes", files=dict(file=("phone.mp3", b"ID3")))
+    assert [x["name"] for x in c.get("/api/takes").json()] == ["phone.mp3"]
+    assert c.get("/takes/phone.mp3").headers["content-type"] == "audio/mpeg"
+
+
+def test_settings_text_with_line_breaks_survives():
+    from guitarr import config
+    config.save_song_preset('odd "name"\n.mid', track="Lead\nguitar\t\x7f")
+    assert config.song_preset('odd "name"\n.mid')["track"] == "Lead\nguitar\t\x7f"
+
+
+def test_an_assignment_with_a_name_in_any_alphabet_downloads():
+    c = client()
+    s = c.post("/api/setlists", json=dict(name="練習")).json()
+    sid = s.get("id") or c.get("/api/setlists").json()[0]["id"]
+    assert c.get(f"/api/setlists/{sid}/assignment").status_code == 200
+    assert c.post("/api/assignments", json=dict(guitarr_assignment=1, name="x", items=["bad"])).status_code == 400

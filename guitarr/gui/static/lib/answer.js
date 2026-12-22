@@ -91,6 +91,7 @@ function ask(box, token, item, i, n, isStopped, setCancel, onReveal) {
     const nextBtn = `<div class="row center q-actions"><button class="btn primary" data-q="next" hidden>${esc(t(i + 1 < n ? "quiz.next" : "quiz.see_result"))} →</button></div>`;
     let answered = false;
     const next = () => { if (answered) resolve(); };
+    box.onkeydown = null;                     // the previous question's keys
     if (item.type === "tap") {
       tapQuestion(box, head, nextBtn, token, item, i, isStopped, () => { answered = true; }, next);
       return;

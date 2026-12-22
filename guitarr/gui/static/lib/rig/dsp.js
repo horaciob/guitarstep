@@ -20,14 +20,22 @@ export function gainNode(ctx, value = 1) {
   return g;
 }
 
-/** Connects nodes in series; returns [first, last]. */
+/** Connects nodes in series; returns [first, last]. A node can also be a pair { input, output } (see shaper). */
 export function series(...nodes) {
-  for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]);
+  for (let i = 0; i < nodes.length - 1; i++) (nodes[i].output || nodes[i]).connect(nodes[i + 1].input || nodes[i + 1]);
   return [nodes[0], nodes[nodes.length - 1]];
 }
 
-/** Smoothly moves an AudioParam (no zipper noise). */
+const built = new WeakMap();          // param → the time it was first set
+/** Sets an AudioParam while a module is being built, and moves it smoothly after that (no zipper noise). Gliding a
+ *  new node from its default gain of 1 would play the first moments of a sound far too loud. */
 export function ramp(ctx, param, value, time = 0.03) {
+  if (!built.has(param)) built.set(param, ctx.currentTime);
+  if (built.get(param) === ctx.currentTime) param.value = value; else glide(ctx, param, value, time);
+}
+
+/** Smoothly moves an AudioParam from where it is now. */
+export function glide(ctx, param, value, time = 0.03) {
   const now = ctx.currentTime;
   param.cancelScheduledValues(now);
   param.setTargetAtTime(value, now, time / 3);
@@ -43,47 +51,53 @@ export function lfo(ctx, rate, type = "sine") {
 
 // ------------------------------------------------------------------ clipping curves
 const curves = new Map();
+export const CURVE_RANGE = 16;        // a curve covers inputs of ±16: a WaveShaper alone cuts everything off at ±1
+const CURVE_POINTS = 32769;
 /**
- * Transfer curve for a WaveShaperNode.
+ * Transfer curve for a WaveShaperNode, over ±CURVE_RANGE. Scaled so an input of ±1 comes out at most at ±1.
  * soft: symmetric tanh (tube preamp) · asym: uneven tube clipping (even harmonics)
  * hard: diode-like hard clip · fuzz: heavy, asymmetric, almost square · rect: full-wave (octave up)
+ * linear: unchanged (for a clean path that has to stay in time with a clipped one)
  */
 export function curve(kind, amount = 1) {
   const key = kind + ":" + amount.toFixed(3);
   if (curves.has(key)) return curves.get(key);
-  const n = 4096, c = new Float32Array(n), k = Math.max(0.01, amount);
+  const n = CURVE_POINTS, c = new Float32Array(n), k = Math.max(0.01, amount);
+  let peak = 0;                                          // within ±1
   for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
+    const x = ((i / (n - 1)) * 2 - 1) * CURVE_RANGE;
     let y;
     switch (kind) {
       case "asym": y = x >= 0 ? Math.tanh(k * x) : Math.tanh(k * 0.6 * x) * 1.2; break;
       case "hard": { const v = k * x; y = Math.abs(v) < 0.8 ? v : Math.sign(v) * (0.8 + 0.2 * Math.tanh((Math.abs(v) - 0.8) * 5)); break; }
       case "fuzz": { const v = k * (x + 0.15); y = Math.sign(v) * (1 - Math.exp(-Math.abs(v) * 2)) - Math.sign(0.15 * k) * (1 - Math.exp(-Math.abs(0.15 * k) * 2)); break; }
       case "rect": y = Math.abs(x) * 2 - 0.5; break;
+      case "linear": y = x; break;
       default: y = Math.tanh(k * x);
     }
     c[i] = y;
+    if (Math.abs(x) <= 1) peak = Math.max(peak, Math.abs(y));
   }
-  // normalize to ±1
-  let peak = 0;
-  for (const v of c) peak = Math.max(peak, Math.abs(v));
   if (peak > 0) for (let i = 0; i < n; i++) c[i] /= peak;
   curves.set(key, c);
   return c;
 }
 
+/** A clipper as a pair { input, output }: the input is scaled down so the curve's whole range is used. */
 export function shaper(ctx, kind, amount) {
-  const s = ctx.createWaveShaper();
-  s.curve = curve(kind, amount);
-  s.oversample = "4x";
-  return s;
+  const input = gainNode(ctx, 1 / CURVE_RANGE), output = ctx.createWaveShaper();
+  output.curve = curve(kind, amount);
+  output.oversample = "4x";
+  input.connect(output);
+  return { input, output };
 }
 
 // ------------------------------------------------------------------ dry / wet
-/** A node pair with dry and wet paths: connect your effect between wetIn and wetOut. */
-export function dryWet(ctx, mix = 0.5) {
+/** A node pair with dry and wet paths: connect your effect between wetIn and wetOut. `inDry` is a node the dry
+ *  path goes through (for an effect that delays the sound a little: the same delay, or the mix sounds hollow). */
+export function dryWet(ctx, mix = 0.5, inDry = null) {
   const input = gainNode(ctx), output = gainNode(ctx), dry = gainNode(ctx), wet = gainNode(ctx), wetIn = gainNode(ctx);
-  input.connect(dry).connect(output);
+  series(input, ...(inDry ? [inDry] : []), dry, output);
   input.connect(wetIn);
   wet.connect(output);
   const set = m => {

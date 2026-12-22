@@ -8,6 +8,7 @@ Titles are built in the UI from `kind` + `params`, so they can be translated.
 from __future__ import annotations
 
 from datetime import date, datetime
+from urllib.parse import quote
 
 from . import warmup
 from . import catalog, history, placement, plan, progress
@@ -81,12 +82,13 @@ def build(today: date | None = None) -> dict:
                 continue
             if sec:
                 a, z = sec["from"], sec["to"]
-            route = f"#/practice?chart={ref}" + (f"&from={a}&to={z}" if a else "")
-            sid = history.song_id(f"chart:{ref}")
+            route = f"#/practice?chart={quote(ref, safe='')}" + (f"&from={a}&to={z}" if a else "")
+            played = _played_today(history.song_id(f"chart:{ref}"), t)
         else:
-            route = f"#/song/{ref}"
-            sid = None
-        add(f"queue:{q['ref']}:{q['section']}", "queued", BARS_MIN, route, bool(sid) and _played_today(sid, t), "repertoire",
+            route = f"#/song/{quote(ref, safe='')}"
+            # a song keeps one history per track you practiced
+            played = any(_played_today(s["id"], t) for s in history.songs() if (s.get("path") or "").rsplit("/", 1)[-1] == ref)
+        add(f"queue:{q['ref']}:{q['section']}", "queued", BARS_MIN, route, played, "repertoire",
             ref=q["ref"], section=q["section"], source=kind, name=ref)
 
     # due reviews, plus the ones you already did today (so they stay on the list, ticked)
@@ -97,7 +99,7 @@ def build(today: date | None = None) -> dict:
         kind, ref = key.split(":", 1)
         done = r.get("last") == t
         if kind == "chord":
-            add(key, "review_chord", REVIEW_MIN, f"#/chords?chord={ref}", done, "technique", chord=ref)
+            add(key, "review_chord", REVIEW_MIN, f"#/chords?chord={quote(ref, safe='')}", done, "technique", chord=ref)
         elif "/" in ref:
             lid, eid = ref.split("/", 1)
             if any(x["id"] == lid for x in lessons):
@@ -127,10 +129,10 @@ def build(today: date | None = None) -> dict:
             continue
         a, z = min(b["bar"] for b in bars[:2]), max(b["bar"] for b in bars[:2])
         if path.startswith("chart:"):
-            route = f"#/practice?chart={path[6:]}&from={a}&to={z}"
+            route = f"#/practice?chart={quote(path[6:], safe='')}&from={a}&to={z}"
         else:
             name = path.rsplit("/", 1)[-1]
-            route = f"#/practice?song={name}&from={a}&to={z}"
+            route = f"#/practice?song={quote(name, safe='')}&from={a}&to={z}"
         add(f"bars:{song['id']}", "bars", BARS_MIN, route, _played_today(song["id"], t), "repertoire",
             name=song["name"], start=a, end=z)
         break
@@ -155,7 +157,7 @@ def build(today: date | None = None) -> dict:
     else:
         pair = ["Em", "Am"]
     pk = "-".join(pair)
-    add(f"drill:{pk}", "drill", DRILL_MIN, f"#/tools?tab=drill&pair={pk}", d["drill_days"].get(pk) == t,
+    add(f"drill:{pk}", "drill", DRILL_MIN, f"#/tools?tab=drill&pair={quote(pk, safe='')}", d["drill_days"].get(pk) == t,
         "technique", chords=pair)
 
     budget = d.get("budget")

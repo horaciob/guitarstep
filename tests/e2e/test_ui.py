@@ -1472,3 +1472,98 @@ def test_a_teacher_hears_a_shared_take_and_comments_at_a_bar(browser, server_url
     expect(ana.locator(".take-comments")).to_contain_text("teo@example.com · bar 3: Rushing into the chorus")
     teo.goto("about:blank")
     ana.goto("about:blank")
+
+
+def test_rig_built_in_sounds_are_all_different(app_page):
+    onboarded(app_page)
+    same = app_page.evaluate("""async () => {
+      const { ARTISTS, FACTORY, factory } = await import('/static/lib/rig/presets.js');
+      const seen = new Map(), same = [];
+      for (const id of [...Object.keys(FACTORY), ...Object.keys(ARTISTS)]) {
+        const s = factory(id), on = list => list.filter(e => e.on).map(e => [e.type, e.params]);
+        const key = JSON.stringify([s.guitar, on(s.pedals), s.amp, s.cab, s.mic, on(s.post)]);
+        if (seen.has(key)) same.push([seen.get(key), id]); else seen.set(key, id);
+      }
+      return same; }""")
+    assert same == []
+
+
+def test_rig_sounds_are_as_loud_as_each_other_with_a_weak_guitar(app_page):
+    """A clean amp drops with a weak pickup and a saturated one hardly does: sounds are matched at your level."""
+    onboarded(app_page)
+    go(app_page, "rig")
+    r = app_page.evaluate("""async () => {
+      const { rig } = await import('/static/lib/rig/engine.js');
+      const { factory } = await import('/static/lib/rig/presets.js');
+      const { VirtualGuitar } = await import('/static/lib/rig/synth.js');
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      rig.setLevel('master', -40);
+      rig.connectSource = async function () {                 // a guitar 14 dB weaker than the test strum
+        this.disconnectSource();
+        const g = this.ctx.createGain(); g.gain.value = 0.2; g.connect(this.inTrim);
+        this.vg = new VirtualGuitar(this.ctx, g); this.vg.start();
+      };
+      rig.source.kind = 'input';
+      const pick = id => rig.loadState(factory(id), { kind: 'factory', id });
+      pick('gilmour_clean');
+      await Promise.all([rig.start(), rig.start()]);          // a double click
+      for (let i = 0; i < 150 && typeof rig.source.level !== 'number'; i++) await sleep(100);
+      const c = rig.ctx, hp = c.createBiquadFilter(), hs = c.createBiquadFilter(), an = c.createAnalyser(), out = {};
+      hp.type = 'highpass'; hp.frequency.value = 80;          // heard as the ear does: less low end
+      hs.type = 'highshelf'; hs.frequency.value = 1500; hs.gain.value = 4;
+      an.fftSize = 4096;
+      rig.level.connect(hp).connect(hs).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      for (const id of ['malcolm_rhythm', 'wah_wah_watson', 'gilmour_clean']) {
+        pick(id);
+        for (let i = 0; i < 50 && rig.levelPending; i++) await sleep(100);
+        await sleep(400);
+        let sum = 0, n = 0;
+        for (let i = 0; i < 60; i++) { an.getFloatTimeDomainData(buf); for (const v of buf) { sum += v * v; n++; } await sleep(80); }
+        out[id] = 10 * Math.log10(sum / n);
+      }
+      const level = rig.source.level;
+      await rig.stop();
+      return { level, out }; }""")
+    assert -56 < r["level"] < -44, r
+    loud = list(r["out"].values())
+    assert max(loud) - min(loud) < 5, r                  # 14 dB apart when matched at the strum's level
+
+
+def test_rig_clipping_curves_and_safe_delays(app_page):
+    onboarded(app_page)
+    r = app_page.evaluate("""async () => {
+      const { biquad, gainNode, shaper } = await import('/static/lib/rig/dsp.js');
+      const { EFFECTS } = await import('/static/lib/rig/effects.js');
+      const { normalize } = await import('/static/lib/rig/presets.js');
+      const run = async (make, x, seconds) => {
+        const c = new OfflineAudioContext(1, 48000 * seconds, 48000), src = c.createConstantSource();
+        src.offset.value = x;
+        make(c, src); src.start(0);
+        if (seconds > 1) src.stop(0.05);
+        return (await c.startRendering()).getChannelData(0);
+      };
+      const at = async x => (await run((c, src) => { const s = shaper(c, 'soft', 1); src.connect(s.input); s.output.connect(c.destination); }, x, 0.1))[4000];
+      const tail = await run((c, src) => {                    // a tape delay at full feedback: it has to die out
+        const m = EFFECTS.delay.build(c, { time: 100, feedback: 10, mix: 10, mode: 'tape' });
+        src.connect(m.input); m.output.connect(c.destination);
+      }, 0.5, 20);
+      const rms = (a, b) => Math.sqrt(tail.slice(a * 48000, b * 48000).reduce((s, v) => s + v * v, 0) / ((b - a) * 48000));
+      return { one: await at(1), three: await at(3), early: rms(0, 1), late: rms(18, 19), amp: normalize({ amp: { type: 'gone' } }).amp.type }; }""")
+    assert abs(r["one"] - 1) < 0.01 and 1.2 < r["three"] < 1.32, r        # keeps rounding off over 1 instead of cutting there
+    assert r["late"] < r["early"] / 10, r
+    assert r["amp"] == "crunch"                                            # an unknown amp doesn't break the list of sounds
+
+
+def test_a_link_opens_its_song_even_after_a_chart(app_page):
+    onboarded(app_page)
+    go(app_page, "practice")
+    app_page.locator("#demoBtn").click()
+    expect(app_page.locator("#pSong")).to_have_value("demo-reference.mid")
+    chart = app_page.evaluate("async () => (await (await fetch('/api/charts')).json())[0].id")
+    go(app_page, f"practice?chart={chart}")
+    expect(app_page.locator("#nowWhere")).not_to_contain_text("demo", ignore_case=True)
+    go(app_page, "practice?song=demo-reference.mid&from=2&to=3")
+    expect(app_page.locator("#pSong")).to_have_value("demo-reference.mid")
+    expect(app_page.locator("#nowWhere")).to_contain_text("2")
+    assert app_page.evaluate("[document.querySelector('#pStart').value, document.querySelector('#pEnd').value]") == ["2", "3"]

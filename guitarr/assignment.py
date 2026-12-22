@@ -38,6 +38,8 @@ def import_(data: dict) -> dict:
 
     items, charts, missing = [], [], []
     for it in data["items"][:setlists.MAX_ITEMS]:
+        if not isinstance(it, dict):
+            raise AssignmentError("not_assignment")
         kind, ref = it.get("kind"), str(it.get("id") or "")
         if kind == "chart" and it.get("text"):
             try:

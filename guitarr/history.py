@@ -107,7 +107,7 @@ def load_sessions(sid: str, since: str | None = None) -> list[dict]:
     out = []
     for p in sorted(folder.glob("*.json")):
         try:
-            d = json.loads(p.read_text())
+            d = json.loads(p.read_text(encoding="utf-8"))
             d["file"] = p.name
             if not since or (d.get("date") or "")[:10] >= since:
                 out.append(d)

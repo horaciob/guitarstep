@@ -15,6 +15,7 @@ import re
 import shutil
 import threading
 import time
+import uuid
 import webbrowser
 from pathlib import Path
 
@@ -373,7 +374,7 @@ def get_take(name: str, click: bool = False):
         data = takeclick.mixed_wav(p)
         if data is not None:
             return Response(data, media_type="audio/wav")
-    return FileResponse(p, media_type="audio/wav")
+    return FileResponse(p, media_type="audio/wav" if p.suffix.lower() == ".wav" else None)
 
 
 # ---------------------------------------------------------------- status / settings
@@ -919,7 +920,7 @@ def setlist_assignment(sid: str, note: str = ""):
         data = assignment.export(sid, note)
     except setlists.SetlistError as e:
         fail(404, str(e), "Setlist not found")
-    fname = re.sub(r"[^\w\-]+", "-", data["name"]).strip("-").lower() or "assignment"
+    fname = re.sub(r"[^\w\-]+", "-", data["name"], flags=re.ASCII).strip("-").lower() or "assignment"   # headers are Latin-1
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{fname}.guitarr.json"'})
 
@@ -1007,7 +1008,7 @@ def preview(body: dict):
 
 @app.post("/api/presets")
 def save_preset(body: dict):
-    song = _safe_name(body.pop("song"))
+    song = _safe_name(body.get("song") or "")
     kw = {k: body.get(k) for k in config.SONG_KEYS}
     for k in ("transpose", "start_bar", "end_bar", "beats_per_bar"):
         kw[k] = _int(kw[k])
@@ -1045,8 +1046,9 @@ def song_tone(name: str, body: dict):
 def takes():
     config.TAKES_DIR.mkdir(parents=True, exist_ok=True)
     from .. import takeclick
+    from .. import takes as takes_
     return [dict(name=p.name, size=p.stat().st_size, mtime=p.stat().st_mtime, **takeclick.info(p))
-            for p in sorted(config.TAKES_DIR.glob("*.wav"), key=lambda p: -p.stat().st_mtime)]
+            for p in sorted(takes_.files(), key=lambda p: -p.stat().st_mtime)]
 
 
 @app.get("/api/takes/usage")
@@ -1068,13 +1070,14 @@ def _save_upload(file: UploadFile, path: Path) -> None:
     """Keeps an uploaded file, within the user's quota (web service)."""
     quota.check(file.size or 0)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    part = path.with_name(f".{uuid.uuid4().hex}.part")      # a file with that name stays until this one is whole
     try:
+        with open(part, "wb") as f:
+            shutil.copyfileobj(file.file, f)
         quota.check()
-    except CodedError:
-        path.unlink(missing_ok=True)
-        raise
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def _store_take(file: UploadFile) -> str:
@@ -1183,7 +1186,8 @@ def live_start(body: dict):
             fail(400, "audio", str(e))
         if not body.get("simulate"):
             plan.pause_timer()          # it started: the session counts its own time
-        S.session, S.section, S.ctx, S.final = sess, _section(body), ctx, None
+        section = _section(body)
+        S.session, S.ctx, S.final = sess, ctx, None
         span = [time.time(), None]
         S.listened = [x for x in S.listened if x[1] is None or x[1] > span[0] - 600] + [span]
 
@@ -1191,13 +1195,14 @@ def live_start(body: dict):
             try:
                 rep = sess.run()
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
-                    history.save(rep, S.section)
+                    history.save(rep, section)
                 rep["award"] = progress.on_session(ctx, rep)
                 if ctx and ctx.get("type") == "exercise":
                     rep["award"]["next"] = catalog.next_step(ctx["lesson"], ctx["exercise"], rep["award"], progress.get())
                 rep["award"]["practice_s"] = plan.record_session(ctx, rep)
                 rep["context"] = ctx
-                S.final = rep
+                if S.session is sess:           # not over a session you started meanwhile
+                    S.final = rep
             except Exception as e:  # kept in sess.error for the UI
                 sess.error = sess.error or str(e)
             finally:
@@ -1210,7 +1215,7 @@ def live_start(body: dict):
             threading.Timer(15, lambda: sess.src.n or sess.stop()).start()
         if ctx["type"] in ("drill", "neck"):  # the chord-change minute and the neck game stop by themselves
             threading.Timer(ctx["seconds"] + 1.5, sess.stop).start()
-    return dict(ok=True, events=len(sess.events), context=ctx, stream=sess.remote,
+    return dict(ok=True, session=sess.id, events=len(sess.events), context=ctx, stream=sess.remote,
                 grid_bpm=round(60 / ref.grid.beat_len(ref.notes[0].start), 1))
 
 
@@ -1244,23 +1249,24 @@ def live_stop():
 def live_state():
     if not S.session:
         return dict(active=False)
-    return dict(active=True, state=S.session.snapshot(), report=S.final, context=S.ctx)
+    return dict(active=True, session=S.session.id, state=S.session.snapshot(), report=S.final, context=S.ctx)
 
 
 @app.websocket("/ws/live")
 async def ws_live(ws: WebSocket):
     await ws.accept()
-    sent = None
+    sent = failed = None
     try:
         while True:
-            sess = S.session
+            sess, final = S.session, S.final
             if sess is not None:
-                await ws.send_json(dict(type="state", state=sess.snapshot(), context=S.ctx))
-                if S.final is not None and sent is not S.final:
-                    sent = S.final
-                    await ws.send_json(dict(type="report", report=S.final))
-                if sess.error and not sess.running:
-                    await ws.send_json(dict(type="error", error=sess.error))
+                await ws.send_json(dict(type="state", session=sess.id, state=sess.snapshot(), context=S.ctx))
+                if final is not None and sent is not final:
+                    sent = final
+                    await ws.send_json(dict(type="report", session=sess.id, report=final))
+                if sess.error and not sess.running and failed is not sess:      # once, not on every turn
+                    failed = sess
+                    await ws.send_json(dict(type="error", session=sess.id, error=sess.error))
             await asyncio.sleep(0.05)
     except (WebSocketDisconnect, RuntimeError):
         pass

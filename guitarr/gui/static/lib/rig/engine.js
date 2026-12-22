@@ -3,7 +3,7 @@
 // practice with your sound. The listener in Python always hears the clean input.
 import { api, instrument } from "../ui.js";
 import { useOutput } from "../output.js";
-import { biquad, dbToGain, gainNode, ramp } from "./dsp.js";
+import { biquad, dbToGain, gainNode, glide } from "./dsp.js";
 import { buildAmp, buildCab, buildGuitar, EFFECTS } from "./effects.js";
 import { defaultRig, normalize } from "./presets.js";
 import { RIFFS, VirtualGuitar } from "./synth.js";
@@ -13,11 +13,15 @@ const WORKLETS = "/static/lib/rig/worklets.js";
 const MAX_RECORD_S = 600;           // 10 minutes of stereo 16-bit ≈ 115 MB in memory
 const TARGET_LOUDNESS = -18;        // dB (weighted RMS of the test strum) every built-in sound is set to
 
-const LEVELS_KEY = "guitarr.rig.levels";
-/** Measured levels of built-in sounds on this browser, by what the sound is (so a changed preset is measured again). */
-function levelKey(state) {
+const LEVEL_MIN = -24, LEVEL_MAX = 24;                       // dB a sound's own level can reach (the knob too)
+const REFERENCE_INPUT = -35.5;        // dB: how loud the test strum goes in (75th percentile of its RMS)
+
+const LEVELS_KEY = "guitarr.rig.levels.2";                   // .2: measured at your playing level, softer clipping curves
+/** Measured levels of built-in sounds on this browser, by what the sound is (so a changed preset is measured again)
+ *  and how strong the signal going in is (`drive`, dB over the test strum). */
+function levelKey(state, drive) {
   const sound = { ...state, input: null, master: null, level: null };      // your volume and trim don't count
-  const text = TARGET_LOUDNESS + JSON.stringify(sound, (k, v) => (k === "uid" ? undefined : v));
+  const text = `${TARGET_LOUDNESS}|${drive}|` + JSON.stringify(sound, (k, v) => (k === "uid" ? undefined : v));
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -46,12 +50,13 @@ function buildChain(c, s, input, output, irs) {
 }
 
 /** Loudness (dB) of a sound at level 0: plays a fixed strum through it offline (nothing reaches the speakers)
- *  and measures the RMS with a rough ear weighting (less low end, a little more presence). */
-async function measureLoudness(state, sampleRate, irs) {
+ *  and measures the RMS with a rough ear weighting (less low end, a little more presence). The strum goes in as strong
+ *  as your guitar (`drive`): a weak signal makes a clean amp much quieter, and a saturated one hardly at all. */
+async function measureLoudness(state, sampleRate, irs, drive = 0) {
   const R = RIFFS.open_chords, spb = 60 / R.bpm, seconds = 8 * spb + 0.5;
   const c = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
   await c.audioWorklet.addModule(WORKLETS);
-  const input = gainNode(c), out = gainNode(c);
+  const input = gainNode(c, dbToGain(drive)), out = gainNode(c);
   buildChain(c, state, input, out, irs);
   out.connect(biquad(c, "highpass", 80)).connect(biquad(c, "highshelf", 1500, 0.707, 4)).connect(c.destination);
   const vg = new VirtualGuitar(c, input);
@@ -131,6 +136,10 @@ class Rig extends EventTarget {
   // ---------------------------------------------------------------- start / stop
   async start() {
     if (this.running) return;
+    this.starting = this.starting || this.startNow().finally(() => { this.starting = null; });     // a double click starts it once
+    return this.starting;
+  }
+  async startNow() {
     await this.ensureCtx();
     await this.ctx.resume();
     try {
@@ -140,8 +149,10 @@ class Rig extends EventTarget {
       throw e;
     }
     this.running = true;
+    if (this.isFactory()) this.autoLevel();
     this.rebuild(true);
     this.startFreePlay();
+    this.startListening();
     this.emit();
   }
 
@@ -266,6 +277,39 @@ class Rig extends EventTarget {
       if (this._freeAcc >= 30) this.flushFreePlay();
     }, 500);
   }
+  // ---------------------------------------------------------------- how strong your guitar comes in
+  /** Learns the level of your guitar while you play, so the built-in sounds are matched for it and not for the test
+   *  strum's. It only sets what a sound gets when you pick it (and once the sound in use, the first time): it never
+   *  rides your volume while you play. */
+  startListening() {
+    clearInterval(this._listenT);
+    this._heard = [];
+    this._listenT = setInterval(() => {
+      if (!this.running || this.source.kind !== "input" || this.tuning) return;
+      const a = new Float32Array(this.inMeter.fftSize);
+      this.inMeter.getFloatTimeDomainData(a);
+      let sum = 0;
+      for (const v of a) sum += v * v;
+      const db = 10 * Math.log10(sum / a.length + 1e-12) - this.state.input.trim;
+      if (db < -60) return;                                     // hiss, or not playing
+      this._heard.push(db);
+      if (this._heard.length > 1200) this._heard.shift();       // the last couple of minutes of playing
+      if (this._heard.length < 40 || this._heard.length % 10) return;
+      const level = [...this._heard].sort((x, y) => x - y)[Math.floor(0.75 * this._heard.length)], known = this.source.level;
+      if (typeof known === "number" && Math.abs(level - known) < 3) return;
+      this.source.level = Math.round(level * 10) / 10;
+      this.save();
+      if (typeof known !== "number" && this.isFactory()) this.autoLevel(true);
+    }, 100);
+  }
+  /** How much stronger (dB, in steps of 3) your signal is than the test strum. */
+  drive() {
+    const guitar = this.source.kind === "input" && typeof this.source.level === "number" ? this.source.level - REFERENCE_INPUT : 0;
+    return Math.max(-30, Math.min(30, Math.round((guitar + (this.state.input.trim || 0)) / 3) * 3));
+  }
+  /** A built-in sound as it comes (once you edit it, its level is yours). */
+  isFactory() { return !!this.preset && this.preset.kind === "factory" && !this.preset.edited; }
+
   flushFreePlay() {
     const seconds = Math.round(this._freeAcc || 0);
     const window_s = Math.max(seconds, (Date.now() - (this._freeSince || Date.now())) / 1000);   // the server leaves out time a lesson was listening
@@ -281,6 +325,7 @@ class Rig extends EventTarget {
     if (this.recording) this.stopRecording();
     this.running = false;
     clearInterval(this._freeT);
+    clearInterval(this._listenT);
     this.flushFreePlay();
     this.disconnectSource();
     if (this.ctx) await this.ctx.suspend();
@@ -329,12 +374,12 @@ class Rig extends EventTarget {
     this.applyLevels();
   }
 
-  applyLevels() {
+  applyLevels(time = 0.03) {
     if (!this.ctx) return;
-    ramp(this.ctx, this.inTrim.gain, dbToGain(this.state.input.trim));
-    ramp(this.ctx, this.master.gain, this.tuning ? 0 : dbToGain(this.state.master.volume));
-    ramp(this.ctx, this.level.gain, this.levelPending ? 0 : dbToGain(this.state.level || 0));
-    if (this.match) ramp(this.ctx, this.match.gain, dbToGain(this.matchDb || 0));
+    glide(this.ctx, this.inTrim.gain, dbToGain(this.state.input.trim));
+    glide(this.ctx, this.master.gain, this.tuning ? 0 : dbToGain(this.state.master.volume));
+    glide(this.ctx, this.level.gain, this.levelPending ? 0 : dbToGain(this.state.level || 0), time);
+    if (this.match) glide(this.ctx, this.match.gain, dbToGain(this.matchDb || 0));
   }
 
   // ---------------------------------------------------------------- sources
@@ -413,11 +458,12 @@ class Rig extends EventTarget {
   async setSource(patch) {
     const before = { ...this.source };
     Object.assign(this.source, patch);
+    if (["deviceId", "channel"].some(k => k in patch && patch[k] !== before[k])) { delete this.source.level; this._heard = []; }   // another input: learn its level again
     this.save();
     if (this.running) {
       const needsReconnect = ["kind", "deviceId", "channel"].some(k => k in patch && patch[k] !== before[k]);
       if (needsReconnect) {
-        try { await this.connectSource(); }
+        try { await this.connectSource(); if (this.isFactory()) this.autoLevel(true); }
         catch (e) { Object.assign(this.source, before); await this.connectSource().catch(() => {}); this.emit(); throw e; }
       } else if (this.vg) {
         if ("voice" in patch) this.vg.setVoice(patch.voice);
@@ -440,7 +486,7 @@ class Rig extends EventTarget {
     if (!this.ctx || !this.running) return;
     const ir = this.state.cab.ir;
     if (ir && !this.irs.has(ir)) {          // a saved IR: decode it first (once), then build
-      this.ensureIR(ir).then(ok => { if (!ok) this.state.cab.ir = null; this.rebuild(immediate); });
+      this.ensureIR(ir).then(ok => { if (!ok && this.state.cab.ir === ir) this.state.cab.ir = null; this.rebuild(immediate); });
       return;
     }
     const token = (this._rb = (this._rb || 0) + 1);
@@ -448,10 +494,11 @@ class Rig extends EventTarget {
       if (token !== this._rb) return;
       this.teardown();
       this.mods = buildChain(this.ctx, this.state, this.chainIn, this.chainOut, this.irs);
-      ramp(this.ctx, this.chainOut.gain, 1, 0.04);
+      this.applyLevels();                    // the new sound's level, now that the old one is silent
+      glide(this.ctx, this.chainOut.gain, 1, 0.04);
     };
-    if (immediate) { this.chainOut.gain.value = 0; go(); return; }
-    ramp(this.ctx, this.chainOut.gain, 0, 0.015);
+    if (immediate) { this.chainOut.gain.cancelScheduledValues(0); this.chainOut.gain.value = 0; go(); return; }
+    glide(this.ctx, this.chainOut.gain, 0, 0.015);
     setTimeout(go, 25);
   }
 
@@ -583,37 +630,39 @@ class Rig extends EventTarget {
     this.state = { ...normalize(JSON.parse(JSON.stringify(rigState))), ...keep };
     this.preset = preset;
     this.levelPending = null;
-    if (preset && preset.kind === "factory") this.autoLevel(preset.id);
-    this.applyLevels();
-    this.rebuild();
+    if (this.isFactory()) this.autoLevel();
+    if (this.running) this.rebuild(); else this.applyLevels();
     this.save();
     this.emit();
   }
 
-  /** Sets a built-in sound's level to reach TARGET_LOUDNESS. Measuring takes about half a second (offline) the
-   *  first time a sound is picked on this browser; meanwhile the sound stays muted rather than play too loud. */
-  autoLevel(id) {
+  /** Sets the built-in sound in use to the level that reaches TARGET_LOUDNESS with your guitar. Measuring takes about
+   *  half a second (offline) the first time a sound is picked on this browser; meanwhile the sound stays muted rather
+   *  than play too loud. `playing`: the sound is already on, so it isn't muted and its level moves slowly. */
+  autoLevel(playing = false) {
     this.autoLevels = this.autoLevels || new Map();
-    const key = levelKey(this.state), apply = level => {
-      if (!this.preset || this.preset.kind !== "factory" || this.preset.id !== id) return false;
-      if (level != null && !this.preset.edited) this.state.level = level;
-      return true;
+    const { id } = this.preset, drive = this.drive(), key = levelKey(this.state, drive);
+    const apply = level => {
+      if (!this.isFactory() || this.preset.id !== id || level == null) return;
+      this.state.level = level;
+      this.emit("param", { target: "level", value: level });
     };
     const saved = savedLevels()[key];
-    if (typeof saved === "number") { apply(saved); return; }
+    if (typeof saved === "number") { apply(saved); if (playing) this.applyLevels(1.5); return; }
     if (!this.autoLevels.has(key)) {
       const state = JSON.parse(JSON.stringify(this.state));
-      this.autoLevels.set(key, measureLoudness(state, this.ctx ? this.ctx.sampleRate : 48000, this.irs)
-        .then(L => (L == null ? null : Math.max(-24, Math.min(12, Math.round((TARGET_LOUDNESS - L) * 2) / 2))))
+      this.autoLevels.set(key, measureLoudness(state, this.ctx ? this.ctx.sampleRate : 48000, this.irs, drive)
+        .then(L => (L == null ? null : Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round((TARGET_LOUDNESS - L) * 2) / 2))))
         .catch(() => null)
         .then(level => { if (level != null) saveLevel(key, level); return level; }));
     }
-    this.levelPending = key;
+    this.levelPending = playing ? null : key;
     this.autoLevels.get(key).then(level => {
-      if (this.levelPending !== key) return;          // another sound was picked meanwhile
+      if (playing ? this.levelPending : this.levelPending !== key) return;          // another sound was picked meanwhile
       this.levelPending = null;
-      if (apply(level)) this.save();
-      this.applyLevels();
+      apply(level);
+      this.save();
+      this.applyLevels(playing ? 1.5 : 0.03);
       this.emit();
     });
   }
@@ -624,7 +673,7 @@ class Rig extends EventTarget {
   /** A/B level matching: dB applied after the sound's own level (0 = off). */
   setMatch(db) {
     this.matchDb = db;
-    if (this.ctx) ramp(this.ctx, this.match.gain, dbToGain(db));
+    if (this.ctx) glide(this.ctx, this.match.gain, dbToGain(db));
   }
 
   /** RMS of the sound (before the master volume and without the A/B match), in dB, or null when silent. */
@@ -657,5 +706,6 @@ class Rig extends EventTarget {
 }
 
 export const rig = new Rig();
+try { localStorage.removeItem("guitarr.rig.levels"); } catch { /* private window */ }      // measured with the old curves
 window.addEventListener("pagehide", () => { rig.flush(); rig.flushFreePlay(); });
 window.dispatchEvent(new CustomEvent("guitarr:rig-ready", { detail: rig }));

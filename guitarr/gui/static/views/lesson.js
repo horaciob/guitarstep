@@ -19,7 +19,7 @@ const ANSWER_KINDS = ["quiz", "pick", "tap"], DRAWN_KINDS = ["find_note", "play_
 const hearable = ex => !ANSWER_KINDS.includes(ex.kind) && !DRAWN_KINDS.includes(ex.kind);
 const shapeChord = s => ({ id: s.name, frets: s.frets });
 
-let task = null, demo = null;
+let task = null, demo = null, drawing = false;       // drawing: getting (and playing) the targets of the next take
 let focus = null;   // the exercise open on its own full screen: { ex, views, changed }
 const guides = new Map();   // exercise id → { guide, chart } for chart exercises
 
@@ -308,6 +308,7 @@ function nowView(box, hide = false) {
 async function openFocus(el, segs, ls, ex, chordData, exTitle, start = false, mode = {}) {
   if (task && focus) return toast(t("lesson.busy"));
   if (task) await task.done.catch(() => {});   // you just closed one: let it finish stopping
+  if (!el.isConnected) return;
   stopDemo();
   if (focus) focus.views.forEach(v => v.setClock(null));
   const dlg = $(".ex-focus", el), body = $(".focus-body", dlg), g = guides.get(ex.id);
@@ -618,27 +619,32 @@ async function runAnswer(el, segs, ls, ex, chordData, exTitle) {
 }
 
 async function run(el, segs, ls, ex, chordData, exTitle) {
-  if (task) return toast(t("lesson.busy"));
+  if (task || drawing) return toast(t("lesson.busy"));
   stopDemo();   // the microphone would hear it
   if (ANSWER_KINDS.includes(ex.kind)) return runAnswer(el, segs, ls, ex, chordData, exTitle);
   const g = guides.get(ex.id), dlg = $(".ex-focus", el), views = focus.views, now = focus.now;
   if (DRAWN_KINDS.includes(ex.kind)) {          // a fresh set of targets every time
     let d;
+    const mine = focus;
+    drawing = true;
     try { d = await api("/api/exercise/draw", { json: { lesson: ls.id, exercise: ex.id } }); }
     catch (e) { return toast(e.message); }
+    finally { drawing = false; }
+    if (focus !== mine) return;                   // closed meanwhile
     now.setItems(d.items);
     const barsBox = $(".rhythm-bars", dlg);
     if (barsBox && d.bars) barsBox.innerHTML = d.bars.map((b, k) => rhythmSvg(b, { width: 360, timeSig: k === 0, label: t("rhythm.bar_n", { n: k + 1 }),
       marks: d.marks && d.marks[k] })).join("");
     if (d.phrase) {                               // melodic echo: hear the phrase first, then play it back
       const goBtn = $("[data-f=go]", dlg), m = $(".ex-msg", dlg);
-      goBtn.disabled = true;
+      goBtn.disabled = drawing = true;
       m.className = "ex-msg muted";
       m.textContent = t("ear.echo_listen");
       d.phrase.forEach(n => pluck(n.pitch, n.start * 60 / d.bpm, 0.4));
       const len = d.phrase.reduce((a, n) => Math.max(a, n.start + n.beats), 0) * 60 / d.bpm;
       await new Promise(r => setTimeout(r, len * 1000 + 600));
-      goBtn.disabled = false;
+      goBtn.disabled = drawing = false;
+      if (focus !== mine) return;
     }
   }
   let pos = null, at = 0;

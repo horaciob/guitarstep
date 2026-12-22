@@ -78,7 +78,15 @@ async function route() {
   const mod = await load();
   if (my !== seq) return;           // you navigated elsewhere while it was loading
   current = mod;
-  await mod.mount(view, { segs, params });
+  // each visit draws in its own box: a page still loading when you leave doesn't write over the next one
+  const box = document.createElement("div");
+  view.replaceChildren(box);
+  try { await mod.mount(box, { segs, params }); } catch (e) {
+    console.error(e);
+    if (my === seq) box.innerHTML = `<div class="panel"><p class="field-error">${esc(e.message)}</p></div>`;
+  }
+  // you left while it was mounting: stop what it started after its unmount
+  if (my !== seq && current !== mod && mod.unmount) { try { mod.unmount(); } catch (e) { console.error(e); } }
 }
 
 // Navigation as a bottom dock on desktop (an alternative to the side rail; remembered in this browser only).

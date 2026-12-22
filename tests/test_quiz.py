@@ -157,3 +157,23 @@ def test_theory_questions_blank_a_glossary_word_of_a_real_note():
             fams = [quiz.TERM_FAMILY.get(c["label"]["params"]["id"], c["label"]["params"]["id"]) for c in q["choices"]]
             assert fams.count(quiz.TERM_FAMILY.get(p["term"], p["term"])) == 1
     assert quiz.same_word("extension", ["extensions", "tension"]) == ["extension", "extensions"]
+
+
+def test_users_of_the_service_dont_share_draws_facts_or_testouts():
+    from guitarr import config
+    ex = dict(id="find", kind="find_note", count=3)
+    drawn = {}
+    for u in ("ana", "teo"):
+        with config.use_user(u):
+            quiz.draw("l", ex, 80, seed=1 if u == "ana" else 2)
+            drawn[u] = quiz.drawn_notes("l", ex)
+    assert drawn["ana"] != drawn["teo"]
+    with config.use_user("ana"):
+        assert quiz.drawn_notes("l", ex) == drawn["ana"]
+        quiz.testout_answered("l", 100)
+        d = quiz.draw("l", dict(id="q", kind="quiz", quiz="name_note", count=1), 80)
+        quiz.check(d["token"], 0, "0")
+    with config.use_user("teo"):
+        assert not quiz.testout_ready("l") and quiz.take_facts() == []
+    with config.use_user("ana"):
+        assert quiz.testout_ready("l") and len(quiz.take_facts()) == 1

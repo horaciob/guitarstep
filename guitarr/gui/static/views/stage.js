@@ -19,6 +19,7 @@ export async function mount(el, { params = {} }) {
     catch { items = []; }
   } else if (params.chart) items = [{ kind: "chart", id: params.chart }];
   else if (params.song) items = [{ kind: "song", id: params.song }];
+  if (root !== el) return;                      // you left while it was loading
   if (!items.length) { el.innerHTML = `<div class="gl-head"><h1>${esc(t("stage.nothing"))}</h1></div><a class="btn" href="#/setlists">${esc(t("setlists.title"))}</a>`; return; }
   const state = { i: Math.min(+params.i || 0, items.length - 1), size: loadSize(), speed: 0, click: false };
   const back = params.setlist ? `#/setlists?id=${encodeURIComponent(params.setlist)}` : params.chart ? `#/chart/${encodeURIComponent(params.chart)}` : "#/practice";
@@ -27,25 +28,28 @@ export async function mount(el, { params = {} }) {
     if (it.kind === "chart") { try { const { chart } = await api(`/api/charts/${encodeURIComponent(it.id)}`); return tc(`charts.${chart.id}.title`, chart.title); } catch { return it.id; } }
     return it.id;
   };
+  let showing = 0;
   const show = async () => {
+    const my = ++showing;
     stopScroll(); stopClick();
     const it = items[state.i];
-    let body = "", chips = "", bpm = null;
+    let body = "", chips = "", bpm = null, bar = 4;
     if (it.kind === "chart") {
       try {
         const { chart } = await api(`/api/charts/${encodeURIComponent(it.id)}`);
-        bpm = chart.bpm;
+        bpm = chart.bpm; bar = chart.beats_per_bar;
         chips = chipsHtml({ tuning: chart.tuning, bpm: chart.bpm, time: `${chart.beats_per_bar}/4`, capo: chart.capo, swing: chart.swing });
         body = `<h1 class="stage-title">${esc(tc(`charts.${chart.id}.title`, chart.title))}</h1>${chips}${strumHtml(chart.strum)}<div class="stage-bars">${barsHtml(chart)}</div>`;
       } catch (e) { body = `<p class="err">${esc(e.message)}</p>`; }
     } else {
       try {
         const f = await api(`/api/songs/${encodeURIComponent(it.id)}/facts`);
-        bpm = f.bpm;
+        bpm = f.bpm; bar = parseInt(f.time, 10) || 4;
         body = `<h1 class="stage-title">${esc(f.title)}</h1>${chipsHtml({ tuning: f.tuning, key: f.key, bpm: f.bpm, time: f.time, capo: f.capo })}
           <ol class="stage-sections">${f.sections.map(s => `<li><b>${esc(s.name)}</b> <small>${esc(t("sections.bars", { from: s.from, to: s.to }))}</small></li>`).join("")}</ol>`;
       } catch (e) { body = `<p class="err">${esc(e.message)}</p>`; }
     }
+    if (my !== showing || root !== el) return;          // you went on to another song, or left
     const next = items[state.i + 1];
     el.innerHTML = `
       <div class="stage-mode" style="--stage-size:${state.size}">
@@ -68,11 +72,11 @@ export async function mount(el, { params = {} }) {
     el.querySelectorAll("[data-a]").forEach(b => b.onclick = () => act(b.dataset.a));
     $("#speed", el).oninput = e => setSpeed(+e.target.value);
     if (state.speed) setSpeed(state.speed);
-    metroBpm = bpm;
+    metroBpm = bpm; metroBar = bar;
     if (state.click) { state.click = false; toggleClick(); }        // the click follows you to the next song's tempo
     $("#stageBody", el).focus();
   };
-  let metroBpm = null;
+  let metroBpm = null, metroBar = 4;
   const setSpeed = v => {
     state.speed = Math.max(0, Math.min(10, v));
     const s = $("#speed", el), out = $("#speedV", el);
@@ -96,7 +100,7 @@ export async function mount(el, { params = {} }) {
     if (state.click) {
       const ac = audioCtx();
       let next = ac.currentTime + 0.1, n = 0;
-      metro = setInterval(() => { while (next < ac.currentTime + 0.12) { click(next, n % 4 === 0); next += 60 / metroBpm; n++; } }, 25);
+      metro = setInterval(() => { while (next < ac.currentTime + 0.12) { click(next, n % metroBar === 0); next += 60 / metroBpm; n++; } }, 25);
     }
     const b = el.querySelector('[data-a="click"]');
     if (b) { b.classList.toggle("primary", state.click); b.setAttribute("aria-pressed", state.click); }
@@ -111,7 +115,7 @@ export async function mount(el, { params = {} }) {
     } else if (a === "click") toggleClick();
   };
   keys = e => {
-    if (e.target.closest("input, select, textarea")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, dialog")) return;
     const k = e.key;
     if (k === "ArrowRight" || k === "PageDown") { e.preventDefault(); act("next"); }
     else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); act("prev"); }

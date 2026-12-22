@@ -11,7 +11,7 @@ const CAL_STEPS = ["camera.cal_nut_1", "camera.cal_nut_6", "camera.cal_f5_1", "c
 const F5 = 1 - 2 ** (-5 / 12);
 const KEY = "guitarr.camera";
 
-let stream = null, raf = 0, landmarker = null, earTask = null;
+let root = null, stream = null, raf = 0, landmarker = null, earTask = null;
 
 function loadCfg() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
@@ -73,6 +73,7 @@ function targetsOf(ch) {
 
 // ------------------------------------------------------------------ view
 export async function mount(el, { params }) {
+  root = el;
   const data = await api("/api/chords");
   const cfg = loadCfg();
   let chord = data.chords.find(c => c.id === (params.chord || cfg.chord)) || data.chords[0];
@@ -135,6 +136,7 @@ export async function mount(el, { params }) {
   });
 
   $("#earBtn", el).onclick = async () => {
+    if (earTask) return;
     const v = $("#verdict", el);
     v.textContent = t("chords.strum_now", { chord: chord.id });
     earTask = listen({ chord: chord.id, mode: "wait", legato: false }, { timeoutS: 20 });
@@ -143,14 +145,19 @@ export async function mount(el, { params }) {
       const ok = rep.award && rep.award.passed;
       v.className = "ex-msg " + (ok ? "ok" : "err");
       v.textContent = ok ? t("camera.both_ok", { chord: chord.id }) : t("camera.not_clean");
-    } catch (e) { v.textContent = e.message; } finally { earTask = null; }
+    } catch (e) { v.className = "ex-msg err"; v.textContent = e.message; } finally { earTask = null; }
   };
 
   $("#camBtn", el).onclick = async () => {
     if (stream) { stopCamera(); $("#camBtn", el).textContent = t("camera.turn_on"); msg.hidden = false; msg.textContent = t("camera.off"); return; }
+    const camBtn = $("#camBtn", el);
+    camBtn.disabled = true;                         // one request at a time
     try {
       msg.textContent = t("camera.asking");
-      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const got = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (root !== el) { got.getTracks().forEach(tr => tr.stop()); return; }     // you left while it asked: off again
+      stream = got;
+      camBtn.disabled = false;
       video.srcObject = stream;
       await video.play();
       $("#box", el).style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;  // the canvas matches the image
@@ -158,6 +165,7 @@ export async function mount(el, { params }) {
       $("#calBtn", el).disabled = false;
       msg.textContent = t("camera.loading");
       landmarker = landmarker || await createLandmarker();
+      if (stream !== got) return;                   // turned off while it was loading
       msg.hidden = !!calib;
       if (!calib) msg.textContent = t("camera.calibrate_now");
       loop();
@@ -165,7 +173,8 @@ export async function mount(el, { params }) {
       msg.hidden = false;
       msg.textContent = e.name === "NotAllowedError" ? t("camera.no_permission") : t("camera.open_failed", { error: e.message });
       stopCamera();
-    }
+      camBtn.textContent = t("camera.turn_on");
+    } finally { camBtn.disabled = false; }
   };
 
   function loop() {
@@ -251,6 +260,7 @@ function stopCamera() {
 }
 
 export function unmount() {
+  root = null;
   stopCamera();
   if (earTask) { earTask.stop(); earTask = null; }
 }

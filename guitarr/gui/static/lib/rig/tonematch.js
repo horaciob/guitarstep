@@ -30,7 +30,8 @@ export async function fileBands(file, start = 0, seconds = 30) {
   return { bands: out, duration: buf.duration };
 }
 
-/** Level (dB) of each band of the rig's sound while you play, over `seconds` with signal. onTick(0..1) reports progress. */
+/** Level (dB) of each band of the rig's sound while you play, over `seconds` with signal. onTick(0..1) reports progress.
+ *  Null if the rig is turned off before the end. */
 export function liveBands(rig, seconds = 6, onTick = () => {}) {
   const ctx = rig.ctx, taps = BANDS.map(f => {
     const bp = biquad(ctx, "bandpass", f, Q), an = ctx.createAnalyser();
@@ -41,7 +42,9 @@ export function liveBands(rig, seconds = 6, onTick = () => {}) {
   const buf = new Float32Array(2048);
   return new Promise(resolve => {
     let heard = 0;
+    const untap = () => { for (const tp of taps) { try { rig.level.disconnect(tp.bp); } catch { /* gone */ } } };
     const timer = setInterval(() => {
+      if (!rig.running) { clearInterval(timer); untap(); resolve(null); return; }
       if (rig.levels().input < -50) return;                     // only while you play
       heard += 0.05;
       for (const tp of taps) {
@@ -53,7 +56,7 @@ export function liveBands(rig, seconds = 6, onTick = () => {}) {
       onTick(Math.min(1, heard / seconds));
       if (heard >= seconds) {
         clearInterval(timer);
-        for (const tp of taps) { try { rig.level.disconnect(tp.bp); } catch { /* gone */ } }
+        untap();
         resolve(taps.map(tp => db(tp.sum / Math.max(1, tp.n))));
       }
     }, 50);

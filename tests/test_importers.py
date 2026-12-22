@@ -115,3 +115,19 @@ def test_tab_with_the_6th_string_on_top():
     assert (n.string, n.pitch) == (5, 48)
     drop = "\n".join(["D|-0-|", "A|---|", "D|---|", "G|---|", "B|---|", "e|---|"])
     assert parse_tab(drop).notes[0].pitch == 38
+
+
+@pytest.mark.parametrize("b_line", ["B|--9-|", "B|---9|"])
+def test_a_one_digit_fret_beside_a_two_digit_one_is_kept(b_line):
+    row = b_line[2:]
+    ref = parse_tab("\n".join(["e|-12-|" if row == "--9-|" else "e|--12|", f"B|{row}", "G|----|", "D|----|", "A|----|", "E|----|"]))
+    assert sorted((n.string, n.fret) for n in ref.notes) == [(1, 12), (2, 9)]
+    assert len({n.start for n in ref.notes}) == 1                   # the same moment
+
+
+def test_a_broken_score_is_a_reference_error(tmp_path):
+    from guitarr.reference import ReferenceError
+    p = tmp_path / "broken.mxl"
+    p.write_bytes(b"not a zip at all")
+    with pytest.raises(ReferenceError):
+        load_reference(RefOptions(path=p), log=lambda m: None)

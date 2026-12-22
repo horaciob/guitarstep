@@ -6,6 +6,7 @@ tunings, the setlist says so, so you can reorder or plan a retune.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 from . import catalog, config, store
 
@@ -100,10 +101,13 @@ def tuning_of(item: dict) -> str:
             return catalog.get_chart(item["id"]).get("tuning") or "standard"
         except catalog.CatalogError:
             return "standard"
-    from . import songfacts
+    from . import private_songs, songfacts
 
-    p = config.SONGS_DIR / item["id"]
-    return (songfacts.facts(p).get("tuning") if p.exists() else None) or "standard"
+    name = Path(item["id"]).name
+    p = config.SONGS_DIR / name
+    if not p.is_file():
+        p = private_songs.path(name)              # as a web service: kept in your browser, handed over
+    return (songfacts.facts(p).get("tuning") if p else None) or "standard"
 
 
 def warnings(items: list[dict]) -> list[dict]:

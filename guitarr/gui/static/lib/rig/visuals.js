@@ -2,7 +2,7 @@
 // - clipPlot: one cycle of a test sine before and after a drive pedal (the same curves the pedals use)
 // - comparePlots: soft, hard and asymmetric clipping side by side
 // - stackCurve: the frequency response of an amp's tone stack for the current knobs
-import { curve, dbToGain, lerp } from "./dsp.js";
+import { curve, CURVE_RANGE, dbToGain, lerp } from "./dsp.js";
 import { AMPS } from "./effects.js";
 import { t } from "../i18n.js";
 import { esc } from "../ui.js";
@@ -20,10 +20,12 @@ const DRIVES = {
 export const isDrive = type => type in DRIVES;
 
 const INPUT = 0.08;             // roughly a guitar's level into a pedal
-const look = (c, x) => c[Math.round((Math.max(-1, Math.min(1, x)) + 1) / 2 * (c.length - 1))];
+const look = (c, x) => c[Math.round((Math.max(-1, Math.min(1, x / CURVE_RANGE)) + 1) / 2 * (c.length - 1))];
 
 function plot(ins, outs, w = 280, h = 120, label = true) {
   const pts = a => a.map((v, i) => `${(i / (a.length - 1) * w).toFixed(1)},${(h / 2 - v * (h / 2 - 6)).toFixed(1)}`).join(" ");
+  const top = Math.max(1, ...outs.map(Math.abs));             // a driven curve goes a little over 1: keep it inside
+  outs = outs.map(v => v / top);
   return `<svg class="clip-plot" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
     <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" class="cp-axis"/>
     <polyline points="${pts(ins)}" class="cp-in"/><polyline points="${pts(outs)}" class="cp-out"/>

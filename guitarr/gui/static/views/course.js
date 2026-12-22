@@ -1,6 +1,6 @@
 // Course: levels → lessons. Every lesson is passed by playing its exercises.
 import { t, tc } from "../lib/i18n.js";
-import { $, $$, api, esc } from "../lib/ui.js";
+import { $, $$, api, esc, toast } from "../lib/ui.js";
 
 export async function mount(el) {
   const r = await api("/api/course");
@@ -45,7 +45,7 @@ export async function mount(el) {
     }).join("")}`;
   $("#plOpen", el).onclick = () => placementDialog(el);
   const reset = $("#plReset", el);
-  if (reset) reset.onclick = async () => { await api("/api/placement", { json: { reset: true } }); mount(el); };
+  if (reset) reset.onclick = async () => { try { await api("/api/placement", { json: { reset: true } }); mount(el); } catch (e) { toast(e.message); } };
 }
 
 const levelName = (r, id) => {
@@ -55,7 +55,8 @@ const levelName = (r, id) => {
 
 /** One skill per level, yes or no: the first "no" is where you start. */
 async function placementDialog(el) {
-  const p = await api("/api/placement");
+  let p;
+  try { p = await api("/api/placement"); } catch (e) { return toast(e.message); }
   const dlg = document.createElement("dialog");
   dlg.className = "placement";
   document.body.appendChild(dlg);
@@ -77,7 +78,8 @@ async function placementDialog(el) {
     $("[data-a]", dlg).focus();
   };
   const finish = async () => {
-    const r = await api("/api/placement", { json: { answers } });
+    let r;
+    try { r = await api("/api/placement", { json: { answers } }); } catch (e) { close(); return toast(e.message); }
     const lv = p.levels.find(l => l.id === r.start_level);
     dlg.innerHTML = `<form method="dialog" class="dlg-head"><h2>${esc(t("placement.title"))}</h2></form>
       <p class="placement-q">${esc(lv ? t("placement.result", { level: `${lv.number} · ${tc(`levels.${lv.id}.title`, lv.title)}` }) : t("placement.result_start"))}</p>

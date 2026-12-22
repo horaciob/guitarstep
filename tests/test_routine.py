@@ -83,3 +83,16 @@ def test_tune_check_and_drill_detection():
     progress.on_session(dict(type="drill", chords=drill["params"]["chords"]), dict(summary=dict(first_try=5, fixed=0)))
     assert next(s for s in routine.build()["steps"] if s["kind"] == "drill")["done"]
     assert c.get("/api/today").json()["date"] == TODAY.isoformat()
+
+
+def test_a_pinned_song_has_a_safe_link_and_is_ticked_once_played():
+    from datetime import datetime
+
+    from guitarr import history
+    name = "Rock & Roll #1.mid"
+    progress.queue_add(f"song:{name}", "Verse")
+    step = next(s for s in routine.build()["steps"] if s["kind"] == "queued")
+    assert step["route"] == "#/song/Rock%20%26%20Roll%20%231.mid" and not step["done"]
+    history.save(dict(reference=dict(name=name, path=f"/songs/{name}", track="Lead"), summary=dict(score=80),
+                      date=datetime.now().isoformat(timespec="seconds")))
+    assert next(s for s in routine.build()["steps"] if s["kind"] == "queued")["done"]

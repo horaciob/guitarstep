@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -64,6 +65,7 @@ TIMED = ("tempo", "improv")        # modes that play on the metronome
 class LiveSession:
     def __init__(self, ref: Reference, opts: LiveOptions, src=None):
         """`src`: an input that is already open (e.g. a StreamSource fed by a browser)."""
+        self.id = uuid.uuid4().hex         # tells its messages from another session's
         self.ref, self.opts, self.grid = ref, opts, ref.grid
         self.events = group_events(ref.notes)
         self.judge = Judge(opts.transpose, name_shift=-ref.capo)

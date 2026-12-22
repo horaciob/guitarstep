@@ -30,7 +30,8 @@ export async function mount(el) {
     err.hidden = true;
     if (!$("#streamSong", el).value) { showErr(t("stream.no_songs")); return; }
     try {
-      run = await start(el, { song: $("#streamSong", el).value, mode: $("#streamMode", el).value }, showErr);
+      const got = await start(el, { song: $("#streamSong", el).value, mode: $("#streamMode", el).value }, showErr);
+      if (!el.isConnected) got.close(); else run = got;         // you left while it was opening
     } catch (e) { showErr(e.name === "NotAllowedError" ? t("stream.err_mic") : e.message); }
   };
   $("#streamStop", el).onclick = () => run && run.stop();

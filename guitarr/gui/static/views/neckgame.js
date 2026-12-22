@@ -43,7 +43,7 @@ export async function neckGame(box) {
 
   $("#nGo", box).onclick = async () => {
     if (task) { task.stop(); return; }
-    const go = $("#nGo", box), msg = $("#nMsg", box), seconds = +$("#nSec", box).value;
+    const go = $("#nGo", box), msg = $("#nMsg", box), seconds = +$("#nSec", box).value, key = keyOf(set, $("#nAcc", box).checked, seconds);
     go.textContent = `■ ${t("lesson.stop")}`;
     msg.className = "ex-msg muted center"; msg.textContent = "";
     $("#nTarget", box).hidden = false;
@@ -70,8 +70,7 @@ export async function neckGame(box) {
         (a.record ? ` · ${t("improv.record")}` : "") + (a.xp ? ` · +${a.xp} XP` : "");
       if (a.found) {
         prog.neck = prog.neck || {};
-        const k = keyOf(set, $("#nAcc", box).checked, seconds);
-        prog.neck[k] = { best: a.best };
+        prog.neck[key] = { best: a.best };
         best();
       }
     } catch (e) { msg.className = "ex-msg err center"; msg.textContent = e.message; }

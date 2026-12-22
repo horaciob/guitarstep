@@ -27,6 +27,9 @@ const STATUS_COLOR = () => ({
 });
 const ICON = { wrong: "✗", missed: "∅", missing: "∅", fixed: "↻", timing: "⏱", extra: "+", octave: "↕", ok: "✓" };
 
+let isReady;
+const ready = new Promise(r => { isReady = r; });       // the songs are loaded (see init)
+
 // ------------------------------------------------------------------ navigation (driven by main.js)
 const VIEWS = ["practice", "analyze", "tuner", "history", "settings"];
 export const LISTENER_ROUTES = VIEWS;
@@ -44,13 +47,25 @@ export function showListenerView(view, params = {}) {
   if (view === "analyze") loadTakes();
   if (view !== "tuner") stopTuner();
   if (view !== "settings") stopTest();
-  if (view === "practice" && params.chart && !params.from) useChart(params.chart);
-  if (view === "practice" && params.demo) loadDemo();
-  if (view === "practice" && params.from && (params.song || params.chart)) {     // deep link to some bars
-    practiceBars(params.chart ? `chart:${params.chart}` : params.song, +params.from, +(params.to || params.from));
-    history.replaceState(null, "", "#/practice");
-  }
+  if (view === "practice" && (params.chart || params.song || params.demo)) openPractice(params);
   requestAnimationFrame(() => drawTab());
+}
+
+/** A link to practice something: the demo, a chart or a song, or some of its bars. */
+async function openPractice(params) {
+  await ready;                                  // the songs and your settings for them are loaded
+  if (App.live) return toast(t("errors.busy"));
+  if (params.demo) return loadDemo();
+  if (params.from) {
+    history.replaceState(null, "", "#/practice");
+    return practiceBars(params.chart ? `chart:${params.chart}` : params.song, +params.from, +(params.to || params.from));
+  }
+  if (params.chart) return useChart(params.chart);
+  if (!App.songs.some(s => s.name === params.song)) return toast(t("song.not_found"));
+  leaveChart();
+  $("#pSong").value = params.song;
+  songPageLink();
+  await onSongChange("p");
 }
 
 function show(view) {
@@ -87,11 +102,7 @@ async function loadDemo() {
   history.replaceState(null, "", "#/practice");
   try {
     const r = await api("/api/demo", { method: "POST" });
-    App.chart = null;
-    laneHint();
-    $("#pChartBanner").hidden = true;
-    $("#pBackingWrap").hidden = true;
-    $("#pSongField").hidden = false;
+    leaveChart();
     await loadSongs(r.song);
     await loadTakes();
     $("#pSimulate").value = r.take;
@@ -131,6 +142,7 @@ async function loadTracks(prefix) {
   if (!song) return;
   try {
     const tracks = await api(`/api/songs/${encodeURIComponent(song)}/tracks`);
+    if ($(`#${prefix}Song`).value !== song || (prefix === "p" && App.chart)) return;     // you picked something else meanwhile
     if (tracks.length > 1) {
       sel.innerHTML = tracks.map(tr => `<option value="${tr.index}">${tr.index}. ${esc(tr.name)} — ${esc(tr.kind)} (${tr.notes})</option>`).join("");
       const g = tracks.find(tr => /guitar|strings/i.test(tr.kind));
@@ -154,7 +166,9 @@ function applyPreset(prefix) {
 }
 
 async function onSongChange(prefix) {
+  const song = $(`#${prefix}Song`).value;
   await loadTracks(prefix);
+  if ($(`#${prefix}Song`).value !== song || (prefix === "p" && App.chart)) return;
   applyPreset(prefix);
   if (prefix === "p") {
     const s = App.songs.find(x => x.name === $("#pSong").value);
@@ -188,12 +202,17 @@ async function useChart(id) {
     loadPreview();
   } catch (e) { toast(e.message); }
 }
-$("#pChartClear").addEventListener("click", () => {
+/** From a chart back to the songs. */
+function leaveChart() {
   App.chart = null;
   laneHint();
   $("#pChartBanner").hidden = true;
   $("#pBackingWrap").hidden = true;
   $("#pSongField").hidden = false;
+}
+$("#pChartClear").addEventListener("click", () => {
+  if (App.live) return;
+  leaveChart();
   history.replaceState(null, "", "#/practice");
   if (App.songs.length) onSongChange("p");
   else { App.lane = null; drawTab(); }
@@ -237,12 +256,15 @@ function groupEvents(notes) {
   return evs.map((e, i) => ({ ...e, i, label: e.name || [...e.pitches].sort((a, b) => a - b).map(noteName).join("+") }));
 }
 
+let previewSeq = 0;
 async function loadPreview() {
   if (App.live) return;
+  const my = ++previewSeq;
   const body = refBody("p");
   if (!body.song && !body.chart) return;
   try {
     const pv = await api("/api/preview", { json: body });
+    if (my !== previewSeq || App.live) return;          // something else was picked, or you started
     App.preview = pv;
     App.lane = groupEvents(pv.notes);
     App.k = App.kSmooth = 0;
@@ -281,12 +303,14 @@ $("#pSavePreset").addEventListener("click", async () => {
 });
 
 // ------------------------------------------------------------------ live practice
-let ws;
+let ws, starting = false, early = [];
 function connectLive() {
   if (ws && ws.readyState <= 1) return;
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/live`);
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
+    if (starting) { if (m.type !== "state") early.push(m); return; }     // the last session's, or a very short one's
+    if (App.session && m.session !== App.session) return;
     if (m.type === "state") onState(m.state);
     else if (m.type === "report") onReport(m.report);
     else if (m.type === "error") { toast(m.error); setLive(false); }
@@ -297,7 +321,8 @@ function connectLive() {
       try {
         const st = await api("/api/live/state");
         if (!App.live) return;
-        if (!st.active || !st.state.running) {
+        if (st.active && st.session === App.session && st.report) { onReport(st.report); return; }     // it ended meanwhile
+        if (!st.active || !st.state.running || st.session !== App.session) {
           setLive(false);
           stopInput();
           $("#log").insertAdjacentHTML("afterbegin", `<li class="err">${esc(t("practice.session_lost"))}</li>`);
@@ -320,6 +345,7 @@ function setLive(on) {
 }
 
 $("#pStartBtn").addEventListener("click", async () => {
+  if (starting) return;
   if (App.live) {
     try { const r = await api("/api/live/stop", { method: "POST" }); if (r.report) onReport(r.report); } catch (e) { toast(e.message); }
     setLive(false);
@@ -335,10 +361,15 @@ $("#pStartBtn").addEventListener("click", async () => {
   try {
     $("#liveReport").hidden = true;
     $("#log").innerHTML = "";
+    starting = true;
+    early = [];
     connectLive();
-    await startLive(body);
+    App.session = (await startLive(body)).session;
     setLive(true);
+    starting = false;
+    early.filter(m => m.session === App.session).forEach(m => ws.onmessage({ data: JSON.stringify(m) }));
   } catch (e) { toast(e.message); setLive(false); }
+  finally { starting = false; }
 });
 
 // Space toggles practice, Esc stops it (ignored while typing in a field).
@@ -404,9 +435,9 @@ function onState(s) {
 
 function renderPasses(passes) {
   $("#passesPanel").hidden = !passes.length;
-  $("#passes").innerHTML = passes.slice(-24).map((p, i) => {
+  $("#passes").innerHTML = passes.slice(-24).map((p, i, shown) => {
     const cls = p.score >= 90 ? "" : p.score >= 65 ? "mid" : "low";
-    const sp = p.speed ? `${Math.round(p.speed * 100)}%` : `#${i + 1}`;
+    const sp = p.speed ? `${Math.round(p.speed * 100)}%` : `#${passes.length - shown.length + i + 1}`;
     return `<div class="bar ${cls}" style="height:${Math.max(4, p.score * 0.7)}px" title="${p.score}%${p.speed ? " @ " + sp : ""}"><span>${sp}</span></div>`;
   }).join("");
 }
@@ -634,8 +665,8 @@ function renderReport(r) {
       `<tr class="t-${it.type}" data-t="${it.t}"><td class="ico">${ICON[it.type] || "·"}</td><td class="muted mono" style="white-space:nowrap">${esc(t("report.where", { bar: it.bar, beat: it.beat.toFixed(2) }))}</td><td>${esc(issueText(it))}</td></tr>`).join("") + `</table>`;
   } else html += `<p style="color:var(--gl-ok);font-weight:600;margin-top:14px">${esc(t("report.no_mistakes"))}</p>`;
   if (r.take && r.kind === "live") {
-    const name = r.take.split("/").pop();
-    html += `<div class="callout" style="margin-top:14px"><span>${esc(t("report.take_saved"))}</span><button class="btn small" data-analyze="${esc(name)}">${esc(t("report.analyze_take"))}</button></div>
+    const name = r.take.split("/").pop(), song = !refOf(r).startsWith("chart:");      // a take is analyzed against a song
+    html += `<div class="callout" style="margin-top:14px"><span>${esc(t("report.take_saved"))}</span>${song ? `<button class="btn small" data-analyze="${esc(name)}">${esc(t("report.analyze_take"))}</button>` : ""}</div>
       ${takePlayer(name, r.take_info)}`;
   }
   return html;
@@ -656,8 +687,12 @@ function bindReport(el, r) {
   if (an) an.onclick = async () => {
     show("analyze");
     await loadTakes(an.dataset.analyze);
-    $("#aSong").value = $("#pSong").value;
+    $("#aSong").value = refOf(r);
     await onSongChange("a");
+    if (!App.chart && $("#pSong").value === $("#aSong").value) {            // as you played it
+      $("#aTrack").value = $("#pTrack").value;
+      $("#aTranspose").value = $("#pTranspose").value;
+    }
     $("#aStart").value = $("#pStart").value;
     $("#aEnd").value = $("#pEnd").value;
     runAnalysis();
@@ -667,9 +702,16 @@ function bindReport(el, r) {
 }
 
 async function practiceBars(song, a, z) {
+  if (App.live) return toast(t("errors.busy"));
+  if (song && !song.startsWith("chart:") && !App.songs.some(s => s.name === song)) return toast(t("song.not_found"));
   show("practice");
   if (song && song.startsWith("chart:")) await useChart(song.slice("chart:".length));
-  else if (song && App.songs.some(s => s.name === song)) { $("#pSong").value = song; await loadTracks("p"); }
+  else if (song && (App.chart || $("#pSong").value !== song)) {
+    leaveChart();
+    $("#pSong").value = song;
+    await loadTracks("p");
+    applyPreset("p");                       // its track and transposition
+  }
   $("#pStart").value = Math.max(1, a);
   $("#pEnd").value = z;
   setMode("tempo");
@@ -688,7 +730,7 @@ export async function loadTakes(select) {
   if (cur && App.takes.some(tk => tk.name === cur)) $("#aTake").value = cur;
   const simCur = $("#pSimulate").value;
   $("#pSimulate").innerHTML = `<option value="">${esc(t("practice.use_guitar"))}</option>` + opts;
-  if (simCur) $("#pSimulate").value = simCur;
+  if (simCur && App.takes.some(tk => tk.name === simCur)) $("#pSimulate").value = simCur;
 }
 
 $("#aRun").addEventListener("click", runAnalysis);
@@ -821,7 +863,7 @@ function sayTuner(key, text) {
 
 function startTuner() {
   if (App.live) return toast(t("tuner.stop_practice"));
-  tws = inputSocket("/ws/tuner");
+  const sock = tws = inputSocket("/ws/tuner");
   $("#tStart").textContent = t("tuner.stop");
   tws.onmessage = ev => {
     const r = JSON.parse(ev.data);
@@ -848,14 +890,15 @@ function startTuner() {
     const near = strings().reduce((a, b) => Math.abs(b[0] - r.midi) < Math.abs(a[0] - r.midi) ? b : a);
     $$("#tStrings div").forEach(d => d.className = +d.dataset.m === near[0] && Math.abs(near[0] - r.midi) < 0.75 ? (ok ? "ok" : "on") : "");
   };
-  tws.onclose = () => { tws = null; $("#tStart").textContent = t("tuner.start"); };
+  tws.onclose = () => { if (tws !== sock) return; tws = null; $("#tStart").textContent = t("tuner.start"); };
 }
 export function stopTuner() { if (tws) { tws.close(); tws = null; } $("#tStart").textContent = t("tuner.start"); }
 
 // ------------------------------------------------------------------ history
 async function loadHistory() {
-  const songs = await api("/api/history");
   const el = $("#hSongs");
+  let songs;
+  try { songs = await api("/api/history"); } catch (e) { el.innerHTML = `<p class="field-error">${esc(e.message)}</p>`; return; }
   if (!songs.length) {          // nothing yet: where sessions come from, one click away
     el.innerHTML = `<p class="muted">${esc(t("history.empty"))}</p>
       <div class="row left"><a class="btn small primary" href="#/practice">${esc(t("history.go_practice"))}</a>
@@ -870,8 +913,12 @@ async function loadHistory() {
   });
 }
 
+let historySeq = 0;
 async function loadSongHistory(id) {
-  const h = await api(`/api/history/${encodeURIComponent(id)}`);
+  const my = ++historySeq;
+  let h;
+  try { h = await api(`/api/history/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message); }
+  if (my !== historySeq) return;                  // you picked another song meanwhile
   const ss = h.sessions;
   const pb = h.problem_bars;
   let html = `<div class="panel"><h2>${esc(t("history.progress_of", { name: h.reference.name || id }))}</h2><svg id="histChart" viewBox="0 0 800 220" preserveAspectRatio="none"></svg>
@@ -925,12 +972,16 @@ window.addEventListener("guitarr:device", refreshDevicePill);
   initTuner();
   animate();
   refreshDevicePill();
-  await loadTakes();
-  await loadSongs();
-  if (App.songs.length) { await onSongChange("p"); await onSongChange("a"); }
+  try {
+    await loadTakes();
+    await loadSongs();
+    if (App.songs.length) await onSongChange("p");
+  } catch (e) { toast(e.message); }
+  isReady();
+  if (App.songs.length) await onSongChange("a");
   try {   // a session was running (you reloaded the page): reattach
     const st = await api("/api/live/state");
-    if (st.active && st.state.running) { setLive(true); connectLive(); }
+    if (st.active && st.state.running && !App.live && !starting) { App.session = st.session; setLive(true); connectLive(); }
   } catch { /* no server */ }
   drawTab();
 })();

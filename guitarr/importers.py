@@ -109,18 +109,19 @@ def parse_tab(text: str, bpm: float = DEFAULT_BPM, name: str = "tab") -> Referen
             col_len = (4 * beat / cols) if bars else beat / 2
             c = a
             while c < b:
-                hit = False
+                wide = any(c + 1 < b and r[c].isdigit() and r[c + 1].isdigit() for r in rows)
                 for si, r in enumerate(rows):
-                    ch = r[c]
-                    if ch.isdigit():
-                        j = c + 1 if c + 1 < b and r[c + 1].isdigit() else c
-                        fret = int(r[c:j + 1])
+                    # beside a two-digit fret, a one-digit one may be written in either column: the same moment
+                    k = c + 1 if wide and not r[c].isdigit() and r[c + 1].isdigit() \
+                        and not (c + 2 < b and r[c + 2].isdigit()) else c
+                    if r[k].isdigit():
+                        j = k + 1 if k == c and c + 1 < b and r[c + 1].isdigit() else k
+                        fret = int(r[k:j + 1])
                         string_no = si + 1                       # first line = highest string = 1
                         open_p = tuning_low_first[nstr - 1 - si]
                         start = t + (c - a) * col_len
                         notes.append(Note(start, start + 2 * col_len, open_p + fret, 0.8, string_no, fret))
-                        hit = True
-                c += 2 if hit and any(c + 1 < b and r[c].isdigit() and r[c + 1].isdigit() for r in rows) else 1
+                c += 2 if wide else 1
             t += cols * col_len
     if not notes:
         raise ImportError_("The tablature has no notes")

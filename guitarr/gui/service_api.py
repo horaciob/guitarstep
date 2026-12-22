@@ -174,7 +174,8 @@ def class_share_take(teacher_id: str, body: dict):
 def class_take_audio(shared_id: int):
     from .. import classes
     _need_service()
-    return FileResponse(classes.shared_take_path(shared_id), media_type="audio/wav")
+    p = classes.shared_take_path(shared_id)
+    return FileResponse(p, media_type="audio/wav" if p.suffix.lower() == ".wav" else None)
 
 
 @router.post("/api/class/takes/{shared_id}/comments")

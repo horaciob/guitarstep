@@ -10,9 +10,10 @@ const openStrings = () => instrument.strings.map((m, i) => [m, i + 1, noteName(m
 const STEPS = ["welcome", "input", "tune", "done"];
 
 
-let input = null, retry = null;
+let root = null, input = null, retry = null;
 
 export async function mount(el, { params }) {
+  root = el;
   let [dv, cfg, course] = await Promise.all([
     api("/api/devices").catch(() => ({ inputs: [], outputs: [] })), api("/api/config"), api("/api/course")]);
   const firstLesson = course.levels[0] && course.levels[0].lessons[0];
@@ -180,7 +181,7 @@ export async function mount(el, { params }) {
     });
   }
 
-  render();
+  if (root === el) render();
 }
 
 function close() {
@@ -188,4 +189,4 @@ function close() {
   if (input) { input.close(); input = null; }
 }
 
-export function unmount() { close(); }
+export function unmount() { root = null; close(); }

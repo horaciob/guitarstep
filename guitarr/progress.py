@@ -451,8 +451,8 @@ def on_session(ctx: dict | None, report: dict) -> dict:
     with _lock:
         d = _read()
         out: dict = dict(xp=0)
+        complete = s.get("judged") == s.get("events", s.get("judged"))         # stopped halfway, the score is only of what you played
         if kind == "exercise":
-            complete = s.get("judged") == s.get("events")
             out.update(_record_exercise(d, ctx["lesson"], ctx["exercise"], score, ctx.get("min", 80), complete,
                                         int(ctx.get("guidance", 0)), int(ctx.get("hints", 0)), bool(ctx.get("variant"))))
             if ctx.get("testout") and out.get("passed"):
@@ -463,7 +463,8 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             if st["n"]:
                 key = str(int(ctx.get("bpm", 0)))
                 best = d["rhythm"].get(key)
-                if best is None or st["std"] < best["std"]:
+                # a record needs the whole test with most strums heard: one lone strum is perfectly even
+                if complete and 2 * st["n"] >= (s.get("events") or 0) and (best is None or st["std"] < best["std"]):
                     d["rhythm"][key] = dict(std=st["std"], within=st["within"], day=date.today().isoformat())
                     out["record"] = best is not None
                 _award(d, 5, "rhythm", bpm=ctx.get("bpm"), within=st["within"])
@@ -486,7 +487,9 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                 _award(d, 5, "improv", backing=ctx["backing"], score=score)
                 out["xp"] = 5
         elif kind == "echo":
-            if score is not None:
+            if score is not None and not complete:
+                out.update(passed=False, score=score, need=75)
+            elif score is not None:
                 prev = d["ear"].get("echo", {}).get("best")
                 d["ear"]["echo"] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
                 out.update(passed=score >= 75, score=score, need=75)
@@ -509,9 +512,9 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             from . import warmup
             drill, played = ctx["drill"], float(ctx["bpm"])
             cur = warmup.goal(d["warmup"], drill)
-            new = warmup.next_goal(cur, played, score if s.get("judged") else None)
+            new = warmup.next_goal(cur, played, score if s.get("judged") and complete else None)
             prev = d["warmup"].get(drill, {})
-            d["warmup"][drill] = dict(bpm=new, best=max(score or 0, prev.get("best") or 0), day=date.today().isoformat())
+            d["warmup"][drill] = dict(bpm=new, best=max((score or 0) if complete else 0, prev.get("best") or 0), day=date.today().isoformat())
             out.update(score=score, goal=new, raised=new > cur, need=warmup.PASS)
             if score is not None and s.get("judged"):
                 xp = 5 if new > cur else 2

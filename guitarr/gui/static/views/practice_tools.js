@@ -1,7 +1,7 @@
 // Practice tools: metronome, daily warm-up, random practice box, rhythm test, ear training and the strumming library.
 // Grading and records are decided on the server; random picks for warm-ups are just suggestions.
 import { msgIsError, msgText, t, tc } from "../lib/i18n.js";
-import { $, $$, api, audioCtx, chordSvg, click, esc, pluck, strum, toast } from "../lib/ui.js";
+import { $, $$, api, audioCtx, chordSvg, click, esc, instrument, pluck, strum, toast } from "../lib/ui.js";
 import { neck } from "../lib/fretboard.js";
 import { listen } from "../lib/listen.js";
 import { runAnswers, say } from "../lib/answer.js";
@@ -146,7 +146,7 @@ export async function randomBox(box) {
       const sc = (await api(`/api/theory/scale?key=${encodeURIComponent(cur.key)}&name=${cur.scale}`)).notes;
       const byPc = new Map(sc.map(x => [x.pc, x]));
       const marks = [];
-      [64, 59, 55, 50, 45, 40].forEach((open, i) => {
+      instrument.strings.forEach((open, i) => {
         for (let f = lo; f <= hi; f++) { const tn = byPc.get((open + f) % 12); if (tn) marks.push({ string: i + 1, fret: f, text: tn.degree, kind: tn.degree === "1" ? "root" : "tone" }); }
       });
       neck($("#randNeck", box), { lo, hi, marks, label: t("rand.scale") });
@@ -426,8 +426,12 @@ function echo(box) {
   go.textContent = `▶ ${t("ear.echo_new")}`;
   go.onclick = async () => {
     if (task) { task.stop(); return; }
-    let d;
-    try { d = await api("/api/ear/draw", { json: { kind: "echo" } }); } catch (e) { return toast(e.message); }
+    let d, left = false;
+    const waiting = { stop() { left = true; } };
+    running.add(waiting);
+    go.disabled = true;
+    try { d = await api("/api/ear/draw", { json: { kind: "echo" } }); } catch (e) { running.delete(waiting); go.disabled = false; return toast(e.message); }
+    if (left) return;
     phrase = d.phrase; bpm = d.bpm;
     out.innerHTML = `<p class="q-prompt">${esc(say(d.items[0].prompt))}</p><button class="btn" id="echoAgain">♪ ${esc(t("quiz.play_again"))}</button>`;
     $("#echoAgain", box).onclick = playPhrase;
@@ -436,6 +440,9 @@ function echo(box) {
     msg.className = "ex-msg muted center";
     msg.textContent = t("ear.echo_listen");
     await new Promise(r => setTimeout(r, len * 1000 + 600));       // let the phrase finish before the count-in
+    running.delete(waiting);
+    go.disabled = false;
+    if (left) return;                        // you left the page meanwhile
     go.textContent = t("lesson.stop");
     task = listen({ echo: true, click: true }, {
       onState: s => { if (s.countdown) msg.textContent = t("lesson.count_in", { n: s.countdown }); },

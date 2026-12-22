@@ -36,6 +36,9 @@ export function slowPlayer(box, { src = "", allowFile = true } = {}) {
   };
   audio.addEventListener("play", () => { keep(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); });
   audio.addEventListener("pause", () => cancelAnimationFrame(raf));
+  audio.addEventListener("ended", () => {           // B at the very end: the recording stops before the loop sees it
+    if (loop.checked && a != null) { audio.currentTime = a; audio.play().catch(() => {}); }
+  });
   audio.addEventListener("loadedmetadata", keep);
   $("#slowSpeed", box).onchange = keep;
   $("#slowA", box).onclick = () => { a = audio.currentTime; if (b != null && b <= a) b = null; show(); };

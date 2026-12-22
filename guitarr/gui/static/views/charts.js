@@ -1,6 +1,6 @@
 // Chord charts: built-in exercises + your own. Play them with listening, view or edit them.
 import { t, tc } from "../lib/i18n.js";
-import { $, $$, api, audioCtx, chordSvg, click, esc, strum } from "../lib/ui.js";
+import { $, $$, api, audioCtx, chordSvg, click, esc, strum, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 
 export function strumHtml(pattern) {
@@ -185,7 +185,8 @@ export async function mount(el) {
   $$(".song-card", el).forEach(c => {
     $("[data-act=view]", c).onclick = async () => {
       const box = $(".chart", c);
-      if (box.hidden && !box.innerHTML) box.innerHTML = barsHtml((await api(`/api/charts/${encodeURIComponent(c.dataset.id)}`)).chart);
+      try { if (box.hidden && !box.innerHTML) box.innerHTML = barsHtml((await api(`/api/charts/${encodeURIComponent(c.dataset.id)}`)).chart); }
+      catch (e) { return toast(e.message); }
       box.hidden = !box.hidden;
     };
   });

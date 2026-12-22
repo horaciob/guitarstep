@@ -14,7 +14,7 @@ import { clipPlot, comparePlots, isDrive, stackCurve } from "../lib/rig/visuals.
 
 const HP_KEY = "guitarr.rig.headphones";
 let root = null, raf = 0, onChange = null, onLoop = null, onParam = null, onMidi = null, onRec = null, onProgram = null, confirmDelete = false;
-const knobsByTarget = new Map();      // "uid:param" or "master" → knob element (to follow an expression pedal)
+const knobsByTarget = new Map();      // "uid:param", "master" or "level" → knob element (to follow an expression pedal, or the level set for you)
 
 const fmt = (unit, v) => {
   if (unit === "dB") return `${v > 0 ? "+" : ""}${(+v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)} dB`;
@@ -361,9 +361,10 @@ function renderBar() {
   const trims = $("#rigTrims", bar);
   trims.append(
     knob({ label: t("rig.input_trim"), min: -24, max: 24, step: 0.5, value: rig.state.input.trim, def: 0, size: 44, format: v => fmt("dB", v), onInput: v => rig.setLevel("input", v) }),
-    knob({ label: t("rig.level"), min: -24, max: 12, step: 0.5, value: rig.state.level || 0, def: 0, size: 44, format: v => fmt("dB", v), onInput: v => rig.setLevel("level", v) }),
+    knob({ label: t("rig.level"), min: -24, max: 24, step: 0.5, value: rig.state.level || 0, def: 0, size: 44, format: v => fmt("dB", v), onInput: v => rig.setLevel("level", v) }),
     knob({ label: t("rig.volume"), min: -40, max: 6, step: 0.5, value: rig.state.master.volume, def: -12, size: 44, format: v => fmt("dB", v), onInput: v => rig.setLevel("master", v) }));
   knobsByTarget.set("master", trims.lastChild);
+  knobsByTarget.set("level", trims.children[1]);
   $("#rigPower", bar).onclick = () => power();
   $("#rigPreset", bar).onchange = e => loadPreset(e.target.value);
   $("#rigSave", bar).onclick = savePreset;
@@ -398,6 +399,7 @@ function askHeadphones() {
 
 function loadPreset(v) {
   if (!v) return;
+  confirmDelete = false;
   ab.on = null; rig.setMatch(0);                               // a sound picked by hand isn't one of the A/B pair
   const [kind, id] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)];
   if (kind === "factory") rig.loadState(factory(id), { kind, id });

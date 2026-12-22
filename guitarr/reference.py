@@ -9,6 +9,7 @@ import logging
 import subprocess
 import sys
 import warnings
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -135,8 +136,7 @@ def transcribe(path: Path, onset_threshold: float = 0.5, frame_threshold: float 
             )
         raw = [[float(s), float(e), int(p), float(a)] for s, e, p, a, *_ in events]
         if use_cache:
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(raw))
+            config.write_text_atomic(cache, json.dumps(raw))
     notes = [Note(s, e, p, a) for s, e, p, a in raw if a >= min_amp]
     return clean_notes(notes)
 
@@ -183,16 +183,19 @@ def separate_guitar(path: Path, log: Log = print) -> Path:
 
 def audio_grid(path: Path) -> Grid:
     cache = _beats_cache(path)
+    beats = None
     if cache.exists():
-        beats = json.loads(cache.read_text())
-    else:
+        try:
+            beats = json.loads(cache.read_text())
+        except (OSError, json.JSONDecodeError):          # cut short while it was written: made again
+            beats = None
+    if beats is None:
         import librosa
 
         y, sr = librosa.load(str(path), sr=22050, mono=True)
         _, b = librosa.beat.beat_track(y=y, sr=sr, units="time")
         beats = [float(x) for x in b]
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(beats))
+        config.write_text_atomic(cache, json.dumps(beats))
     return Grid(beats, 4)
 
 
@@ -554,6 +557,8 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
             ref = load_tab(path, opts.bpm) if ext in TAB_EXT else load_musicxml(path)
         except ImportError_ as e:
             raise ReferenceError(str(e)) from None
+        except (OSError, zipfile.BadZipFile, ValueError, KeyError, TypeError, ZeroDivisionError) as e:   # a broken file
+            raise ReferenceError(f"Could not read the file: {e}") from e
         if any(n.string is None for n in ref.notes):          # MusicXML without fingerings
             tuning = config.instrument_tuning()
             assign_tab(ref.notes, tuning)

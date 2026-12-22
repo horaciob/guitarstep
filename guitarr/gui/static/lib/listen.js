@@ -2,21 +2,32 @@
 // chord-change minute…) and reports the state until the report with the earned XP arrives.
 import { api, progressChanged } from "./ui.js";
 import { startLive } from "./browser-input.js";
+import { t } from "./i18n.js";
 
 export function listen(payload, { onState, onMessage, timeoutS = 0 } = {}) {
-  let stopped = false, lastMsg = "", timer = null;
+  let stopped = false, started = false, failed = 0, lastMsg = "", timer = null;
   const stop = async () => {
     if (stopped) return;
     stopped = true;
-    try { await api("/api/live/stop", { method: "POST" }); } catch { /* already finished */ }
+    if (started) await halt();                 // else as soon as it has started
   };
+  const halt = async () => { try { await api("/api/live/stop", { method: "POST" }); } catch { /* already finished */ } };
   const done = (async () => {
-    await startLive(payload);
+    const { session } = await startLive(payload);
+    started = true;
+    if (stopped) await halt();
     if (timeoutS) timer = setTimeout(stop, timeoutS * 1000);
     for (;;) {
       await new Promise(r => setTimeout(r, 120));
       let st;
-      try { st = await api("/api/live/state"); } catch { continue; }
+      try { st = await api("/api/live/state"); failed = 0; } catch (e) {
+        if (++failed > 80) { clearTimeout(timer); throw e; }         // the server has been gone for ~10 s
+        continue;
+      }
+      if (st.session !== session) {              // the server restarted, or another page started one: ours is gone
+        clearTimeout(timer);
+        throw new Error(t("practice.session_lost"));
+      }
       if (st.state) {
         onState && onState(st.state);
         const key = st.state.last && JSON.stringify(st.state.last);

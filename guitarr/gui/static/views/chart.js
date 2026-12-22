@@ -74,8 +74,12 @@ export async function mount(el, { segs, params = {} }) {
     pickS.value = "";
     validate();
   };
+  let asked = 0;
   const validate = async () => {
-    const r = await api("/api/charts/validate", { json: { text: txt.value } });
+    const my = ++asked;
+    let r;
+    try { r = await api("/api/charts/validate", { json: { text: txt.value } }); } catch (e) { r = { error: e.message }; }
+    if (my !== asked) return r;                    // you typed more: the newer answer is shown
     if (!r.chart) { pv.innerHTML = `<p class="err">⚠️ ${esc(r.error)}</p>`; return r; }
     const c = r.chart;
     pv.innerHTML = `<h2>${esc(c.title)}</h2>${chipsHtml({ tuning: c.tuning, bpm: c.bpm, time: `${c.beats_per_bar}/4`, capo: c.capo, swing: c.swing })}

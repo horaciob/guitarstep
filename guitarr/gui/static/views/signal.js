@@ -42,7 +42,7 @@ export function unmount() {
 
 // ------------------------------------------------------------------ live input
 function connect() {
-  ws = inputSocket("/ws/signal", { simulate });
+  const sock = ws = inputSocket("/ws/signal", { simulate });
   ws.onmessage = ev => {
     const r = JSON.parse(ev.data);
     if (r.error) {
@@ -53,7 +53,7 @@ function connect() {
     if (r.source) { $("#sgSource", root).textContent = t("signal.listening_to", { name: sourceName(r.source) }); return; }
     onReading(r);
   };
-  ws.onclose = () => { if (root) $("#sgSource", root).textContent = t("signal.disconnected"); };
+  ws.onclose = () => { if (root && ws === sock) $("#sgSource", root).textContent = t("signal.disconnected"); };
 }
 
 function onReading(r) {
@@ -118,7 +118,7 @@ function nav(prev, next, nextLabel = t("setup.continue"), primary = true) {
 
 /** Records the last `seconds` with a countdown, then asks the server to analyze them. */
 function measure(step, seconds, extra = {}) {
-  const btn = $("#sgRec", root), bar = $("#sgRecBar", root);
+  const btn = $("#sgRec", root), bar = $("#sgRecBar", root), mine = st;
   btn.disabled = true;
   const t0 = performance.now();
   clearInterval(timer);
@@ -129,7 +129,10 @@ function measure(step, seconds, extra = {}) {
     if (left > 0) return;
     clearInterval(timer);
     try {
-      st.results[step] = await api("/api/signal/measure", { json: { step, seconds, ...extra } });
+      const r = await api("/api/signal/measure", { json: { step, seconds, ...extra } });
+      if (st !== mine) return;
+      st.results[step] = r;
+      if (step === "silence") st.hum = r.hum_hz;        // what you choose afterwards stays
       render();
     } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = t("signal.try_again"); }
   }, 100);
@@ -141,7 +144,7 @@ function render() {
   const R = st.results;
   if (st.step === "silence") {
     const r = R.silence;
-    if (r) { st.hum = r.hum_hz; $("#sgGate", root).hidden = true; }
+    if (r) { $("#sgGate", root).hidden = true; }
     frame(`<h2>${esc(t("signal.silence_title"))}</h2><p class="lead">${esc(t("signal.silence_lead"))}</p>
       ${recorder(r ? t("signal.measure_again") : t("signal.measure", { s: 4 }))}
       ${r ? `<div class="sg-result ${r.verdict === "quiet" && !r.hum_hz ? "ok" : "warn"}">

@@ -109,8 +109,8 @@ def _val(v) -> str:
         return "true" if v else "false"
     if isinstance(v, (int, float)):
         return repr(v)
-    s = str(v).replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{s}"'
+    # JSON escapes quotes, backslashes, line breaks and control characters the way TOML reads them (but for DEL)
+    return json.dumps(str(v), ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def _table(name: str, d: dict) -> list[str]:

@@ -79,3 +79,8 @@ def test_a_beginners_day_is_a_drill_of_their_level():
     assert first == {"spider", "pentatonic"}
     assert "sweep" in {warmup.today_plan(d0 + timedelta(days=i), level=5)["drill"] for i in range(30)}
     assert all(warmup.surprise(level=1)["drill"] in first for _ in range(20))
+
+
+def test_a_warmup_stopped_halfway_doesnt_raise_the_goal():
+    out = progress.on_session(dict(type="warmup", drill="spider", bpm=60), dict(summary=dict(score=100, judged=5, events=48)))
+    assert not out["raised"] and out["goal"] == 60

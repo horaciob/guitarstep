@@ -14,6 +14,7 @@ export async function mount(el) {
     <a class="btn small" href="#/report">${esc(t("report_week.open"))}</a></div><div id="planBody"></div>
     <div id="planStats"></div>`;
   await load();
+  if (root !== el) return;
   renderStats($("#planStats", el));
   tick = setInterval(liveTick, 1000);
   window.addEventListener("guitarr:plan", onExternal);

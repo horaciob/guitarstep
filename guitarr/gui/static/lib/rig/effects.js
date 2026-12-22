@@ -3,11 +3,14 @@
 // (keys rig.fx.<id>, rig.amp.<id>, …); ids and parameters live here.
 //
 // Every build(ctx, params) returns { input, output, set(param, value), dispose() }.
-import { biquad, dbToGain, dryWet, gainNode, lerp, lfo, logMap, ramp, reverbIR, series, shaper } from "./dsp.js";
+import { biquad, curve, dbToGain, dryWet, gainNode, lerp, lfo, logMap, ramp, reverbIR, series, shaper } from "./dsp.js";
 
 const knob = (id, min, max, def, unit = "", step = null) => ({ id, type: "knob", min, max, def, unit, step: step ?? (max - min) / 100 });
 const choice = (id, options, def) => ({ id, type: "choice", options, def: def ?? options[0] });
 const ten = (id, def) => knob(id, 0, 10, def, "", 0.1);
+
+// these worklets hear one channel: a stereo sound (after a chorus, say) is mixed down for them, not cut to its left side
+const MONO = { outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit" };
 
 function disposer(...sources) {
   return () => sources.forEach(s => { try { s.stop(); } catch { /* not started */ } try { s.disconnect(); } catch { /* gone */ } });
@@ -53,7 +56,10 @@ export const EFFECTS = {
     group: "dynamics", color: "#4f9dde",
     params: [ten("sustain", 5), knob("attack", 1, 50, 8, "ms", 1), ten("level", 6), ten("blend", 10)],
     build(ctx, p) {
-      const dw = dryWet(ctx, 1), c = ctx.createDynamicsCompressor(), make = gainNode(ctx), out = gainNode(ctx);
+      // a compressor looks ahead a few ms, so the blended clean signal goes through one that doesn't compress
+      const even = ctx.createDynamicsCompressor();
+      even.threshold.value = 0; even.knee.value = 0; even.ratio.value = 1;
+      const dw = dryWet(ctx, 1, even), c = ctx.createDynamicsCompressor(), make = gainNode(ctx), out = gainNode(ctx);
       c.knee.value = 12; c.release.value = 0.25;
       dw.wetIn.connect(c).connect(make).connect(dw.wetOut);
       dw.output.connect(out);
@@ -64,7 +70,7 @@ export const EFFECTS = {
         if (k === "blend") dw.setMix(v / 10);
       };
       Object.entries(p).forEach(([k, v]) => set(k, v));
-      return { input: dw.input, output: out, set, dispose: disposer(c) };
+      return { input: dw.input, output: out, set, dispose: disposer(c, even) };
     },
   },
   // ---------------------------------------------------------------- drive
@@ -88,7 +94,7 @@ export const EFFECTS = {
       const lowDry = biquad(ctx, "lowpass", 720, 0.6), lowGain = gainNode(ctx, 0.5), sum = gainNode(ctx);
       const tone = biquad(ctx, "lowpass", 3000, 0.7), level = gainNode(ctx);
       series(input, hp, pre, clip, sum, tone, level);
-      series(input, lowDry, lowGain, sum);
+      series(input, lowDry, shaper(ctx, "linear"), lowGain, sum);      // in time with the clipped path
       const set = (k, v) => {
         if (k === "drive") ramp(ctx, pre.gain, dbToGain(lerp(6, 40, v / 10)));
         if (k === "tone") tone.frequency.value = logMap(900, 7000, v / 10);
@@ -122,8 +128,8 @@ export const EFFECTS = {
       const tone = biquad(ctx, "lowpass", 2500, 0.9), mids = biquad(ctx, "peaking", 900, 0.8, -5), level = gainNode(ctx);
       let voice = "vintage";
       const wire = () => {
-        pre.disconnect(); rect.disconnect();
-        if (voice === "octave") series(pre, rect, clip); else pre.connect(clip);
+        pre.disconnect(); rect.output.disconnect();
+        if (voice === "octave") series(pre, rect, clip); else series(pre, clip);
       };
       series(clip, hp, mids, tone, level);
       wire();
@@ -143,7 +149,7 @@ export const EFFECTS = {
     params: [choice("mode", ["auto", "manual"]), ten("pedal", 5), ten("sensitivity", 5), ten("resonance", 6)],
     build(ctx, p) {
       const input = gainNode(ctx), bp = biquad(ctx, "bandpass", 700, 6), wetG = gainNode(ctx, 2), dryG = gainNode(ctx, 0.12), out = gainNode(ctx);
-      const env = new AudioWorkletNode(ctx, "rig-envelope", { outputChannelCount: [1] }), depth = gainNode(ctx, 0);
+      const env = new AudioWorkletNode(ctx, "rig-envelope", MONO), depth = gainNode(ctx, 0);
       series(input, bp, wetG, out);
       series(input, dryG, out);
       input.connect(env); env.connect(depth); depth.connect(bp.frequency);
@@ -281,7 +287,7 @@ export const EFFECTS = {
     group: "pitch", color: "#5c6bc0",
     params: [ten("dry", 7), ten("oct1", 7), ten("oct2", 0)],
     build(ctx, p) {
-      const n = new AudioWorkletNode(ctx, "rig-octave", { outputChannelCount: [1] });
+      const n = new AudioWorkletNode(ctx, "rig-octave", MONO);
       const set = (k, v) => {
         const map = { dry: "dry", oct1: "down1", oct2: "down2" };
         if (map[k]) n.parameters.get(map[k]).value = v / 10 * (k === "dry" ? 1 : 0.35);
@@ -294,7 +300,7 @@ export const EFFECTS = {
     group: "pitch", color: "#c2185b",
     params: [knob("shift", -24, 24, 12, "st", 1), knob("fine", -50, 50, 0, "¢", 1), ten("mix", 5)],
     build(ctx, p) {
-      const n = new AudioWorkletNode(ctx, "rig-pitch", { outputChannelCount: [1] });
+      const n = new AudioWorkletNode(ctx, "rig-pitch", MONO);
       let shift = 12, fine = 0;
       const set = (k, v) => {
         if (k === "shift") shift = v;
@@ -313,25 +319,29 @@ export const EFFECTS = {
     params: [knob("time", 40, 1500, 380, "ms", 5), ten("feedback", 4), ten("mix", 3.5), choice("mode", ["digital", "analog", "tape"]),
       choice("sync", ["free", "q", "e_dot", "e", "t"]), knob("bpm", 40, 240, 120, "bpm", 1)],
     build(ctx, p) {
-      const dw = dryWet(ctx, 0.35), d = ctx.createDelay(2), fb = gainNode(ctx), color = biquad(ctx, "lowpass", 18000, 0.5), hp = biquad(ctx, "highpass", 80);
+      const dw = dryWet(ctx, 0.35), d = ctx.createDelay(2), fb = gainNode(ctx), color = biquad(ctx, "lowpass", 18000, -3), hp = biquad(ctx, "highpass", 80, -3);   // Q in dB: −3 has no peak
       const osc = lfo(ctx, 0.6), wob = gainNode(ctx, 0), sat = shaper(ctx, "soft", 1.2);
       osc.connect(wob).connect(d.delayTime);
       dw.wetIn.connect(d);
       series(d, color, hp, sat, fb, d);
-      sat.connect(dw.wetOut);
+      sat.output.connect(dw.wetOut);
+      let feedback = 0, most = 0.92;                     // the saturation adds gain: 1 or more around the loop never dies out
       const now = { time: p.time ?? 380, sync: p.sync || "free", bpm: p.bpm || 120 };
       const set = (k, v) => {
         if (k === "time" || k === "sync" || k === "bpm") {
           now[k] = v;
           ramp(ctx, d.delayTime, delayMs(now) / 1000, 0.08);
         }
-        if (k === "feedback") fb.gain.value = lerp(0, 0.92, v / 10);
+        if (k === "feedback") feedback = lerp(0, 0.92, v / 10);
         if (k === "mix") dw.setMix(v / 10);
         if (k === "mode") {
           color.frequency.value = { digital: 18000, analog: 2600, tape: 4500 }[v] || 18000;
           wob.gain.value = v === "tape" ? 0.0012 : v === "analog" ? 0.0003 : 0;
-          sat.curve = shaper(ctx, "soft", v === "digital" ? 0.3 : 1.4).curve;
+          const amount = v === "digital" ? 0.3 : 1.4;
+          sat.output.curve = curve("soft", amount);
+          most = 0.92 * Math.tanh(amount) / amount;
         }
+        fb.gain.value = Math.min(feedback, most);
       };
       Object.entries(p).forEach(([k, v]) => set(k, v));
       return { input: dw.input, output: dw.output, set, dispose: disposer(osc) };
@@ -379,7 +389,7 @@ export const EFFECTS = {
       // clean signal blended with a gently clipped copy: the low end and the attack stay as they were
       const input = gainNode(ctx), clean = gainNode(ctx, 0.6), pre = gainNode(ctx), clip = shaper(ctx, "soft", 1.2);
       const dirty = gainNode(ctx, 0.5), sum = gainNode(ctx), treble = biquad(ctx, "highshelf", 2200, 0.7, 0), level = gainNode(ctx);
-      series(input, clean, sum);
+      series(input, shaper(ctx, "linear"), clean, sum);                // in time with the clipped copy
       series(input, pre, clip, dirty, sum);
       series(sum, treble, level);
       const set = (k, v) => {
@@ -431,7 +441,7 @@ export const EFFECTS = {
     build(ctx, p) {
       // how hard you pick opens (or closes) a resonant low-pass filter
       const input = gainNode(ctx), lp = biquad(ctx, "lowpass", 400, 6), out = gainNode(ctx, 0.8);
-      const env = new AudioWorkletNode(ctx, "rig-envelope", { outputChannelCount: [1] }), depth = gainNode(ctx, 0);
+      const env = new AudioWorkletNode(ctx, "rig-envelope", MONO), depth = gainNode(ctx, 0);
       series(input, lp, out);
       input.connect(env); env.connect(depth); depth.connect(lp.frequency);
       const st = { sensitivity: 6, range: 6, direction: "up" };
@@ -550,7 +560,7 @@ export function buildGuitar(ctx, type, pickup = 0.5) {
   const pickupMid = biquad(ctx, "peaking", 1000, 0.8, lerp(0, 2, pickup));
   let head = input;
   if (type === "twelve_string" || type === "baritone") {
-    const pv = new AudioWorkletNode(ctx, "rig-pitch", { outputChannelCount: [1] });
+    const pv = new AudioWorkletNode(ctx, "rig-pitch", MONO);
     pv.parameters.get("semitones").value = type === "baritone" ? -5 : 12;
     pv.parameters.get("mix").value = type === "baritone" ? 1 : 0.38;
     input.connect(pv); head = pv; nodes.push(pv);
@@ -574,11 +584,11 @@ const AMP_PARAMS = [ten("gain", 5), ten("bass", 5), ten("mid", 5), ten("treble",
 export const AMPS = {
   clean:     { trim: 15, stages: [["soft", 0, 22, 9000]], tone: [100, 650, 0.7, 3200], inHp: 70, voice: [["peaking", 450, 0.8, -3], ["highshelf", 4000, 0.7, 2]], power: 0.6, defaults: { gain: 3, mid: 4, treble: 6 } },
   jazz:      { trim: 25, stages: [["soft", 0, 18, 5000]], tone: [120, 500, 0.6, 2500], inHp: 60, voice: [["peaking", 250, 0.8, 2]], power: 0.5, defaults: { gain: 2.5, treble: 4, bass: 6 } },
-  tweed:     { trim: 2, stages: [["asym", 6, 30, 6000], ["soft", 0, 6, 7000]], tone: [110, 800, 0.7, 2800], inHp: 60, voice: [["peaking", 700, 0.7, 3]], power: 1.4, defaults: { gain: 6 } },
-  chime:     { trim: 3, stages: [["asym", 4, 28, 8000], ["soft", 0, 8, 9000]], tone: [120, 1200, 0.8, 3600], inHp: 90, voice: [["peaking", 2200, 0.9, 4], ["peaking", 300, 0.8, -2]], power: 1.2, defaults: { gain: 5, treble: 6.5 } },
-  crunch:    { trim: 0, stages: [["asym", 8, 30, 7000], ["soft", 4, 16, 7500]], tone: [100, 900, 0.8, 3000], inHp: 80, voice: [["peaking", 900, 0.8, 4]], power: 1.1, defaults: { gain: 6, mid: 6.5 } },
-  high_gain: { trim: -2, stages: [["asym", 14, 30, 8000], ["soft", 8, 18, 7000], ["soft", 4, 10, 6500]], tone: [90, 750, 0.9, 3200], inHp: 140, voice: [["peaking", 750, 0.9, -3], ["peaking", 2600, 1, 3]], power: 0.9, defaults: { gain: 7, mid: 4, presence: 6 } },
-  lead:      { trim: -1, stages: [["asym", 12, 30, 6500], ["soft", 8, 16, 6000], ["soft", 4, 8, 5500]], tone: [100, 1000, 0.7, 2800], inHp: 110, voice: [["peaking", 1000, 0.7, 4]], power: 1.0, defaults: { gain: 7.5, mid: 6.5 } },
+  tweed:     { trim: 1, stages: [["asym", 6, 30, 6000], ["soft", 0, 6, 7000]], tone: [110, 800, 0.7, 2800], inHp: 60, voice: [["peaking", 700, 0.7, 3]], power: 1.4, defaults: { gain: 6 } },
+  chime:     { trim: 2, stages: [["asym", 4, 28, 8000], ["soft", 0, 8, 9000]], tone: [120, 1200, 0.8, 3600], inHp: 90, voice: [["peaking", 2200, 0.9, 4], ["peaking", 300, 0.8, -2]], power: 1.2, defaults: { gain: 5, treble: 6.5 } },
+  crunch:    { trim: -2, stages: [["asym", 8, 30, 7000], ["soft", 4, 16, 7500]], tone: [100, 900, 0.8, 3000], inHp: 80, voice: [["peaking", 900, 0.8, 4]], power: 1.1, defaults: { gain: 6, mid: 6.5 } },
+  high_gain: { trim: -4, stages: [["asym", 14, 30, 8000], ["soft", 8, 18, 7000], ["soft", 4, 10, 6500]], tone: [90, 750, 0.9, 3200], inHp: 140, voice: [["peaking", 750, 0.9, -3], ["peaking", 2600, 1, 3]], power: 0.9, defaults: { gain: 7, mid: 4, presence: 6 } },
+  lead:      { trim: -3, stages: [["asym", 12, 30, 6500], ["soft", 8, 16, 6000], ["soft", 4, 8, 5500]], tone: [100, 1000, 0.7, 2800], inHp: 110, voice: [["peaking", 1000, 0.7, 4]], power: 1.0, defaults: { gain: 7.5, mid: 6.5 } },
   acoustic:  { trim: 23, stages: [], tone: [100, 800, 0.7, 5000], inHp: 60, voice: [["peaking", 200, 1, -2], ["highshelf", 8000, 0.7, 2]], power: 0, defaults: { gain: 0, master: 6 } },
   bass:      { trim: 20, stages: [["soft", 0, 20, 4000]], tone: [60, 500, 0.7, 2500], inHp: 30, voice: [["lowshelf", 80, 0.7, 4], ["peaking", 400, 0.8, -2]], power: 0.8, defaults: { gain: 3, bass: 6 } },
 };

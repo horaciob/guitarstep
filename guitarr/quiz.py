@@ -17,18 +17,33 @@ import secrets
 import threading
 from functools import lru_cache
 
+from . import config
 from . import rhythm as rh
 from . import theory as th
 
 _lock = threading.Lock()
 _draws: dict[str, dict] = {}                      # token → {lesson, exercise, need, items, answers}
-_latest: dict[tuple[str, str], dict] = {}         # (lesson, exercise) → the last listener draw {notes, prompts}
-_facts_seen: list[dict] = []                      # facts answered since the server last collected them
-MAX_DRAWS = 64
+_latest: dict[tuple, dict] = {}                   # (user, lesson, exercise) → the last listener draw {notes, prompts}
+_facts_seen: dict[str | None, list[dict]] = {}    # user → facts answered since the server last collected them
+MAX_DRAWS = 64                                    # per user
 
 
 class QuizError(ValueError):
     pass
+
+
+def _mine(*key) -> tuple:
+    """A key of the current user (as a web service several share this memory; the local app has one, None)."""
+    return (config.user_id(), *key)
+
+
+def _keep(token: str, draw: dict) -> None:
+    """Holds a draw until it's finished; past MAX_DRAWS of the same user, their oldest goes."""
+    with _lock:
+        mine = [t for t, d in _draws.items() if d["user"] == config.user_id()]
+        if len(mine) >= MAX_DRAWS:
+            del _draws[mine[0]]
+        _draws[token] = dict(draw, user=config.user_id())
 
 
 def L(code: str, **params) -> dict:
@@ -965,7 +980,7 @@ def draw(lid: str, ex: dict, need: float, seed: int | None = None) -> dict:
         items = play_items(rng, ex)
         timed = [n for it in items for n in it.get("timed", [])]
         with _lock:
-            _latest[(lid, ex["id"])] = dict(notes=[p for it in items for p in it["notes"]], items=items, timed=timed)
+            _latest[_mine(lid, ex["id"])] = dict(notes=[p for it in items for p in it["notes"]], items=items, timed=timed)
         out = dict(kind=kind, items=[dict(prompt=it["prompt"], reveal=it["reveal"], notes=len(it["notes"]),
                                           **({"staff": it["staff"]} if it.get("staff") else {})) for it in items])
         if timed and kind == "echo":                      # the phrase the app plays for you to echo
@@ -977,10 +992,7 @@ def draw(lid: str, ex: dict, need: float, seed: int | None = None) -> dict:
     else:
         raise QuizError(f"Exercise kind '{kind}' isn't drawn")
     token = secrets.token_urlsafe(12)
-    with _lock:
-        if len(_draws) >= MAX_DRAWS:
-            _draws.pop(next(iter(_draws)))
-        _draws[token] = dict(lesson=lid, exercise=ex["id"], need=need, items=items, answers={})
+    _keep(token, dict(lesson=lid, exercise=ex["id"], need=need, items=items, answers={}))
     return dict(kind=kind, token=token, items=[_public(it) for it in items])
 
 
@@ -1009,7 +1021,7 @@ def check(token: str, index: int, answer) -> dict:
         first = index not in d["answers"]
         d["answers"].setdefault(index, ok)
         if first and it.get("fact"):                    # only the first answer counts, for weak spots too
-            _facts_seen.append(dict(it["fact"], ok=ok, lesson=d["lesson"], exercise=d["exercise"]))
+            _facts_seen.setdefault(config.user_id(), []).append(dict(it["fact"], ok=ok, lesson=d["lesson"], exercise=d["exercise"]))
         if it["type"] == "pick":
             return dict(correct=ok, answer=it["expected"] if it["mode"] in ("all", "pitch") else it["want"], mode=it["mode"])
         return dict(correct=ok, answer=it["answer"], **({"reveal": it["reveal"]} if it.get("reveal") else {}))
@@ -1018,9 +1030,7 @@ def check(token: str, index: int, answer) -> dict:
 def take_facts() -> list[dict]:
     """The facts answered since the last call ({key, label, ok, lesson, exercise}); progress records them."""
     with _lock:
-        out = list(_facts_seen)
-        _facts_seen.clear()
-    return out
+        return _facts_seen.pop(config.user_id(), [])
 
 
 def finish(token: str, asked_only: bool = False) -> dict:
@@ -1037,8 +1047,8 @@ def finish(token: str, asked_only: bool = False) -> dict:
 
 
 # ---------------------------------------------------------------- variations and testing out
-_variants: dict[tuple[str, str], dict] = {}
-_testout_ok: dict[str, bool] = {}
+_variants: dict[tuple, dict] = {}                 # (user, lesson, exercise) → the variation shown last
+_testout_ok: dict[tuple, bool] = {}               # (user, lesson) → its questions passed
 TESTOUT_NEED, TESTOUT_PLAY_NEED = 85, 90
 
 
@@ -1049,13 +1059,13 @@ def make_variant(lid: str, ex: dict) -> dict | None:
     v = catalog.variation(ex)
     if v is not None:
         with _lock:
-            _variants[(lid, ex["id"])] = v
+            _variants[_mine(lid, ex["id"])] = v
     return v
 
 
 def variant_of(lid: str, ex: dict) -> dict:
     with _lock:
-        v = _variants.get((lid, ex["id"]))
+        v = _variants.get(_mine(lid, ex["id"]))
     return v or make_variant(lid, ex) or ex
 
 
@@ -1071,15 +1081,14 @@ def testout_start(lid: str, lesson: dict, seed: int | None = None) -> dict:
         items += (_quiz_items(rng, two))
     out = dict(final=played[-1]["id"] if played else None, need=TESTOUT_NEED, play_need=TESTOUT_PLAY_NEED, token=None, items=[])
     with _lock:
-        _testout_ok.pop(lid, None)
+        _testout_ok.pop(_mine(lid), None)
     if items:
         token = secrets.token_urlsafe(12)
-        with _lock:
-            _draws[token] = dict(lesson=lid, exercise="__testout__", need=TESTOUT_NEED, items=items, answers={})
+        _keep(token, dict(lesson=lid, exercise="__testout__", need=TESTOUT_NEED, items=items, answers={}))
         out.update(token=token, items=[_public(it) for it in items])
     else:
         with _lock:
-            _testout_ok[lid] = True                       # nothing to answer: only the playing part
+            _testout_ok[_mine(lid)] = True                       # nothing to answer: only the playing part
     return out
 
 
@@ -1096,13 +1105,13 @@ def _quiz_items(rng, ex) -> list[dict]:
 def testout_answered(lid: str, score: float) -> bool:
     ok = score >= TESTOUT_NEED
     with _lock:
-        _testout_ok[lid] = ok
+        _testout_ok[_mine(lid)] = ok
     return ok
 
 
 def testout_ready(lid: str) -> bool:
     with _lock:
-        return _testout_ok.get(lid, False)
+        return _testout_ok.get(_mine(lid), False)
 
 
 PLAY_KINDS = ("find_note", "play_interval", "tone_row", "echo", "rhythm", "read_play")
@@ -1115,15 +1124,15 @@ def drawn_timed(lid: str, ex: dict) -> list[dict]:
     """The rhythm of the latest echo phrase (drawing one if the UI didn't)."""
     drawn_notes(lid, ex)
     with _lock:
-        return list(_latest[(lid, ex["id"])]["timed"])
+        return list(_latest[_mine(lid, ex["id"])]["timed"])
 
 
 def drawn_notes(lid: str, ex: dict) -> list[int]:
     """The notes of the latest draw of a play-it exercise (drawing one if the UI didn't)."""
     with _lock:
-        got = _latest.get((lid, ex["id"]))
+        got = _latest.get(_mine(lid, ex["id"]))
     if got is None:
         draw(lid, ex, ex.get("min", 80))
         with _lock:
-            got = _latest[(lid, ex["id"])]
+            got = _latest[_mine(lid, ex["id"])]
     return list(got["notes"])
