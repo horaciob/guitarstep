@@ -1252,7 +1252,6 @@ body.is-stage #main { max-width: none; padding: 12px 18px; }
 .gl .f-theory { margin-top: 6px; max-width: 70ch; }
 .gl .f-theory summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .gl .f-theory p { margin: 6px 0 0; line-height: 1.45; }
-.gl .optional-head { margin-top: 28px; }
 .gl .level.optional .lvl-num { font-size: 13px; }
 
 .gl .artist-styles { margin: 0 0 8px; flex-wrap: wrap; }
@@ -1536,3 +1535,4 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 @media (max-width: 700px) { .gl .caged-now { grid-template-columns: 1fr 1fr; } .gl .caged-now > div { grid-column: 1 / -1; grid-row: 1; } .gl .play-field > span { flex-basis: 100%; } }
 .gl #play { display: grid; gap: 14px; } .gl #play > *, .gl .lesson-layout > *, .gl .lesson-layout .stack > * { min-width: 0; }
 .gl .row > .play-field > span { min-width: 0; } .gl .row-between > .play-field > span { min-width: 0; }
+.gl .style-grid .bar { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--border); overflow: hidden; } .gl .style-grid .bar i { display: block; height: 100%; background: var(--gl-accent); } .gl .style-progress { margin-top: auto; padding-top: 8px; }

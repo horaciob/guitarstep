@@ -92,7 +92,7 @@ export async function mount(el, { segs, params = {} }) {
   const used = new Set();                              // glossary terms already linked on this page
 
   el.innerHTML = `
-    <a class="btn small" href="#/course">← ${esc(t("nav.course"))}</a>
+    <a class="btn small" href="#/course${ls.level.track ? `/${ls.level.track}` : ""}">← ${esc(t(ls.level.track ? `course.style_${ls.level.track}` : "nav.course"))}</a>
     <div class="gl-head lesson-head" style="margin-top:12px"><div><small class="muted">${esc(t("lesson.meta", { n: levelNo, level: levelName, min: ls.minutes }))}</small>
       <h1>${esc(lt("title", ls.title))} ${ls.done ? `<span class="pill ok">${esc(t(ls.tested_out ? "lesson.tested_out" : "lesson.complete"))}</span>` : ""}</h1></div>
       ${!ls.done && !ls.recap ? `<button class="btn" id="testOut">${esc(t("lesson.testout_button"))}</button>` : ""}</div>

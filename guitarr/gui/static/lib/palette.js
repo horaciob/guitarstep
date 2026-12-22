@@ -19,6 +19,7 @@ async function load() {
   for (const p of PAGES) add("page", t(p === "report" ? "report_week.open" : `nav.${p}`), `#/${p}`);
   for (const k of TOOLS) add("tool", t(`tools.${TOOL_KEY[k] || k}`), `#/tools?tab=${k}`, t("nav.tools"));
   for (const k of ["intervals", "chords", "caged"]) add("tool", `${t("theory.play_title")}: ${t(`theory.${k}`)}`, `#/theory/play/${k}`, t("nav.theory"));
+  if (course) for (const tr of new Set(course.optional.map(lv => lv.track))) add("page", t(`course.style_${tr}`), `#/course/${tr}`, t("course.optional_title"));
   if (course) for (const lv of [...course.levels, ...(course.optional || [])]) for (const ls of lv.lessons)
     if (!ls.recap) add("lesson", tc(`lessons.${ls.id}.title`, ls.title), `#/lesson/${encodeURIComponent(ls.id)}`, `${tc(`levels.${lv.id}.title`, lv.title)} ${ls.title}`);
   if (chords) for (const c of chords.chords) add("chord", c.id, `#/chords?chord=${encodeURIComponent(c.id)}`, tc(`chords.${c.id}.name`, c.name || ""));

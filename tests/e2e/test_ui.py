@@ -521,7 +521,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
     axe = axe_mod.Axe()
     problems = []
-    for route in ["home", "plan", "course", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "tuner",
+    for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
                   "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
@@ -990,17 +990,22 @@ def test_exercise_theory_and_the_optional_metal_course(app_page):
     assert "three beats" in spoken[-1]["text"] and "🔊" not in spoken[-1]["text"]
     say.click()                                                 # again: stops
     expect(say).to_have_attribute("aria-pressed", "false")
-    go(app_page, "course")
-    expect(app_page.get_by_role("heading", name="Optional courses")).to_be_visible()
-    metal = app_page.locator("section.level.optional")
-    expect(metal).to_have_count(16)                              # metal, flamenco, rock, tango (3 levels) + funk, bossa, country, fingerstyle
-    expect(metal.first.locator(".lvl-num")).to_have_text("M1")
-    expect(metal.first).to_contain_text("Metal rhythm")
+    go(app_page, "course")                                      # the styles are apart from the main course
+    levels = app_page.locator("section.level")
+    expect(levels.first).to_be_visible()
+    expect(app_page.locator("section.level.optional")).to_have_count(0)
+    app_page.locator(".play-tabs").get_by_role("link", name="Styles").click()
+    expect(app_page.locator(".style-grid .tool-card")).to_have_count(8)
+    app_page.locator('.style-grid a[href="#/course/metal"]').click()
+    expect(app_page.get_by_role("heading", name="Metal", exact=True)).to_be_visible()
+    expect(levels).to_have_count(3)                             # only this style's levels, the first one open
+    expect(levels.first.locator(".lvl-num")).to_have_text("M1")
+    expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/metal-chug")
     go(app_page, "lesson/metal-chug")
     expect(app_page.locator(".lesson-head small")).to_contain_text("M1")
     expect(app_page.locator('.exercise[data-id="gallop"] [data-act=theory]')).to_be_visible()
-    go(app_page, "course")
-    expect(metal.nth(3).locator(".lvl-num")).to_have_text("F1")
+    app_page.get_by_role("link", name="← Metal").click()        # back to the style, not to the whole course
+    expect(levels).to_have_count(3)
     go(app_page, "lesson/andalusian-cadence")
     expect(app_page.locator(".lesson-head small")).to_contain_text("F1")
 

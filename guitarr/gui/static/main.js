@@ -56,15 +56,15 @@ function setMenu(open) {
   $("#navToggle span").innerHTML = icon(open ? "close" : "menu", 22);
 }
 $("#navToggle").onclick = () => setMenu(!document.body.classList.contains("nav-open"));
+$("#navToggle").disabled = false;       // off in the HTML: a tap before this line would be lost
 document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("nav-open")) setMenu(false); });
 
 async function route() {
   const { name, segs, params } = parse();
-  setMenu(false);
   const my = ++seq;
   $$("[data-route]").forEach(a => a.classList.toggle("active", a.dataset.route === (NAV_OF[name] || name)));
   const dock = document.body.classList.contains("nav-dock");
-  $("#navMore").open = !dock && !!$("#navMore a.active");      // where you are is always in sight
+  $("#navMore").open = !dock && (!!$("#navMore a.active") || document.body.classList.contains("nav-open"));      // where you are is always in sight
   document.body.classList.toggle("is-setup", name === "setup");
   document.body.classList.toggle("is-stage", name === "stage");
   if (current && current.unmount) { try { current.unmount(); } catch (e) { console.error(e); } }
@@ -247,7 +247,7 @@ sel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}
 sel.value = lang();
 sel.onchange = () => setLang(sel.value);
 
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { setMenu(false); route(); });     // not on the first page: you may have opened it already
 window.addEventListener("guitarr:progress", refreshProgress);
 refreshProgress();
 
