@@ -136,7 +136,7 @@ def test_rig_tabs_simple_knobs_and_the_chain(app_page):
     app_page.locator('#rigQuick .quick[data-id="classic_rock"]').click()
     expect(app_page.locator("#shapeName")).to_have_text("Classic rock")
     expect(app_page.locator("#shapeAmp.skin-crunch .amp-logo")).to_be_visible()        # your sound, drawn: amp and pedals
-    stomp = app_page.locator("#shapeBoard .pedal.stomp").first
+    stomp = app_page.locator(".shape-board .pedal.stomp").first
     was = stomp.locator(".stomp-led small").inner_text()
     stomp.locator(".footswitch").click()
     expect(stomp.locator(".stomp-led small")).to_have_text("OFF" if was == "ON" else "ON")
@@ -1220,7 +1220,7 @@ def test_rig_delay_follows_the_tempo(app_page):
         return [delayMs({ time: 300 }), delayMs({ sync: 'e_dot', bpm: 120 }), delayMs({ sync: 'q', bpm: 90 }), delayMs({ sync: 'e', bpm: 100 })]; }""")
     assert [round(x) for x in ms] == [300, 375, 667, 300]
     app_page.locator('#artistSounds .quick[data-id="the_edge"]').click()      # power stays off: no sound
-    delay = app_page.locator("#shapeBoard .pedal.stomp", has=app_page.locator(".stomp-plate", has_text="Delay"))
+    delay = app_page.locator(".shape-board .pedal.stomp", has=app_page.locator(".stomp-plate", has_text="Delay"))
     expect(delay.locator('.seg button[data-o="e_dot"]')).to_have_class(re.compile("active"))
     tap = delay.locator(".tap-tempo")
     for _ in range(4):

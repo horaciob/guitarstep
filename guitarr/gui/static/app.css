@@ -1555,7 +1555,7 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 .gl .rig-shape { margin-bottom: 14px; }
 .gl .shape-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 18px; }
 .gl .shape-now h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; } .gl .shape-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.gl .shape-board { margin-top: 16px; gap: 12px; } .gl .shape-board .pedal-tools { display: none; } .gl .shape-board .pedal-top { cursor: default; justify-content: flex-end; }
+.gl .shape-board { margin: 0 0 22px; row-gap: 12px; } .gl .amp + .shape-board { margin: 16px 0 0; } .gl .shape-board .pedal-tools { display: none; } .gl .shape-board .pedal-top { cursor: default; justify-content: flex-end; }
 .gl #rigQuick .amp-thumb { width: calc(100% - 26px); height: 58px; border-radius: 8px; padding: 6px; }
 .gl #rigQuick .quick-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); overflow: visible; }
 .gl .quick-wrap.extra { display: none; } .gl #artistMore { margin-top: 4px; } .gl #artistMore[hidden] { display: none; }

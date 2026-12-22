@@ -19,20 +19,22 @@ export function renderShape() {
   const box = root && $("#rigShape", root);
   if (!box) return;
   const a = rig.state.amp, { pedals, post } = rig.state;
+  const jack = key => `<span class="jack" aria-hidden="true">${esc(t(key))}</span>`, cable = `<span class="cable" aria-hidden="true"></span>`;
+  const chain = (where, from, to) => `<div class="board shape-board" data-board="${where}">${jack(from)}${cable}${rig.state[where].map(e => `<div data-slot="${esc(e.uid)}"></div>${cable}`).join("")}${jack(to)}</div>`;
   box.innerHTML = `<div class="shape-head"><div class="shape-now"><small class="muted">${esc(t("rig.shape_now"))}</small><h2 id="shapeName">${esc(presetName())}</h2></div>
         <div class="shape-acts"><button class="btn small" id="shapeSave">${esc(t("rig.save_mine"))}</button>
         <button class="btn small ghost" id="shapeGear">${esc(t("rig.shape_gear"))}</button></div></div>
+      ${pedals.length ? chain("pedals", "rig.jack_guitar", "rig.jack_amp") : ""}
       <div class="amp skin-${a.type}${a.on ? " on" : ""}" id="shapeAmp">
         <div class="amp-handle" aria-hidden="true"></div>
         <div class="amp-front"><span class="amp-logo">${esc(t(`rig.amp_${a.type}`))}</span></div>
         <div class="amp-panel"><span class="amp-jewel" aria-hidden="true"></span><small class="amp-state">${esc(t(a.on ? "rig.led_on" : "rig.led_off"))}</small>
           ${a.on ? `<div class="knobs" id="shapeKnobs"></div>` : `<p class="small">${esc(t("rig.shape_amp_off"))}</p>`}</div></div>
-      ${pedals.length + post.length ? `<div class="board shape-board" id="shapeBoard"></div>` : ""}`;
-  const board = $("#shapeBoard", box);
+      ${post.length ? chain("post", "rig.jack_amp", "rig.jack_out") : ""}`;
   for (const where of ["pedals", "post"]) for (const e of rig.state[where]) {
     const el = pedal(e, where);
     el.draggable = false;                                      // moving them around is for the Gear tab
-    board.append(el);
+    $(`[data-slot="${e.uid}"]`, box).replaceWith(el);
   }
   $("#shapeSave", box).onclick = savePreset;
   $("#shapeGear", box).onclick = () => page.show("gear");
