@@ -46,6 +46,10 @@ function fretText(fret, marks = []) {
   return `${before}${core}${has("b") ? "b" : ""}${has("tr") ? "tr" : ""}${has("~") ? "~" : ""}`;
 }
 
+/** Where a click falls, in px from the first note (the opposite of what drawLane does). */
+export const laneAt = (cv, x, px, active) => x + px - playhead(cv.clientWidth, active);
+const playhead = (W, active) => active ? Math.min(W * 0.28, 260) : 72;
+
 /** Draws the lane. o: { layout, lane, k (the event to play now), x (what sits on the playhead), active (playing or
  * sounding), beat (the beat lit up, or null), tuning, colors, text: { bar(n), empty } , big } */
 export function drawLane(cv, o) {
@@ -78,7 +82,7 @@ export function drawLane(cv, o) {
     return;
   }
   const { xAt, bars, counts } = o.layout;
-  const cx = o.active ? Math.min(W * 0.28, 260) : 72;
+  const cx = playhead(W, o.active);
   const sx = x => cx + (x - o.x) * z;
   const seen = x => x > left - 40 && x < W + 40;
   g.save();
@@ -126,7 +130,7 @@ export function drawLane(cv, o) {
     const x = sx(xAt(e.time));
     if (x > W + 40) break;
     if (!seen(x)) continue;
-    const now = e.i === o.k && o.active, col = c[e.status] || c.pending;
+    const now = e.i === o.k && (o.active || o.picking), col = c[e.status] || c.pending;
     const tab = (e.tab || []).filter(tb => tb && tb[0]);
     for (const [s, f, marks] of tab) {
       const y = rowY(s), txt = fretText(f, marks || []);
@@ -137,7 +141,7 @@ export function drawLane(cv, o) {
       g.fillStyle = now ? c.ink : e.status === "pending" ? c.text : col;
       g.fillText(txt, x, y + 5 * z);
     }
-    if (tab.some(tb => (tb[2] || []).includes("PM"))) { font(600, 10); g.fillStyle = c.muted; g.fillText("PM", x, top - 7 * z - (rowY(1) < rowY(2) && tab.some(tb => tb[0] === 1) ? 6 * z : 0)); }
+    if (tab.some(tb => (tb[2] || []).includes("PM"))) { font(600, 10); g.fillStyle = c.muted; g.fillText("PM", x, top - 7 * z - (tab.some(tb => rowY(tb[0]) < top + 5) ? 6 * z : 0)); }
     if (!tab.length) { font(700, 13); g.fillStyle = col; g.fillText(e.label, x, (top + bottom) / 2); }
     const chord = tab.length > 2;
     font(chord || now ? 700 : 500, chord ? 14 : 11);

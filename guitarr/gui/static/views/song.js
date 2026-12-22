@@ -18,7 +18,7 @@ export async function mount(el, { segs }) {
   const lists = await api("/api/setlists").catch(() => []);
   const practice = `#/practice?song=${encodeURIComponent(name)}`;
   el.innerHTML = `
-    <a class="btn small" href="#/practice">← ${esc(t("nav.practice"))}</a>
+    <a class="btn small" href="#/library">← ${esc(t("nav.library"))}</a>
     <div class="gl-head song-head" style="margin-top:12px">
       <div id="songRing"></div>
       <div><h1>${esc(f.title)}</h1>${f.artist ? `<p class="muted">${esc(f.artist)}</p>` : ""}

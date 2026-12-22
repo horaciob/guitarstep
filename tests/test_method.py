@@ -2,6 +2,7 @@
 from fastapi.testclient import TestClient
 
 from guitarr import catalog, progress, quiz
+from guitarr.gui import server
 from guitarr.gui.server import app
 
 
@@ -91,7 +92,8 @@ def test_sections_states_tempo_and_mastery():
     assert c.post("/api/charts/25-song-form-aaba/sections", json=dict(key="Z", state="ready")).json()["detail"]["code"] == "bad_section"
 
 
-def test_glossary_and_hint_endpoints():
+def test_glossary_and_hint_endpoints(monkeypatch):
+    monkeypatch.setattr(server.S.current(), "session", None)                    # one left by another test
     c = TestClient(app)
     g = c.get("/api/glossary").json()["terms"]
     assert "guide_tones" in g and g["half_step"]["term"] == "half step"

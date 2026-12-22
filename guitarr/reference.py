@@ -46,6 +46,7 @@ class RefOptions:
     onset_threshold: float = 0.5
     frame_threshold: float = 0.3
     min_amp: float = 0.2
+    edits: dict | None = None       # your corrections (library.edits); then every note gets an id
     chart: dict | None = None       # chord chart instead of a file
     notes: list[int] | None = None  # MIDI note sequence (course exercises)
     tab: list[dict] | None = None   # tab steps: string, fret, pitch, glide_from (licks, bends)
@@ -608,8 +609,14 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
         ref = Reference(notes, audio_grid(src), name=path.stem, path=str(path), tuning=tuning)
     else:
         raise ReferenceError(f"Unsupported format: {ext} (use MIDI, Guitar Pro or audio)")
+    fixed = (opts.edits or {}).get("grid")
     if opts.bpm:
         ref.grid = Grid.from_bpm(opts.bpm, opts.first_beat, opts.beats_per_bar, ref.end + 10)
+    elif fixed:
+        ref.grid = Grid.from_bpm(fixed["bpm"], fixed["first_beat"], fixed["beats_per_bar"], ref.end + 10)
+    if opts.edits is not None:
+        from .library import apply_edits
+        apply_edits(ref, opts.edits)
     return _slice(ref, opts, log)
 
 

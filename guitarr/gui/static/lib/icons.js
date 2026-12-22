@@ -7,6 +7,7 @@ const P = {
   theory: '<circle cx="5.5" cy="17" r="2.5"/><circle cx="18.5" cy="7" r="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="m7.5 15.5 2.5-2M14 10.5l2.5-2"/>',
   camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   practice: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/>',
+  library: '<path d="M4 4v16M9 4v16M13 4.5l5 15"/><path d="M2.5 20h19"/>',
   charts: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   tools: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
   tuner: '<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.2"/>',

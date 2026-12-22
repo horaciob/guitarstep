@@ -27,6 +27,7 @@
       <a href="#/home" data-route="home"><span class="ico" data-icon="home"></span><span data-i18n="nav.home">Home</span></a>
       <a href="#/course" data-route="course"><span class="ico" data-icon="course"></span><span data-i18n="nav.course">Course</span></a>
       <a href="#/practice" data-route="practice"><span class="ico" data-icon="practice"></span><span data-i18n="nav.practice">Practice</span></a>
+      <a href="#/library" data-route="library"><span class="ico" data-icon="library"></span><span data-i18n="nav.library">My songs</span></a>
       <a href="#/chords" data-route="chords"><span class="ico" data-icon="chords"></span><span data-i18n="nav.chords">Chords</span></a>
       <a href="#/theory" data-route="theory"><span class="ico" data-icon="theory"></span><span data-i18n="nav.theory">Theory</span></a>
       <a href="#/tuner" data-route="tuner"><span class="ico" data-icon="tuner"></span><span data-i18n="nav.tuner">Tuner</span></a>
@@ -79,6 +80,7 @@
           <label class="choice file-btn"><span data-icon="upload" data-size="22"></span><b data-i18n="practice.upload_own">Upload your own</b><small>MIDI · Guitar Pro · MusicXML · tab · audio</small><input type="file" class="songUpload" accept=".mid,.midi,.gp,.gpx,.gp3,.gp4,.gp5,.gtp,.musicxml,.xml,.mxl,.tab,.txt,.wav,.mp3,.flac,.ogg,.m4a"></label>
         </div>
       </div>
+      <a class="callout p-opts resume" id="pResume" href="#/practice?resume=1" hidden></a>
       <div class="panel p-pick p-opts" id="practiceForm">
         <div class="gl-chart" id="pChartBanner" hidden>
           <div><small class="muted" data-i18n="practice.chart">Chart</small><b id="pChartTitle"></b><small class="muted" id="pChartInfo"></small></div>
@@ -119,11 +121,14 @@
             <li data-i18n-html="practice.tab_help_bars">The <b>shaded trail</b> is how long it rings, and <b>1 2 3 4</b> are the beats you count.</li>
             <li data-i18n-html="practice.tab_help_stack">Numbers <b>one above the other</b> are played together.</li>
           </ul></details>
+        <p class="row left p-opts" id="tabEditRow" hidden><button class="btn small ghost" id="tabEditBtn" type="button" data-i18n="tabedit.open">Correct this tab</button></p>
+        <div class="tab-edit p-opts" id="tabEdit" hidden></div>
         <div class="band p-opts" id="band" hidden></div>
         <div class="bar-pick p-opts" id="barPick" hidden>
           <div class="row-between"><small class="muted" id="barHint" data-i18n="practice.bars_hint">Hard part? Click a bar, or drag over several, to practice only that.</small>
             <button class="btn small" id="barAll" type="button" hidden data-i18n="practice.bars_all">Play it all</button></div>
           <div class="bar-strip" id="barStrip" role="group" data-i18n-title="practice.bars_label"></div>
+          <div class="loop-list" id="loopList" hidden></div>
         </div>
       </div>
 

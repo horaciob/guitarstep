@@ -572,8 +572,9 @@ def test_accessibility_audit(browser, server_url, scheme):
     for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "rig/gear", "rig/gear/guitar", "rig/gear/pedals", "rig/gear/cab", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
-                  "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
+                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
         page.goto(f"{server_url}/#/{route}")
+        page.locator("h1:visible").first.wait_for()
         page.wait_for_timeout(500)
         for v in axe.run(page).response["violations"]:
             problems.append(f"{route}: {v['id']} ({len(v['nodes'])}) {v['nodes'][0]['target']}")
@@ -1055,7 +1056,7 @@ def test_exercise_theory_and_the_optional_metal_course(app_page):
     expect(levels).to_have_count(3)                             # only this style's levels, the first one open
     expect(levels.first.locator(".lvl-num")).to_have_text("M1")
     expect(levels.nth(2).locator(".difficulty")).to_contain_text("Hard")
-    expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/metal-chug")
+    expect(app_page.locator("#view a.callout")).to_have_attribute("href", "#/lesson/metal-chug")
     go(app_page, "lesson/metal-chug")
     expect(app_page.locator(".lesson-head small")).to_contain_text("M1")
     expect(app_page.locator('.exercise[data-id="gallop"] [data-act=theory]')).to_be_visible()
@@ -1346,7 +1347,7 @@ def test_placement_moves_where_the_course_continues(app_page):
     expect(dlg).to_contain_text("Start at level 7")
     dlg.get_by_role("button", name="Go to the course").click()
     expect(app_page.locator(".placement-line")).to_contain_text("You start at level 7")
-    expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/barre")
+    expect(app_page.locator("#view a.callout")).to_have_attribute("href", "#/lesson/barre")
     app_page.locator("#plReset").click()
     expect(app_page.locator(".placement-line")).not_to_contain_text("You start at")
 
@@ -1882,3 +1883,84 @@ def test_practice_choose_bars_hear_and_finish(app_page):
     report.locator("[data-practice]").first.click()                           # the hard bars, slowly
     expect(app_page.locator("#pSpeedVal")).to_have_text("70%")
     expect(app_page.locator("#barStrip .on").first).to_be_visible()
+
+
+# ------------------------------------------------------------------ the song library, loops and correcting the tab
+def _gp_song(name="tune.gp"):
+    from guitarr import config
+    from tests.test_score import write_gp7
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    write_gp7(config.SONGS_DIR / name)
+    return name
+
+
+def test_song_library(app_page):
+    onboarded(app_page)
+    _gp_song()
+    _gp_song("other.gp")
+    go(app_page, "library")
+    rows = app_page.locator(".lib-row")
+    expect(rows).to_have_count(2)
+    row = app_page.locator('.lib-row[data-name="tune.gp"]')
+    row.locator("[data-edit]").click()
+    row.locator("[name=title]").fill("Slow blues")
+    row.locator("[name=tags]").fill("class, blues")
+    row.locator("form button[type=submit]").click()
+    expect(row.locator(".lib-what b")).to_have_text("Slow blues")
+    row.locator("[data-fav]").click()
+    expect(row.locator("[data-fav]")).to_have_attribute("aria-pressed", "true")
+    app_page.locator("#libShow").select_option("favorite")
+    expect(rows).to_have_count(1)
+    app_page.locator("#libShow").select_option("all")
+    app_page.locator("#libQ").fill("blus")                                  # a typo still finds it
+    expect(rows).to_have_count(1)
+    app_page.locator("#libQ").fill("")
+    other = app_page.locator('.lib-row[data-name="other.gp"]')
+    other.locator("[data-del]").click()
+    other.locator("[data-yes]").click()
+    expect(rows).to_have_count(1)
+    go(app_page, "practice")
+    expect(app_page.locator("#pSong option")).to_have_text(["Slow blues"])
+
+
+def test_loops_and_going_on_where_you_left_off(app_page):
+    from guitarr import library
+    onboarded(app_page)
+    _gp_song()
+    go(app_page, "practice?song=tune.gp")
+    app_page.locator('#barStrip [data-bar="2"]').click()
+    app_page.locator(".loop-form input").fill("The turn")
+    app_page.locator(".loop-form button").click()
+    expect(app_page.locator(".loop-list [data-open]")).to_contain_text("The turn")
+    app_page.locator("#barAll").click()
+    expect(app_page.locator("#pStart")).to_have_value("")
+    app_page.locator(".loop-list [data-open]").click()
+    expect(app_page.locator("#pStart")).to_have_value("2")
+    library.started("song:tune.gp", track="0", start_bar=1, end_bar=1, mode="tempo", speed=0.65)
+    go(app_page, "home")
+    app_page.locator('#view a[href="#/practice?resume=1"]').click()
+    expect(app_page.locator("#pEnd")).to_have_value("1")
+    expect(app_page.locator("#pSpeedVal")).to_have_text("65%")
+
+
+def test_correcting_the_tab(app_page):
+    onboarded(app_page)
+    _gp_song()
+    go(app_page, "practice?song=tune.gp")
+    app_page.locator("#tabEditBtn").click()
+    box = app_page.locator("#tabEdit")
+    expect(box.locator("legend")).to_contain_text("fret 5")
+    box.locator("[name=string]").first.fill("5")
+    box.locator("[name=fret]").first.fill("3")
+    box.locator(".te-other button").first.click()
+    expect(box.locator("legend")).to_contain_text("fret 3")
+    cv = app_page.locator("#tabCanvas")
+    x = app_page.evaluate("async () => { const { App } = await import('/static/app.js'); return 72 + App.layout.xAt(App.lane[1].time) - App.x; }")
+    cv.click(position=dict(x=x, y=80))
+    expect(box.locator("legend")).to_contain_text("fret 7")
+    box.locator('[data-k="reset"]').click()
+    box.locator('[data-k="resetyes"]').click()
+    expect(box.locator('[data-k="reset"]')).to_have_count(0)
+    box.locator('[data-k="close"]').click()
+    expect(box).to_be_hidden()
+    expect(app_page.locator("#tabEditBtn")).to_be_visible()

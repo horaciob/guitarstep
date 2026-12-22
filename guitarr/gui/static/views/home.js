@@ -3,6 +3,7 @@ import { eventText, lang, setStage, t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { levelDialog } from "../lib/level.js";
 import { say } from "../lib/answer.js";
+import { resumeHtml } from "../lib/resume.js";
 import { fmtHM, ring, weekStrip } from "../lib/plan.js";
 
 function ago(iso) {
@@ -108,7 +109,7 @@ function bindToday(el) {
 export async function mount(el) {
   const [p, course, hist, plan, today, facts, skills] = await Promise.all([api("/api/progress"), api("/api/course"), api("/api/history").catch(() => []),
     api("/api/plan").catch(() => null), api("/api/today").catch(() => null), api("/api/weak").catch(() => []), api("/api/skills").catch(() => null)]);
-  const weekly = await api("/api/weekly").catch(() => null);
+  const [weekly, last] = await Promise.all([api("/api/weekly").catch(() => null), api("/api/resume").catch(() => null)]);
   const lv = p.level;
   let weak = null;
   if (hist.length) {
@@ -135,6 +136,7 @@ export async function mount(el) {
           <ul>${facts.map(f => `<li><span><b>${esc(say(f.label))}</b> <small class="muted">· ${esc(f.lesson === "__tools__" ? t("weak.from_tools")
             : tc(`exercises.${f.lesson}/${f.exercise}`, f.title || f.exercise))} · ${esc(t("weak.misses", { count: f.misses }))}</small></span>
             <a class="btn small" href="${esc(f.route)}">${esc(t("weak.practice"))}</a></li>`).join("")}</ul></div>` : ""}
+    ${last ? `<a class="callout" href="#/practice?resume=1"><span>${resumeHtml(last)}</span><b>${esc(t("resume.go"))} →</b></a>` : ""}
     <h2 class="sub">${esc(t("home.other_title"))}</h2>
         <div class="home-quick">
           <a class="panel" href="#/charts"><b>♫ ${esc(t("home.q_chart"))}</b><span class="muted small">${esc(t("home.q_chart_hint"))}</span></a>

@@ -38,6 +38,7 @@ class Note:
     label: str | None = None    # chord name it belongs to (charts)
     glide_from: int | None = None  # reached by bending/sliding from this pitch (licks)
     marks: tuple[str, ...] = ()    # how it's played, to draw it: h p / \\ b x PM ~ harm ring tr
+    id: str | None = None          # tells it apart, to correct it (library.py)
 
 
 def note_name(p: int) -> str:
@@ -46,7 +47,7 @@ def note_name(p: int) -> str:
 
 def shifted(n: Note, dt: float = 0.0, dp: int = 0) -> Note:
     return Note(n.start + dt, n.end + dt, n.pitch + dp, n.amp, n.string, n.fret, n.label,
-                None if n.glide_from is None else n.glide_from + dp, n.marks)
+                None if n.glide_from is None else n.glide_from + dp, n.marks, n.id)
 
 
 # ---------------------------------------------------------------- bar grid

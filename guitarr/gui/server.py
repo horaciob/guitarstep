@@ -25,13 +25,14 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, config, db, history, jobs, latency, plan, progress, quota, reminder, rig, routine, signalcheck
+from .. import __version__, accounts, backup, catalog, config, db, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
 from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
+from .song_api import router as _song_routes
 
 app = FastAPI(title="guitarr", docs_url=None, redoc_url=None)
 
@@ -310,7 +311,8 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
     return RefOptions(
         path=song_path(body["song"]), track=body.get("track") or None,
         bpm=_float(body.get("bpm")), first_beat=_float(body.get("first_beat")) or 0.0,
-        beats_per_bar=_int(body.get("beats_per_bar")) or 4, separate=bool(body.get("separate")), **common,
+        beats_per_bar=_int(body.get("beats_per_bar")) or 4, separate=bool(body.get("separate")),
+        edits=library.edits(f"song:{_safe_name(body['song'])}", body.get("track") or None), **common,
     ), dict(type="practice")
 
 
@@ -361,6 +363,7 @@ def index(request: Request):
 from .service_api import router as _service_routes   # noqa: E402  (signing in, classes, admin, jobs)
 
 app.include_router(_service_routes)
+app.include_router(_song_routes)               # the library, loops, corrections to the tab
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -732,7 +735,8 @@ def songs():
     config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
     presets = config.load()["songs"]
     out = []
-    saved = progress.get()["sections"]
+    saved, mine = progress.get()["sections"], library.entries()
+    own = lambda n: mine.get(f"song:{n}", {}).get("title")
     for p in sorted(config.SONGS_DIR.iterdir(), key=lambda p: -p.stat().st_mtime):
         if p.suffix.lower() in REFERENCE_EXT:
             st = saved.get(f"song:{p.name}", {})
@@ -740,7 +744,7 @@ def songs():
             if st:                                    # only songs you've started tracking: reading every file is slow
                 keys = [s["key"] for s in _song_sections(p.name)]
                 readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
-            out.append(dict(name=p.name, ext=p.suffix.lower(), preset=presets.get(p.name, {}), readiness=readiness))
+            out.append(dict(name=p.name, title=own(p.name), ext=p.suffix.lower(), preset=presets.get(p.name, {}), readiness=readiness))
     if service():                       # kept in your browser, held here while you use them
         from .. import private_songs
         have = {s["name"] for s in out}
@@ -751,7 +755,7 @@ def songs():
                 if st:
                     keys = [s["key"] for s in _song_sections(n)]
                     readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
-                out.append(dict(name=n, ext=Path(n).suffix.lower(), preset=presets.get(n, {}), readiness=readiness,
+                out.append(dict(name=n, title=own(n), ext=Path(n).suffix.lower(), preset=presets.get(n, {}), readiness=readiness,
                                 private=True))
     return out
 
@@ -798,6 +802,9 @@ def song_facts(name: str):
 
     p = song_path(name)
     f = songfacts.facts(p)
+    mine = library.entry(f"song:{p.name}")
+    f = dict(f, title=mine.get("title") or f["title"], artist=mine.get("artist") or f["artist"], file_title=f["title"],
+             file_artist=f["artist"], tags=mine.get("tags", []), favorite=mine.get("favorite", False))
     q = " ".join(x for x in [f.get("title"), f.get("artist")] if x)
     return dict(f, name=name, video=progress.get()["tutorials"].get(f"song:{name}"),
                 tone=config.load()["songs"].get(_safe_name(name), {}).get("tone"),
@@ -867,7 +874,7 @@ def _setlist_view(s: dict) -> dict:
             p = config.SONGS_DIR / _safe_name(it["id"])
             st = saved.get(f"song:{it['id']}", {})
             keys = [x["key"] for x in _song_sections(it["id"])] if st and p.exists() else []
-            row.update(title=it["id"], exists=p.exists(),
+            row.update(title=library.title(f"song:{it['id']}") or it["id"], exists=p.exists(),
                        readiness=progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys]) if keys else None)
         items.append(row)
     return dict(s, items=items, warnings=setlists.warnings(s["items"]))
@@ -1042,7 +1049,7 @@ def preview(body: dict):
         lead=round(g.beat_pos(g.bar_time(own_first))) - beat0,      # beats before the part comes in
         beats=[round(g.beat_time(k), 3) for k in range(beat0, beat1 + 1)],
         program=ref.program,
-        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label, marks=n.marks)
+        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label, marks=n.marks, id=n.id)
                for n, ring in zip(ref.notes, ring_ends(ref))],
         muted=[dict(s=round(n.start, 3), string=n.string) for n in ref.muted if n.string],
         downbeats=[round(g.bar_time(b), 3) for b in range(first_bar, last_bar + 2)],
@@ -1231,6 +1238,10 @@ def live_start(body: dict):
         if not body.get("simulate"):
             plan.pause_timer()          # it started: the session counts its own time
         section = _section(body)
+        what = f"chart:{body['chart']}" if body.get("chart") else f"song:{_safe_name(body['song'])}" if body.get("song") else None
+        spot = dict(track=body.get("track") or None, start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")), mode=mode)
+        if ctx["type"] == "practice" and what and not opts.simulate:
+            library.started(what, speed=speed, **spot)
         S.session, S.ctx, S.final = sess, ctx, None
         span = [time.time(), None]
         S.listened = [x for x in S.listened if x[1] is None or x[1] > span[0] - 600] + [span]
@@ -1240,6 +1251,8 @@ def live_start(body: dict):
                 rep = sess.run()
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
                     history.save(rep, section)
+                    if what:
+                        library.finished(what, report=rep, **spot)
                 rep["award"] = progress.on_session(ctx, rep)
                 if ctx and ctx.get("type") == "exercise":
                     rep["award"]["next"] = catalog.next_step(ctx["lesson"], ctx["exercise"], rep["award"], progress.get())
@@ -1776,7 +1789,8 @@ def latency_status(input: str = ""):
 # ---------------------------------------------------------------- history
 @app.get("/api/history")
 def api_history():
-    return history.songs()
+    own = {k: e["title"] for k, e in library.entries().items() if e.get("title")}
+    return [dict(s, name=own.get(f"song:{Path(s['path'] or '').name}") or s["name"]) for s in history.songs()]
 
 
 @app.get("/api/history/{sid}")

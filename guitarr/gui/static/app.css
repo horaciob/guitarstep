@@ -58,7 +58,7 @@ a { color: inherit; }
 /* ---------- forms */
 .gl label.field { display: block; margin-bottom: 12px; }
 .gl label.field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-.gl input[type=text], .gl input[type=number], .gl select {
+.gl input[type=text], .gl input[type=number], .gl .lib-bar input, .gl .lib-form input, .gl .loop-form input, .gl select {
   width: 100%; background: var(--gl-panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; outline: none;
 }
 .gl input:focus, .gl select:focus { border-color: var(--gl-accent); }
@@ -1627,3 +1627,24 @@ body.is-live .band { display: none; }
 @keyframes page-in { from { opacity: 0; translate: 0 6px; } }
 @keyframes dialog-in { from { opacity: 0; translate: 0 10px; scale: .98; } }
 @keyframes fade-in { from { opacity: 0; } }
+
+/* the song library */
+.gl .lib-bar { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 12px; margin-bottom: 10px; }
+.gl .lib-bar .field { margin: 0; }
+.gl .lib-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gl .lib-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px 12px; align-items: center; padding: 10px 14px; margin: 0; }
+.gl .lib-what { min-width: 0; display: grid; gap: 3px; } .gl .lib-what b { overflow-wrap: anywhere; }
+.gl .lib-star { font-size: 20px; color: var(--muted); } .gl .lib-star.on { color: var(--gl-accent); }
+.gl .lib-act { flex-wrap: nowrap; } .gl .lib-act .btn { white-space: nowrap; } .gl .lib-bar input, .gl .lib-form input { width: 100%; }
+.gl .lib-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.gl .lib-form > :not(.field) { grid-column: 1 / -1; margin: 0; }
+.gl .loop-list { margin-top: 10px; } .gl .loop-list ul { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.gl .loop-list li { display: flex; align-items: center; gap: 4px; } .gl button.chip { cursor: pointer; font: inherit; font-size: 12px; color: var(--text); }
+.gl .tab-edit { border-top: 1px solid var(--border); padding: 12px 16px 14px; display: grid; gap: 10px; } .gl .tab-edit h2, .gl .tab-edit p { margin: 0; }
+.gl .te-note { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 12px; display: grid; gap: 8px; }
+.gl .tab-edit input[type=number] { width: 84px; } #tabEditRow { padding: 0 16px; } canvas.editing { cursor: pointer; }
+.gl a.resume { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .gl .lib-bar, .gl .lib-form { grid-template-columns: 1fr; }
+  .gl .lib-row { grid-template-columns: auto 1fr auto; } .gl .lib-act { grid-column: 1 / -1; }
+}

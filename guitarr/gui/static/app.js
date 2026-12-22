@@ -7,9 +7,12 @@ import { $, $$, api, audioCtx, esc, instrument, noteName, progressChanged, toast
 import { SongGuitar, soundOf } from "./lib/song-guitar.js";
 import { Band } from "./lib/band.js";
 import { barAt, instrumentName, marks, place, renderBand } from "./lib/band-panel.js";
-import { drawLane, laneLayout } from "./lib/tablane.js";
+import { drawLane, laneAt, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
+import { renderLoops } from "./lib/loops.js";
+import { resumeHtml } from "./lib/resume.js";
+import { openTabEditor } from "./lib/tab-editor.js";
 import { loadSettings, refreshDevicePill, stopTest } from "./settings.js";
 
 // Reads a color token and normalizes it to #rrggbb (accepts hsl/rgb) so a hex alpha can be appended.
@@ -55,7 +58,9 @@ export function showListenerView(view, params = {}) {
   document.body.classList.toggle("is-live", view === "practice" && App.live);
   if (view !== "tuner") stopTuner();
   if (view !== "settings") stopTest();
-  if (view === "practice" && (params.chart || params.song || params.demo)) openPractice(params);
+  if (view === "practice" && (params.chart || params.song || params.demo || params.resume)) openPractice(params);
+  else if (view === "practice") offerResume();
+  if (view !== "practice") closeEditor();
   requestAnimationFrame(() => drawTab());
 }
 
@@ -64,6 +69,12 @@ async function openPractice(params) {
   await ready;                                  // the songs and your settings for them are loaded
   if (App.live) return toast(t("errors.busy"));
   if (params.demo) return loadDemo();
+  $("#pResume").hidden = true;
+  if (params.resume) {
+    history.replaceState(null, "", "#/practice");
+    const r = await api("/api/resume").catch(() => null);
+    return r ? resume(r) : toast(t("resume.gone"));
+  }
   if (params.from) {
     history.replaceState(null, "", "#/practice");
     return practiceBars(params.chart ? `chart:${params.chart}` : params.song, +params.from, +(params.to || params.from));
@@ -74,6 +85,36 @@ async function openPractice(params) {
   $("#pSong").value = params.song;
   songPageLink();
   await onSongChange("p");
+}
+
+/** The song or chart you practiced last, with its bars, track and speed: offered until you pick something. */
+async function offerResume() {
+  await ready;
+  const r = App.live ? null : await api("/api/resume").catch(() => null), box = $("#pResume");
+  const here = r && (App.chart ? r.chart === App.chart.id : r.song === $("#pSong").value) && String(r.start_bar || "") === $("#pStart").value && String(r.end_bar || "") === $("#pEnd").value;
+  box.hidden = !r || App.live || (here && !r.start_bar && !r.end_bar && r.mode === App.mode) || !!(here && r.start_bar);
+  if (!box.hidden) box.innerHTML = `<span>${resumeHtml(r)}</span><b>${esc(t("resume.go"))} →</b>`;
+}
+async function resume(r) {
+  if (App.live) return toast(t("errors.busy"));
+  if (r.chart) await useChart(r.chart);
+  else {
+    if (!App.songs.some(s => s.name === r.song)) return toast(t("song.not_found"));
+    leaveChart();
+    $("#pSong").value = r.song;
+    songPageLink();
+    await onSongChange("p");
+  }
+  await openBars(r);
+}
+/** Bars, track, mode and speed at once. */
+async function openBars({ start_bar, end_bar, track, mode, speed }) {
+  if (track != null && $(`#pTrack option[value="${CSS.escape(track)}"]`)) $("#pTrack").value = track;
+  $("#pStart").value = start_bar ?? "";
+  $("#pEnd").value = end_bar ?? "";
+  if (mode) setMode(mode);
+  if (speed) { $("#pSpeed").value = Math.round(speed * 100); $("#pSpeed").dispatchEvent(new Event("input")); }
+  await loadPreview();
 }
 
 function show(view) {
@@ -90,7 +131,7 @@ async function loadSongs(select) {
   for (const sel of $$(".songSelect")) {
     const cur = select || sel.value;
     sel.innerHTML = App.songs.length
-      ? App.songs.map(s => `<option value="${esc(s.name)}">${esc(s.private ? t("practice.song_here", { name: s.name }) : s.name)}</option>`).join("")
+      ? App.songs.map(s => `<option value="${esc(s.name)}">${esc(s.private ? t("practice.song_here", { name: s.title || s.name }) : s.title || s.name)}</option>`).join("")
       : `<option value="">${esc(t("practice.no_songs_option"))}</option>`;
     if (cur && App.songs.some(s => s.name === cur)) sel.value = cur;
   }
@@ -103,6 +144,8 @@ function showEmptyPractice() {
   $("#pStage").classList.toggle("is-empty", empty);
   if (empty) $("#nowWhere").textContent = t("practice.upload_or_demo");
 }
+
+window.addEventListener("guitarr:songs", () => loadSongs().catch(() => {}));     // renamed or deleted in the library
 
 let demoLoading = false;
 async function loadDemo() {
@@ -261,8 +304,8 @@ function groupEvents(notes) {
   for (const n of notes) {
     const last = evs[evs.length - 1];
     if (last && n.s - last.time <= 0.035) {
-      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.starts.push(n.s); last.rings.push(n.r); last.vels.push(n.v); last.tab.push([n.string, n.fret, n.marks]); last.ends.push(n.e); }
-    } else evs.push({ time: n.s, pitches: [n.p], starts: [n.s], rings: [n.r], vels: [n.v], tab: [[n.string, n.fret, n.marks]], ends: [n.e], status: "pending", name: n.label });
+      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.starts.push(n.s); last.rings.push(n.r); last.vels.push(n.v); last.ids.push(n.id); last.tab.push([n.string, n.fret, n.marks]); last.ends.push(n.e); }
+    } else evs.push({ time: n.s, pitches: [n.p], starts: [n.s], ids: [n.id], rings: [n.r], vels: [n.v], tab: [[n.string, n.fret, n.marks]], ends: [n.e], status: "pending", name: n.label });
   }
   return evs.map((e, i) => ({ ...e, i, label: e.name || [...e.pitches].sort((a, b) => a - b).map(noteName).join("+") }));
 }
@@ -288,12 +331,54 @@ async function loadPreview() {
     if (band) followBand();
     App.x = targetX();
     renderBars();
+    showLoops();
+    $("#tabEditRow").hidden = !!body.chart || editing;
+    if (editing && (body.chart || body.song !== editor?.song || (body.track || null) !== editor.track)) closeEditor();
     laneHint();
     soundHint();
     showWhat();
     drawTab();
   } catch (e) { toast(e.message); }
 }
+
+function showLoops() {
+  const pv = App.preview, ref = App.chart ? `chart:${App.chart.id}` : `song:${$("#pSong").value}`;
+  const track = () => App.chart || $("#pTrackWrap").hidden ? null : $("#pTrack").value;
+  renderLoops($("#loopList"), { ref, track, range: () => { const [a, z] = pickedBars(); return pv.song_bars[0] === pv.song_bars[1] || (a <= pv.song_bars[0] && z >= pv.song_bars[1]) ? null : [a, z]; },
+    open: x => { if (App.live) return; $("#pLoop").checked = true; openBars({ ...x, mode: x.speed ? "tempo" : null }); } });
+}
+
+// ------------------------------------------------------------------ correcting the tab
+let editing = false, editor = null;
+function closeEditor() {
+  if (!editing) return;
+  editing = false;
+  editor = null;
+  $("#tabEdit").hidden = true;
+  $("#tabEditRow").hidden = !!App.chart || !App.lane;
+  cv.classList.remove("editing");
+}
+$("#tabEditBtn").addEventListener("click", async () => {
+  if (App.live || !App.lane || App.chart) return;
+  stopHearing();
+  const b = refBody("p");
+  const go = k => { App.k = Math.max(0, Math.min(App.lane.length - 1, k)); App.x = App.layout.xAt(App.lane[App.k].time); drawTab(); };
+  try {
+    editing = true;
+    const own = { song: b.song, track: b.track || null, draw() {} };
+    editor = own;
+    Object.assign(own, await openTabEditor($("#tabEdit"), {
+      song: b.song, track: own.track, event: () => App.lane && App.lane[App.k], tuning: () => App.preview.tuning, step: d => go(App.k + d),
+      where: time => { const d = App.preview.downbeats, i = Math.max(0, d.findLastIndex(x => x <= time + 0.001)); return [App.preview.first_bar + i, Math.round((App.layout.beatAt(time) - App.layout.beatAt(d[i])) * 4) / 4 + 1]; },
+      changed: async () => { const time = App.lane[App.k]?.time ?? 0; await loadPreview(); const k = App.lane.findLastIndex(e => e.time <= time + 0.02); go(k); },
+      close: () => { closeEditor(); $("#tabEditBtn").focus(); },
+    }));
+    if (editor !== own) return;
+    $("#tabEditRow").hidden = true;
+    cv.classList.add("editing");
+    drawTab();
+  } catch (e) { closeEditor(); toast(e.message); }
+});
 
 /** Above the tab, when nothing is playing: the first note and what the piece is. */
 function showWhat() {
@@ -555,12 +640,13 @@ function targetX() {
   return App.layout.xAt(App.lane[Math.min(Math.max(0, App.k), App.lane.length - 1)].time);
 }
 
+const tabMoves = () => App.live || !!hearing || !!(band && (band.playing || band.at > 0));
 function drawTab() {
-  const s = App.snap, active = App.live || !!hearing || !!(band && (band.playing || band.at > 0));
+  const s = App.snap, active = tabMoves();
   const beat = hearing ? App.layout.beatAt(hearing.time) : band && band.playing && App.layout ? App.layout.beatAt(band.time)
     : App.live && s && s.running && s.mode === "tempo" ? s.pos + (App.preview.lead || 0) : null;
   drawLane(cv, {
-    layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, big: App.live, icons: ICON,
+    layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, picking: editing, big: App.live, icons: ICON,
     beat: beat == null || beat < -0.05 ? null : Math.floor(beat + 0.05),
     muted: App.preview && App.preview.muted, tuning: (App.preview && App.preview.tuning) || instrument.strings,
     colors: { ...STATUS_COLOR(), text: css("--text"), muted: css("--muted"), panel: css("--gl-panel"), string: css("--gl-string"),
@@ -572,6 +658,15 @@ function drawTab() {
 
 // drag the tab sideways to look ahead (when nothing is playing)
 let dragX = null;
+cv.addEventListener("click", e => {                                  // while correcting it: a click picks a note
+  if (!editing || !App.layout) return;
+  const x = laneAt(cv, App.x, e.clientX - cv.getBoundingClientRect().left, tabMoves());
+  const k = App.lane.reduce((best, ev, i) => Math.abs(App.layout.xAt(ev.time) - x) < Math.abs(App.layout.xAt(App.lane[best].time) - x) ? i : best, 0);
+  if (Math.abs(App.layout.xAt(App.lane[k].time) - x) > 30) return;
+  App.k = k;
+  drawTab();
+  if (editor) editor.draw();
+});
 cv.addEventListener("pointerdown", e => { if (!App.live && !hearing && !(band && band.playing) && App.layout) { dragX = e.clientX; cv.setPointerCapture(e.pointerId); } });
 cv.addEventListener("pointermove", e => {
   if (dragX == null) return;

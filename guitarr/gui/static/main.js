@@ -21,6 +21,7 @@ const VIEWS = {
   course: () => import("./views/course.js"),
   lesson: () => import("./views/lesson.js"),
   chords: () => import("./views/chords.js"),
+  library: () => import("./views/library.js"),
   charts: () => import("./views/charts.js"),
   chart: () => import("./views/chart.js"),
   tools: () => import("./views/tools.js"),
@@ -37,7 +38,7 @@ const VIEWS = {
   class: () => import("./views/class.js"),
   admin: () => import("./views/admin.js"),
 };
-const NAV_OF = { lesson: "course", chart: "charts", camera: "chords", setup: "settings", signal: "settings", song: "practice", stage: "setlists", report: "plan" };
+const NAV_OF = { lesson: "course", chart: "charts", camera: "chords", setup: "settings", signal: "settings", song: "library", stage: "setlists", report: "plan" };
 const view = $("#view");
 let current = null;   // mounted module (to unmount it when leaving)
 let seq = 0;
