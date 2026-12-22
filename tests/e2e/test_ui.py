@@ -1744,14 +1744,73 @@ def test_practice_choose_the_guitar_you_hear(app_page):
     app_page.locator("#demoBtn").click()
     pick = app_page.locator("#pSound")
     expect(pick.locator("option")).to_have_count(6)
-    expect(pick.locator("option").first).to_have_text("As in the file: Acoustic guitar")
-    app_page.locator("#pListen").click()                                      # headless: no sound comes out
+    expect(pick.locator("option").first).to_have_text("As in the file: Steel-string guitar")
+    app_page.locator("#bandPlay").click()                                     # headless: no sound comes out
     pick.select_option("distorted")                                           # changes while it plays
+    expect(app_page.locator("#bandPlay")).to_contain_text("Pause", timeout=15_000)
     expect(app_page.locator("#tabCanvas")).to_have_attribute("aria-label", re.compile(r"[2-9] of 33"))
-    expect(app_page.locator("#pListen")).to_contain_text("Stop listening")
-    app_page.locator("#pListen").click()
-    app_page.reload()
-    expect(pick).to_have_value("distorted")                                   # remembered
+    app_page.locator("#bandPlay").click()
+    expect(app_page.locator("#bandPlay")).to_contain_text("Hear the song")
+
+
+def _band_file(path):
+    """Two bars of guitar and drums; the bass comes in at bar 3."""
+    import mido
+    mid = mido.MidiFile(ticks_per_beat=480)
+    mid.tracks.append(mido.MidiTrack([mido.MetaMessage("set_tempo", tempo=500000, time=0)]))
+    for name, ch, program, pitch, wait in (("Lead", 0, 30, 64, 0), ("Low", 1, 33, 40, 8), ("Kit", 9, 0, 36, 0)):
+        tr = mido.MidiTrack([mido.MetaMessage("track_name", name=name, time=0), mido.Message("program_change", channel=ch, program=program, time=0)])
+        for i in range(16 - wait):
+            tr += [mido.Message("note_on", channel=ch, note=pitch, velocity=100, time=wait * 480 if i == 0 else 80),
+                   mido.Message("note_off", channel=ch, note=pitch, time=400)]
+        mid.tracks.append(tr)
+    mid.save(str(path))
+
+
+def test_a_midi_file_plays_as_a_band(app_page, tmp_path):
+    """Every instrument sounds with its own channel; choosing one shows its tab in the song, without stopping it."""
+    _band_file(tmp_path / "trio.mid")
+    onboarded(app_page)
+    go(app_page, "practice")
+    expect(app_page.locator("#demoBtn")).to_be_visible()                      # the page is ready
+    app_page.locator("#pEmpty .songUpload").set_input_files(str(tmp_path / "trio.mid"))
+    rows = app_page.locator(".band-row")
+    expect(rows).to_have_count(3)
+    expect(rows.nth(0)).to_contain_text("Distorted guitar")
+    expect(rows.nth(2)).to_contain_text("Drums")
+    expect(rows.nth(2).locator("[data-pick]")).to_have_count(0)               # drums have no tab
+    expect(app_page.locator("#pTrackWrap")).to_be_hidden()
+    app_page.locator("#bandPlay").click()                                     # headless: no sound comes out
+    expect(app_page.locator("#bandPlay")).to_contain_text("Pause", timeout=15_000)
+    rows.nth(1).locator("[data-pick]").click()
+    expect(rows.nth(1)).to_have_class(re.compile(r"\bon\b"))
+    expect(app_page.locator("#bandPlay")).to_contain_text("Pause")            # the song goes on
+    expect(app_page.locator("#nowWhere")).to_contain_text("comes in at bar 3")
+    rows.nth(2).locator("[data-mute]").click()
+    expect(rows.nth(2)).to_have_class(re.compile("silent"))
+    app_page.locator("#bandPlay").click()
+    app_page.locator("#bandSeek").fill("0")
+    expect(app_page.locator("#bandRest")).to_contain_text("Low rests. It comes in at bar 3")
+    app_page.locator("#bandRest button").click()
+    expect(app_page.locator("#bandPos")).to_contain_text("Bar 2 of 4")
+    levels = app_page.evaluate("""async () => {
+      const { Band } = await import('/static/lib/band.js'), sleep = ms => new Promise(r => setTimeout(r, ms));
+      const info = await (await fetch('/api/songs/trio.mid/band')).json(), b = new Band('trio.mid', info);
+      await b.play();
+      const an = b.eng.ctx.createAnalyser(), buf = new Float32Array(an.fftSize), out = {};
+      b.eng.out.connect(an);
+      const level = async (solo, at) => {
+        b.solo = new Set(solo == null ? [] : [solo]); b.mix(); b.seek(at); await sleep(500);
+        let s = 0; for (let i = 0; i < 12; i++) { await sleep(40); an.getFloatTimeDomainData(buf); for (const v of buf) s += v * v; }
+        return 10 * Math.log10(s / 12 / buf.length + 1e-12);
+      };
+      for (const [k, at] of [[0, 0.4], [1, 4.4], [2, 0.4]]) out[k] = await level(k, at);
+      b.muted = new Set([0, 1, 2]); b.mix(); await sleep(1500);
+      out.quiet = await level(null, 0.4);
+      const t0 = b.time, c0 = b.eng.ctx.currentTime; await sleep(500);
+      out.drift = Math.abs(b.time - t0 - (b.eng.ctx.currentTime - c0));
+      b.pause(); return out; }""")
+    assert all(levels[k] > -45 for k in "012") and levels["quiet"] < -70 and levels["drift"] < 0.03, levels
 
 
 def test_song_guitars_sound_right(app_page):
@@ -1801,11 +1860,11 @@ def test_practice_choose_bars_hear_and_finish(app_page):
     app_page.locator("#barAll").click()
     expect(app_page.locator("#nowWhere")).to_contain_text("bars 1–5")
 
-    app_page.locator("#pListen").click()                                      # headless: no sound comes out
-    expect(app_page.locator("#pListen")).to_contain_text("Stop listening")
+    app_page.locator("#bandPlay").click()                                      # headless: no sound comes out
+    expect(app_page.locator("#bandPlay")).to_contain_text("Pause", timeout=15_000)
     expect(app_page.locator("#tabCanvas")).to_have_attribute("aria-label", re.compile(r"[2-9] of 33"))
-    app_page.locator("#pListen").click()
-    expect(app_page.locator("#pListen")).to_contain_text("Hear how it goes")
+    app_page.locator("#bandPlay").click()
+    expect(app_page.locator("#bandPlay")).to_contain_text("Hear the song")
 
     expect(app_page.locator("#pModeHint")).to_contain_text("waits for you")
     app_page.locator('#pMode [data-mode="tempo"]').click()

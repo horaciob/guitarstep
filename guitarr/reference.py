@@ -17,7 +17,7 @@ from typing import Callable
 import numpy as np
 
 from . import config
-from .core import STANDARD_TUNING, Grid, Note, Reference
+from .core import STANDARD_TUNING, TUNINGS, Grid, Note, Reference
 
 MIDI_EXT = {".mid", ".midi"}
 GP_EXT = {".gp3", ".gp4", ".gp5", ".gtp"}
@@ -249,6 +249,60 @@ def assign_tab(notes: list[Note], tuning: list[int] = STANDARD_TUNING, max_fret:
 
 
 # ---------------------------------------------------------------- MIDI
+def midi_file(path: Path):
+    """The MIDI file with every tempo and time signature in its first track, where readers look for them."""
+    import mido
+
+    mid = mido.MidiFile(str(path), clip=True)
+    timing = ("set_tempo", "time_signature")
+    if not any(m.type in timing for tr in mid.tracks[1:] for m in tr):
+        return mid
+    first, rest = [], []
+    for k, tr in enumerate(mid.tracks):
+        at, keep = 0, []
+        for m in tr:
+            at += m.time
+            (first if k == 0 or m.type in timing else keep).append((at, m))
+        rest.append(keep)
+    rest[0] = [e for e in sorted(first, key=lambda e: e[0]) if e[1].type != "end_of_track"]
+    mid.tracks = []
+    for events in rest:
+        tr, at = mido.MidiTrack(), 0
+        for tick, m in events:
+            tr.append(m.copy(time=tick - at))
+            at = tick
+        mid.tracks.append(tr)
+    return mid
+
+
+def _pretty(path: Path):
+    import pretty_midi
+
+    buf = io.BytesIO()
+    midi_file(path).save(file=buf)
+    buf.seek(0)
+    return pretty_midi.PrettyMIDI(buf)
+
+
+def _midi_beats(pm) -> Grid:
+    beats, downs = pm.get_beats(), pm.get_downbeats()
+    bar_starts = np.unique(np.clip(np.searchsorted(beats, downs - 1e-6), 0, len(beats) - 1))
+    sigs = pm.time_signature_changes
+    return Grid(beats, sigs[-1].numerator if sigs else 4, bar_starts)
+
+
+def midi_grid(path: Path):
+    """→ (the file as pretty_midi reads it, its bars and beats)."""
+    pm = _pretty(path)
+    return pm, _midi_beats(pm)
+
+
+def bass_tuning(lowest: int) -> list[int]:
+    """A bass that reaches the part's lowest note: four strings, a fifth one, or that one tuned lower."""
+    four = list(TUNINGS["bass_4"])
+    return four if lowest >= four[-1] else four + [min(23, lowest)]
+
+
 def _midi_instruments(pm):
     return [i for i in pm.instruments if not i.is_drum and i.notes]
 
@@ -283,14 +337,11 @@ def string_groups(path: Path, pm=None) -> list[dict]:
     instrument and the unnamed tracks after it hold one string each, channel 0 being the highest string.
     → [{name, tuning (string 1 first), notes: [Note with string and fret]}]; [] when the file isn't laid out like that.
     The tuning starts from standard and drops a string to its lowest note when a note goes below it."""
-    import mido
-    import pretty_midi
-
-    pm = pm or pretty_midi.PrettyMIDI(str(path))
-    mid = mido.MidiFile(str(path))
+    pm = pm or _pretty(path)
+    mid = midi_file(path)
     groups: list[dict] = []
     cur: dict | None = None
-    for tr in mid.tracks:
+    for k, tr in enumerate(mid.tracks):
         name, program, at, notes, chans, on = None, 0, 0, [], set(), {}
         for msg in tr:
             at += msg.time
@@ -306,7 +357,7 @@ def string_groups(path: Path, pm=None) -> list[dict]:
                 if start:
                     notes.append((start[0], at, msg.note, start[1], msg.channel))
         if name and not notes:                           # the header track: a new instrument starts
-            cur = dict(name=name, program=program, notes=[], channels=set())
+            cur = dict(name=name, program=program, notes=[], channels=set(), tracks=[])
             groups.append(cur)
             continue
         if name and notes:                               # a named track with notes is an instrument, not a string of one
@@ -316,11 +367,15 @@ def string_groups(path: Path, pm=None) -> list[dict]:
             cur = None if notes else cur
             continue
         cur["channels"] |= chans
+        cur["tracks"].append(k)
         cur["notes"] += notes
-    out = []
+    out, basses = [], []
     for g in groups:
         chans = g["channels"]
-        if not (4 <= len(chans) <= 8 and max(chans) < 8) or 32 <= g["program"] <= 39:     # basses stay out: guitar app
+        if not (4 <= len(chans) <= 8 and max(chans) < 8):
+            continue
+        if 32 <= g["program"] <= 39:
+            basses.append(g)
             continue
         n_strings = max(6, max(chans) + 1)
         tuning = list(STANDARD_TUNING[:n_strings]) + [STANDARD_TUNING[-1] - 5 * k for k in range(1, n_strings - 5)]
@@ -329,8 +384,19 @@ def string_groups(path: Path, pm=None) -> list[dict]:
             tuning[c] = min(tuning[c], low)
         notes = sorted((Note(pm.tick_to_time(a), pm.tick_to_time(b), pitch, vel / 127, string=c + 1, fret=pitch - tuning[c])
                         for a, b, pitch, vel, c in g["notes"]), key=lambda n: (n.start, n.pitch))
-        out.append(dict(name=g["name"], program=g["program"], tuning=tuning, notes=notes))
+        out.append(dict(name=g["name"], program=g["program"], tuning=tuning, notes=notes, tracks=g["tracks"]))
+    for g in basses if out else []:                      # after the guitars, so their numbers don't move
+        tuning = bass_tuning(min(n[2] for n in g["notes"]))
+        notes = sorted((Note(pm.tick_to_time(a), pm.tick_to_time(b), pitch, vel / 127) for a, b, pitch, vel, _ in g["notes"]),
+                       key=lambda n: (n.start, n.pitch))
+        assign_tab(notes, tuning)
+        out.append(dict(name=g["name"], program=g["program"], tuning=tuning, notes=notes, tracks=g["tracks"]))
     return out
+
+
+def string_tracks(path: Path) -> list[dict]:
+    """The instruments of `string_groups` with the numbers of the file's tracks they take."""
+    return [dict(name=g["name"], program=g["program"], tracks=g["tracks"]) for g in string_groups(path)]
 
 
 def _pick(items, track: str | None, name_of, is_guitar, path: Path, log: Log):
@@ -349,9 +415,7 @@ def _pick(items, track: str | None, name_of, is_guitar, path: Path, log: Log):
 
 
 def load_midi(path: Path, track: str | None = None, log: Log = print) -> Reference:
-    import pretty_midi
-
-    pm = pretty_midi.PrettyMIDI(str(path))
+    pm, grid = midi_grid(path)
     tabbed = string_groups(path, pm)
     insts = tabbed or _midi_instruments(pm)
     if not insts:
@@ -363,16 +427,12 @@ def load_midi(path: Path, track: str | None = None, log: Log = print) -> Referen
         inst = _pick(insts, track, lambda i: i.name, lambda i: 24 <= i.program <= 31, path, log)
         notes = sorted((Note(n.start, n.end, n.pitch, n.velocity / 127) for n in inst.notes),
                        key=lambda n: (n.start, n.pitch))
-    beats = pm.get_beats()
-    downs = pm.get_downbeats()
-    bar_starts = np.unique(np.clip(np.searchsorted(beats, downs - 1e-6), 0, len(beats) - 1))
-    sigs = pm.time_signature_changes
-    bpb = sigs[-1].numerator if sigs else 4
-    grid = Grid(beats, bpb, bar_starts)
     if tabbed:
         return Reference(notes, grid, name=path.stem, path=str(path), track=g["name"], tuning=g["tuning"][:6],
                          program=g["program"])
     tuning = config.instrument_tuning()
+    if 32 <= inst.program <= 39 and len(tuning) >= 6 and notes:        # a bass part goes on a bass
+        tuning = bass_tuning(min(n.pitch for n in notes))
     assign_tab(notes, tuning)
     return Reference(notes, grid, name=path.stem, path=str(path), track=inst.name or track, tuning=tuning, program=int(inst.program),
                      pedal=_pedal(inst))
@@ -543,10 +603,10 @@ def list_tracks(path: Path) -> list[dict]:
     if ext in MIDI_EXT:
         import pretty_midi
 
-        pm = pretty_midi.PrettyMIDI(str(path))
+        pm = _pretty(path)
         tabbed = string_groups(path, pm)
         if tabbed:                                       # one channel per string: one row per instrument, not per string
-            return [dict(index=k, name=g["name"], kind="guitar", notes=len(g["notes"]))
+            return [dict(index=k, name=g["name"], kind="Electric Bass" if 32 <= g["program"] <= 39 else "guitar", notes=len(g["notes"]))
                     for k, g in enumerate(tabbed)]
         for k, i in enumerate(_midi_instruments(pm)):
             kind = "guitar" if 24 <= i.program <= 31 else pretty_midi.program_to_instrument_name(i.program)

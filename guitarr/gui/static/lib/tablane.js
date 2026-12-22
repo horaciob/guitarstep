@@ -35,7 +35,8 @@ export function laneLayout(pv, events) {
     count = pv.downbeats.some(d => Math.abs(d - time) < 0.02) ? 1 : count + 1;
     return { k, n: count, x: xAt(time) };
   });
-  return { xAt, beatAt, timeAt, bars, counts };
+  const timeOf = x => interp(x, X, T);
+  return { xAt, timeOf, beatAt, timeAt, bars, counts };
 }
 
 /** Draws the lane. o: { layout, lane, k (the event to play now), x (what sits on the playhead), active (playing or

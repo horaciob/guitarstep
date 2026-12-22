@@ -5,6 +5,8 @@ import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
 import { inputSocket, isService, sourceName, startLive, stopInput } from "./lib/browser-input.js";
 import { $, $$, api, audioCtx, esc, instrument, noteName, progressChanged, toast } from "./lib/ui.js";
 import { SongGuitar, soundOf } from "./lib/song-guitar.js";
+import { Band } from "./lib/band.js";
+import { barAt, instrumentName, marks, place, renderBand } from "./lib/band-panel.js";
 import { drawLane, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
@@ -180,7 +182,8 @@ async function onSongChange(prefix) {
   if (prefix === "p") {
     const s = App.songs.find(x => x.name === $("#pSong").value);
     toneSuggestion($("#pTone"), s && s.preset && s.preset.tone);
-    loadPreview();
+    await loadBand(song);
+    if ($("#pSong").value === song && !App.chart) loadPreview();
   }
 }
 
@@ -190,6 +193,7 @@ async function useChart(id) {
     const { chart } = await api(`/api/charts/${encodeURIComponent(id)}`);
     const info = { ...chart, bars: chart.bars.length };
     App.chart = info;
+    closeBand();
     showEmptyPractice();
     $("#pBackingWrap").hidden = false;
     $("#pChartBanner").hidden = false;
@@ -222,7 +226,7 @@ $("#pChartClear").addEventListener("click", () => {
   leaveChart();
   history.replaceState(null, "", "#/practice");
   if (App.songs.length) onSongChange("p");
-  else { App.lane = App.layout = App.preview = null; renderBars(); drawTab(); }
+  else { closeBand(); App.lane = App.layout = App.preview = null; renderBars(); drawTab(); }
   showEmptyPractice();
 });
 
@@ -269,10 +273,11 @@ async function loadPreview() {
   const my = ++previewSeq;
   const body = refBody("p");
   if (!body.song && !body.chart) return;
+  if (band && !body.start_bar && !body.end_bar) body.until_bar = band.info.bars.length - 1;      // the part inside the whole song
   try {
     const pv = await api("/api/preview", { json: body });
     if (my !== previewSeq || App.live) return;          // something else was picked, or you started
-    stopHearing();
+    if (!band) stopHearing();                            // the band goes on with the other instrument's tab
     const what = body.chart ? `chart:${body.chart}` : body.song;
     if (App.what !== what) { App.what = what; App.errorsAt.clear(); $("#liveReport").hidden = true; }
     App.preview = pv;
@@ -280,6 +285,7 @@ async function loadPreview() {
     App.layout = App.lane.length ? laneLayout(pv, App.lane) : null;
     App.k = 0;
     App.snap = null;
+    if (band) followBand();
     App.x = targetX();
     renderBars();
     laneHint();
@@ -296,7 +302,8 @@ function showWhat() {
   const name = App.chart ? $("#pChartTitle").textContent : pv.name;
   $("#nowWhere").textContent = [name + (pv.track ? " · " + pv.track : ""),
     t("practice.bars_range", { from: pv.first_bar, to: pv.last_bar }),
-    t(App.chart ? "practice.n_chords" : "practice.n_notes", { count: App.lane.length }), `♩=${pv.bpm}`].join(" · ");
+    band && bandEntry() > band.info.bars[pv.first_bar - 1] + 0.01 ? t("band.enters", { bar: barAt(band.info.bars, bandEntry()) }) : "",
+    t(App.chart ? "practice.n_chords" : "practice.n_notes", { count: App.lane.length }), `♩=${pv.bpm}`].filter(Boolean).join(" · ");
   $("#lastMsg").textContent = $("#chips").innerHTML = "";
   $("#speedBadge").hidden = true;
 }
@@ -537,14 +544,16 @@ function laneHint() {
 function targetX() {
   if (!App.layout) return 0;
   if (hearing) return App.layout.xAt(hearing.time);
+  if (band && !App.live) return App.layout.xAt(band.time);
   const s = App.snap;
-  if (App.live && s && s.running && s.mode === "tempo" && s.pos != null) return App.layout.xAt(App.layout.timeAt(Math.max(0, s.pos)));
+  if (App.live && s && s.running && s.mode === "tempo" && s.pos != null) return App.layout.xAt(App.layout.timeAt(Math.max(0, s.pos) + (App.preview.lead || 0)));
   return App.layout.xAt(App.lane[Math.min(Math.max(0, App.k), App.lane.length - 1)].time);
 }
 
 function drawTab() {
-  const s = App.snap, active = App.live || !!hearing;
-  const beat = hearing ? App.layout.beatAt(hearing.time) : App.live && s && s.running && s.mode === "tempo" ? s.pos : null;
+  const s = App.snap, active = App.live || !!hearing || !!(band && (band.playing || band.at > 0));
+  const beat = hearing ? App.layout.beatAt(hearing.time) : band && band.playing && App.layout ? App.layout.beatAt(band.time)
+    : App.live && s && s.running && s.mode === "tempo" ? s.pos + (App.preview.lead || 0) : null;
   drawLane(cv, {
     layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, big: App.live, icons: ICON,
     beat: beat == null || beat < -0.05 ? null : Math.floor(beat + 0.05),
@@ -558,11 +567,12 @@ function drawTab() {
 
 // drag the tab sideways to look ahead (when nothing is playing)
 let dragX = null;
-cv.addEventListener("pointerdown", e => { if (!App.live && !hearing && App.layout) { dragX = e.clientX; cv.setPointerCapture(e.pointerId); } });
+cv.addEventListener("pointerdown", e => { if (!App.live && !hearing && !(band && band.playing) && App.layout) { dragX = e.clientX; cv.setPointerCapture(e.pointerId); } });
 cv.addEventListener("pointermove", e => {
   if (dragX == null) return;
-  App.x = Math.max(0, Math.min(App.layout.xAt(App.lane[App.lane.length - 1].time), App.x - (e.clientX - dragX)));
+  App.x = Math.max(0, Math.min(App.layout.xAt(band ? band.info.duration : App.lane[App.lane.length - 1].time), App.x - (e.clientX - dragX)));
   dragX = e.clientX;
+  if (band) { const x = App.x; band.seek(App.layout.timeOf(x)); followBand(); place($("#band"), band); App.x = x; }
   drawTab();
 });
 for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, () => { dragX = null; });
@@ -575,15 +585,19 @@ function chosenSound() {
   return id === "auto" ? soundOf(App.preview && App.preview.program) : id;
 }
 function soundHint() {
-  $("#pSound option[value=auto]").textContent = t("practice.sound_auto", { sound: t(`practice.sound_${soundOf(App.preview && App.preview.program)}`) });
+  const mine = band && band.info.tracks[band.mine];
+  $("#pSound option[value=auto]").textContent = t("practice.sound_auto", { sound: mine ? instrumentName(mine) : t(`practice.sound_${soundOf(App.preview && App.preview.program)}`) });
+  $("#pSoundLabel").textContent = t(band ? "band.sound" : "practice.sound");
 }
 try { $("#pSound").value = localStorage.getItem("guitarr.songSound") || "auto"; } catch { /* private mode */ }
 if (!$("#pSound").value) $("#pSound").value = "auto";
 $("#pSound").addEventListener("change", () => {
+  if (band) { band.sound = $("#pSound").value; if (band.playing) { band.pause(); playBand(); } return; }
   try { localStorage.setItem("guitarr.songSound", $("#pSound").value); } catch { /* private mode */ }
   if (hearing) { hearing.guitar.stop(); hearing.guitar = new SongGuitar(chosenSound()); }      // goes on with the new one
 });
 function stopHearing() {
+  if (band) return pauseBand();
   if (!hearing) return;
   cancelAnimationFrame(hearing.raf);
   hearing.guitar.stop();
@@ -620,7 +634,102 @@ function startHearing() {
   if (cv.getBoundingClientRect().top < 60) cv.closest(".tabpanel").scrollIntoView({ behavior: "smooth" });     // on a phone the tab is above the button
   tick();
 }
-$("#pListen").addEventListener("click", () => hearing ? stopHearing() : startHearing());
+$("#pListen").addEventListener("click", () => band ? toggleBand() : hearing ? stopHearing() : startHearing());
+
+// ------------------------------------------------------------------ the whole song (MIDI files): the band plays, the tab follows your instrument
+let band = null, bandRaf = 0, bandLoading = false;
+const savedSound = () => { try { return localStorage.getItem("guitarr.songSound") || "auto"; } catch { return "auto"; } };
+function closeBand() {
+  if (!band) return;
+  pauseBand();
+  band = null;
+  $("#band").hidden = true;
+  $("#pTrackWrap").classList.remove("by-band");
+  $("#pListen").classList.remove("by-band");
+  $("#pListen").textContent = t("practice.listen");
+  $("#pListen").closest(".start-dock").after($("#pSoundWrap"));
+  $("#pSound").value = savedSound();
+}
+async function loadBand(song) {
+  if (!/\.midi?$/i.test(song)) return closeBand();
+  let info;
+  try { info = await api(`/api/songs/${encodeURIComponent(song)}/band`); }
+  catch (e) { closeBand(); return toast(e.message); }
+  if ($("#pSong").value !== song || App.chart) return;
+  closeBand();
+  band = new Band(song, info);
+  $("#pSound").value = "auto";
+  $("#pTrackWrap").classList.add("by-band");                       // the rows choose the instrument, and the band has its own button
+  $("#pListen").classList.add("by-band");
+  drawBand();
+}
+/** The row of the instrument the tab shows. */
+const bandRow = () => Math.max(0, band.info.tracks.findIndex(tr => tr.index != null && String(tr.index) === ($("#pTrack").value || "0")));
+/** When your instrument plays its first note of what's on the tab. */
+const bandEntry = () => App.lane.length ? App.lane[0].time : 0;
+function drawBand() {
+  band.mine = bandRow();
+  $("#band").hidden = false;
+  renderBand($("#band"), band, {
+    toggle: toggleBand,
+    seek: time => { band.seek(time); followBand(); App.x = targetX(); drawTab(); place($("#band"), band); },
+    pick: k => { $("#pTrack").value = band.info.tracks[k].index; loadPreview(); },
+    mix: () => band.mix(),
+    rate: r => band.setRate(r),
+  });
+  $("#bandSound").append($("#pSoundWrap"));
+}
+/** What the tab marks for the time the song is at (after choosing another instrument too). */
+function followBand() {
+  const row = bandRow();
+  if (row !== band.mine) {
+    band.mine = row;
+    marks($("#band"), band);
+    if (band.sound !== "auto") { band.sound = $("#pSound").value = "auto"; if (band.playing) { band.pause(); playBand(); } }
+    else band.mix();
+  }
+  const time = band.time, lane = App.lane || [];
+  if (!lane.length) return;
+  if (App.k >= lane.length || lane[App.k].time > time + 0.03) App.k = 0;
+  while (App.k + 1 < lane.length && lane[App.k + 1].time <= time + 0.03) App.k++;
+  if (time > 0) $("#nowNote").firstChild.textContent = time >= lane[App.k].time - 0.03 && time <= Math.max(...lane[App.k].ends) + 0.1 ? lane[App.k].label : "—";
+}
+const bandRange = () => { const bars = band.info.bars, [a, z] = App.preview ? pickedBars() : [1, bars.length - 1]; return $("#pStart").value || $("#pEnd").value ? [bars[a - 1] ?? 0, bars[z] ?? band.info.duration] : [0, band.info.duration]; };
+function toggleBand() { band.playing || bandLoading ? pauseBand() : playBand(); }
+function pauseBand() {
+  cancelAnimationFrame(bandRaf);
+  band.pause();
+  bandLoading = false;
+  place($("#band"), band);
+  drawTab();
+}
+async function playBand() {
+  if (App.live || starting || !App.layout) return;
+  const b = band, [from, to] = bandRange();
+  if (b.at < from - 0.05 || b.at >= to - 0.1) b.at = from;
+  bandLoading = true;
+  place($("#band"), b, true);
+  let ok = false;
+  try { ok = await b.play(); }
+  catch (e) { if (b === band) { pauseBand(); toast(e.code === "band_insecure" ? t("band.insecure") : t("band.failed", { error: e.message })); } return; }
+  if (!ok || b !== band) return;
+  bandLoading = false;
+  const tick = () => {
+    if ($("#view-practice").hidden) return pauseBand();              // you went to another page
+    const [lo, hi] = bandRange();
+    if (b.time >= hi - 0.01 || b.time < lo - 0.5) {
+      if (b.time >= hi - 0.01 && !$("#pLoop").checked) { pauseBand(); b.at = lo; App.k = 0; App.x = targetX(); place($("#band"), b); drawTab(); return; }
+      b.seek(lo);
+    }
+    followBand();
+    App.x = targetX();
+    place($("#band"), b);
+    drawTab();
+    bandRaf = requestAnimationFrame(tick);
+  };
+  cancelAnimationFrame(bandRaf);
+  tick();
+}
 
 // ------------------------------------------------------------------ pick the bars to practice
 const strip = $("#barStrip");

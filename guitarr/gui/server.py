@@ -991,17 +991,55 @@ def tracks(name: str):
         fail(400, "reference", str(e))
 
 
+@app.get("/api/songs/{name}/band")
+def song_band(name: str):
+    """Every instrument of a MIDI file and when each one plays."""
+    from .. import band
+
+    try:
+        return band.describe(_midi_song(name))
+    except ReferenceError as e:
+        fail(400, "reference", str(e))
+
+
+@app.get("/api/songs/{name}/band.mid")
+def song_band_midi(name: str, track: int | None = None, sound: str | None = None):
+    """The song with one channel per instrument, for the page to play; `sound` changes what `track` sounds like."""
+    from fastapi.responses import Response
+
+    from .. import band
+
+    try:
+        return Response(band.whole_midi(_midi_song(name), track, sound), media_type="audio/midi")
+    except ReferenceError as e:
+        fail(400, "reference", str(e))
+
+
+def _midi_song(name: str) -> Path:
+    from ..reference import MIDI_EXT
+
+    p = song_path(name)
+    if p.suffix.lower() not in MIDI_EXT:
+        fail(404, "not_midi", f"'{name}' is not a MIDI file")
+    return p
+
+
 @app.post("/api/preview")
 def preview(body: dict):
+    """The part as tab. With `until_bar`, placed inside the whole song: from bar 1 to that one, rests included."""
     ref = ref_from(body)
     g = ref.grid
     last_bar = g.bar_index(max(n.start for n in ref.notes))
-    first_bar = g.bar_index(ref.notes[0].start)
+    first_bar = own_first = g.bar_index(ref.notes[0].start)
+    until = _int(body.get("until_bar"))
+    if until:
+        first_bar, last_bar = min(1, first_bar), max(last_bar, min(until, last_bar + 2000))
     whole = ref.all_notes or ref.notes
     beat0, beat1 = round(g.beat_pos(g.bar_time(first_bar))), round(g.beat_pos(g.bar_time(last_bar + 1)))
     return dict(
         name=ref.name, track=ref.track, tuning=ref.tuning, first_bar=first_bar, last_bar=last_bar,
-        song_bars=[g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
+        song_bars=[first_bar, last_bar] if until else [g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
+        lead=round(g.beat_pos(g.bar_time(own_first))) - beat0,      # beats before the part comes in
         beats=[round(g.beat_time(k), 3) for k in range(beat0, beat1 + 1)],
         program=ref.program,
         notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label)

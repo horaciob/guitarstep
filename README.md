@@ -57,7 +57,8 @@ retakes them in both themes.
 - **Live practice** with a tablature that shows the rhythm: bar lines, the beats to count and how long each note rings. **Hear how it goes** plays it first; click a bar, or drag over several, to practice only those. While you play, only the tab and Stop stay on screen; at the end your mistakes stay marked on it, with the score and one thing to do next.
   - *At my pace* (`--mode wait`): waits until you play each note or chord right.
   - *With the metronome* (`--mode tempo`): count-in, and it judges both note and timing.
-- **Hear how it goes**: the track you picked, played by an acoustic, electro-acoustic, classical, clean or distorted electric guitar (by default, the one the file asks for).
+- **The whole band** (MIDI files): every instrument plays with its own sound, from a General MIDI sound bank that comes with the app. One row per instrument shows when it plays; click one and the tab becomes its part, in the context of the song, while the music goes on. Solo or mute any of them, slow the song down, make your part louder or leave it out to play it yourself, or hear it as another guitar.
+- **Hear how it goes** (Guitar Pro, MusicXML, tabs, charts): the track you picked, played by an acoustic, electro-acoustic, classical, clean or distorted electric guitar (by default, the one the file asks for).
 - **Speed trainer**: loop a section; the tempo goes up after every clean pass and down after a bad one.
 - **Chord charts**: chords per bar, played with a metronome. Filler strums don't count as mistakes, and a capo is handled for you (tab and chord names stay relative to the capo). Write your own in a simple text format.
 - **Legato detection**: hammer-ons, pull-offs and slides are caught even without a pick attack.
