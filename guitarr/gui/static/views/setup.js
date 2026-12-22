@@ -1,22 +1,22 @@
 // First-run setup: pick the guitar input (with a live level meter), tune, and start playing.
 import { t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, instrument, markOnboarded, noteName, toast } from "../lib/ui.js";
+import { bindLevelChoices, levelChoicesHtml } from "../lib/level.js";
 import { icon } from "../lib/icons.js";
 import { levelVerdict, meterHtml, openInput, setMeter } from "../lib/input.js";
 import { browserInputs, chooseInput, chosenInput } from "../lib/browser-input.js";
 
 // open strings of your tuning, lowest first: [midi, string number, name]
 const openStrings = () => instrument.strings.map((m, i) => [m, i + 1, noteName(m)]).reverse();
-const STEPS = ["welcome", "input", "tune", "done"];
+const STEPS = ["welcome", "level", "input", "tune", "done"];
 
 
 let root = null, input = null, retry = null;
 
 export async function mount(el, { params }) {
   root = el;
-  let [dv, cfg, course] = await Promise.all([
-    api("/api/devices").catch(() => ({ inputs: [], outputs: [] })), api("/api/config"), api("/api/course")]);
-  const firstLesson = course.levels[0] && course.levels[0].lessons[0];
+  let [dv, cfg] = await Promise.all([
+    api("/api/devices").catch(() => ({ inputs: [], outputs: [] })), api("/api/config")]);
   // web service: this browser's inputs, and the choice is kept in this browser
   const chosen = dv.browser ? chosenInput() : null;
   if (dv.browser) {
@@ -41,6 +41,7 @@ export async function mount(el, { params }) {
 
   function render() {
     if (st.step === "welcome") return welcome();
+    if (st.step === "level") return level();
     if (st.step === "input") return pickInput();
     if (st.step === "tune") return tune();
     return done();
@@ -56,8 +57,17 @@ export async function mount(el, { params }) {
       </ul>
       <div class="setup-actions"><button class="btn ghost" id="skip">${esc(t("setup.skip_all"))}</button>
         <button class="btn primary" id="next">${esc(t("setup.lets_go"))} →</button></div>`);
-    $("#next", el).onclick = () => go("input");
+    $("#next", el).onclick = () => go("level");
     $("#skip", el).onclick = () => { markOnboarded(); location.hash = "#/home"; };
+  }
+
+  function level() {
+    frame(`<h1>${esc(t("experience.title"))}</h1><p class="lead">${esc(t("experience.lead"))}</p>${levelChoicesHtml()}
+      <div class="setup-actions"><button class="btn ghost" id="back">← ${esc(t("common.back"))}</button>
+        <button class="btn ghost" id="skip">${esc(t("experience.skip"))}</button></div>`);
+    bindLevelChoices(el, () => { if (root === el) go("input"); });
+    $("#back", el).onclick = () => go("welcome");
+    $("#skip", el).onclick = () => go("input");
   }
 
   function pickInput() {
@@ -85,7 +95,7 @@ export async function mount(el, { params }) {
         <button class="btn primary" id="next" ${devs.length ? "" : "disabled"}>${esc(t("setup.use_input"))} →</button></div>`);
     $$(".dev", el).forEach(b => b.onclick = () => { st.device = dv.browser ? b.dataset.i : +b.dataset.i; st.channel = 1; close(); pickInput(); });
     $$("#ch button", el).forEach(b => b.onclick = () => { st.channel = +b.dataset.c; close(); pickInput(); });
-    $("#back", el).onclick = () => go("welcome");
+    $("#back", el).onclick = () => go("level");
     $("#nogtr", el).onclick = () => markOnboarded();
     $("#next", el).onclick = async () => {
       if (dv.browser) {
@@ -142,8 +152,11 @@ export async function mount(el, { params }) {
     });
   }
 
-  function done() {
+  async function done() {
     markOnboarded();
+    const course = await api("/api/course").catch(() => ({}));       // where the course starts for what you play
+    if (root !== el || st.step !== "done") return;
+    const firstLesson = course.next;
     const lt = firstLesson && tc(`lessons.${firstLesson.id}.title`, firstLesson.title);
     frame(`<div class="done-mark">${icon("check", 34)}</div>
       <h1>${esc(t("setup.done_title"))}</h1>

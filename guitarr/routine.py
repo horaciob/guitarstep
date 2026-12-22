@@ -20,6 +20,9 @@ CHART_MIN = 8
 DRILL_MIN = 2
 WARMUP_MIN = 3
 MAX_REVIEWS = 3
+# by stage (placement.stage): the warm-up drills someone who already plays starts with, and a change worth a minute
+WARMUP_LEVEL = {1: 1, 2: 2, 3: 4}
+DRILL_PAIR = {1: ["Em", "Am"], 2: ["G", "C"], 3: ["F", "Bm"]}
 
 
 def _seed_reviews(d: dict, today: date) -> bool:
@@ -67,7 +70,7 @@ def build(today: date | None = None) -> dict:
 
     add("tune", "tune", TUNE_MIN, "#/tuner", "tune" in checked, "technique")
     # the daily warm-up: one short drill of your level, graded by the listener
-    w = warmup.today_plan(today, progress.level(d["xp"])["level"])
+    w = warmup.today_plan(today, max(progress.level(d["xp"])["level"], WARMUP_LEVEL[placement.stage(d)]))
     add("warmup", "warmup", WARMUP_MIN, "#/tools?tab=warmup", any(v.get("day") == t for v in d.get("warmup", {}).values()),
         "technique", drill=w["drill"], key=w["key"])
 
@@ -145,7 +148,13 @@ def build(today: date | None = None) -> dict:
         played = {c["id"]: history.load_sessions(history.song_id(f"chart:{c['id']}")) for c in fit}
         today_chart = next((c for c in fit if _played_today(history.song_id(f"chart:{c['id']}"), t)), None)
         last = lambda c: (played[c["id"]][-1].get("date") or "") if played[c["id"]] else ""
-        pick = today_chart or min(fit, key=lambda c: (last(c), c.get("level") or 0))
+        start = next((lvl["number"] for lvl in catalog.course()["levels"] if lvl["id"] == d.get("start_level")), 1)
+
+        def order(c):              # charts below where you started come last, the closest ones first
+            lv = c.get("level") or 1
+            return (last(c), 1, -lv) if lv < start else (last(c), 0, lv)
+
+        pick = today_chart or min(fit, key=order)
         add(f"chart:{pick['id']}", "chart", CHART_MIN, f"#/practice?chart={pick['id']}", today_chart is not None,
             "repertoire", chart=pick["id"], title=pick["title"])
 
@@ -155,7 +164,7 @@ def build(today: date | None = None) -> dict:
     elif d["drills"]:
         pair = min(d["drills"].items(), key=lambda kv: kv[1])[0].split("-")
     else:
-        pair = ["Em", "Am"]
+        pair = DRILL_PAIR[placement.stage(d)]
     pk = "-".join(pair)
     add(f"drill:{pk}", "drill", DRILL_MIN, f"#/tools?tab=drill&pair={quote(pk, safe='')}", d["drill_days"].get(pk) == t,
         "technique", chords=pair)

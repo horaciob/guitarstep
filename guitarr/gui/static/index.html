@@ -298,6 +298,18 @@
         <p class="small" id="iStatus" aria-live="polite"></p>
       </div>
       <div class="panel">
+        <h2 data-i18n="wording.title">Your level and the words we use</h2>
+        <label class="field"><span data-i18n="wording.choose">How technical the texts are</span>
+          <select id="wChoice">
+            <option value="" data-i18n="wording.auto">Follow my progress</option>
+            <option value="1" data-i18n="wording.s1">Plain words</option>
+            <option value="2" data-i18n="wording.s2">Musicians' words</option>
+            <option value="3" data-i18n="wording.s3">The full terms</option>
+          </select></label>
+        <p class="small" id="wStatus" aria-live="polite"></p>
+        <button class="btn small" id="wLevel" data-i18n="wording.change_level">Change my level</button>
+      </div>
+      <div class="panel">
         <h2 data-i18n="settings.calibrate_title">Calibrate latency</h2>
         <p class="muted" data-i18n="settings.calibrate_why">Sound takes a moment to reach the computer. Measuring that moment once makes “early” and “late” fair.</p>
         <div id="latStatus" class="lat-status" aria-live="polite"></div>

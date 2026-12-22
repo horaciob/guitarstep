@@ -536,17 +536,38 @@ def placement_get():
 
 @router.post("/api/placement")
 def placement_set(body: dict):
-    """Saves where to start, from the yes/no answers (or `reset` to start from the beginning)."""
+    """Saves where to start, from the yes/no answers, from one answer about what you
+    already play (`experience`), or `reset` to start from the beginning."""
     from .. import placement
     if body.get("reset"):
         start = None
+    elif "experience" in body:
+        if body["experience"] not in list(placement.EXPERIENCE):
+            fail(400, "bad_experience", "Pick what you already play")
+        start = placement.EXPERIENCE[body["experience"]]
     else:
         answers = body.get("answers")
         if not isinstance(answers, list) or not answers or not all(isinstance(a, bool) for a in answers):
             fail(400, "bad_answers", "Answer yes or no to each skill")
         start = placement.start_from(answers[:len(placement.LEVELS)])
     progress.set_start_level(start)
-    return dict(start_level=start)
+    return dict(start_level=start, wording=placement.wording(progress.get()))
+
+
+@router.get("/api/wording")
+def wording_get():
+    """How technical the texts are for you (placement.wording)."""
+    from .. import placement
+    return placement.wording(progress.get())
+
+
+@router.put("/api/wording")
+def wording_set(body: dict):
+    choice = body.get("choice")
+    if choice is not None and (isinstance(choice, bool) or choice not in (1, 2, 3)):
+        fail(400, "bad_wording", "Pick one of the options")
+    progress.set_wording(choice)
+    return wording_get()
 
 
 @router.get("/api/skills")
@@ -572,7 +593,7 @@ def api_report_week():
 
 @router.get("/api/progress")
 def api_progress():
-    return progress.get()
+    return dict(progress.get(), wording=wording_get())
 
 
 @router.post("/api/progress/chord")

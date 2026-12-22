@@ -1507,3 +1507,6 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 .gl .lesson-head + .first-action { margin-bottom: 14px; }
 @media (max-width: 700px) { .gl .song-tone { display: flex; } .gl .song-tone select { flex: 1 1 100%; width: 100%; } }
 @media (min-width: 901px) { body.nav-dock .gl-toast { bottom: 90px; } }
+.level-choices { display: grid; gap: 10px; margin: 14px 0; } .gl .level-choices { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } .gl .level-choices .choice, dialog.placement .choice { color: var(--text); font: inherit; }
+.gl .new-words { border-color: var(--gl-accent); margin-bottom: 14px; } .gl .new-words dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 20px; margin: 12px 0 16px; }
+.gl .new-words dt { font-weight: 700; } .gl .new-words dd { margin: 2px 0 0; color: var(--muted); font-size: 13px; }

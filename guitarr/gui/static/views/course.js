@@ -1,6 +1,7 @@
 // Course: levels → lessons. Every lesson is passed by playing its exercises.
 import { t, tc } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, api, esc, toast } from "../lib/ui.js";
+import { saveLevel, skillsDialog } from "../lib/level.js";
 
 export async function mount(el) {
   const r = await api("/api/course");
@@ -45,51 +46,12 @@ export async function mount(el) {
         </div></details>
       </section>`;
     }).join("")}`;
-  $("#plOpen", el).onclick = () => placementDialog(el);
+  $("#plOpen", el).onclick = () => skillsDialog(() => mount(el), t("placement.done"));
   const reset = $("#plReset", el);
-  if (reset) reset.onclick = async () => { try { await api("/api/placement", { json: { reset: true } }); mount(el); } catch (e) { toast(e.message); } };
+  if (reset) reset.onclick = async () => { try { await saveLevel({ reset: true }); mount(el); } catch (e) { toast(e.message); } };
 }
 
 const levelName = (r, id) => {
   const lv = r.levels.find(l => l.id === id);
   return lv ? `${lv.number} · ${tc(`levels.${lv.id}.title`, lv.title)}` : id;
 };
-
-/** One skill per level, yes or no: the first "no" is where you start. */
-async function placementDialog(el) {
-  let p;
-  try { p = await api("/api/placement"); } catch (e) { return toast(e.message); }
-  const dlg = document.createElement("dialog");
-  dlg.className = "placement";
-  document.body.appendChild(dlg);
-  const answers = [];
-  const close = () => { dlg.close(); dlg.remove(); };
-  const ask = () => {
-    const k = answers.length, lv = p.levels[k];
-    if (k === p.levels.length || answers.includes(false)) return finish();
-    dlg.innerHTML = `<form method="dialog" class="dlg-head"><h2>${esc(t("placement.title"))}</h2><button class="btn ghost small" value="x" aria-label="${esc(t("placement.close"))}">✕</button></form>
-      <p class="muted small">${esc(t("placement.step", { k: k + 1, n: p.levels.length }))}</p>
-      <p class="placement-q">${esc(t(`placement.skill_${lv.id}`))}</p>
-      <div class="row center"><button class="btn primary" data-a="1">${esc(t("placement.yes"))}</button>
-        <button class="btn" data-a="0">${esc(t("placement.no"))}</button>
-        ${k ? `<button class="btn ghost small" data-back>${esc(t("placement.back"))}</button>` : ""}</div>`;
-    $$("[data-a]", dlg).forEach(b => b.onclick = () => { answers.push(b.dataset.a === "1"); ask(); });
-    const back = $("[data-back]", dlg);
-    if (back) back.onclick = () => { answers.pop(); ask(); };
-    $("form", dlg).onsubmit = close;
-    $("[data-a]", dlg).focus();
-  };
-  const finish = async () => {
-    let r;
-    try { r = await api("/api/placement", { json: { answers } }); } catch (e) { close(); return toast(e.message); }
-    const lv = p.levels.find(l => l.id === r.start_level);
-    dlg.innerHTML = `<form method="dialog" class="dlg-head"><h2>${esc(t("placement.title"))}</h2></form>
-      <p class="placement-q">${esc(lv ? t("placement.result", { level: `${lv.number} · ${tc(`levels.${lv.id}.title`, lv.title)}` }) : t("placement.result_start"))}</p>
-      <p class="muted small">${esc(t("placement.result_hint"))}</p>
-      <div class="row center"><button class="btn primary" id="plDone">${esc(t("placement.done"))}</button></div>`;
-    $("#plDone", dlg).onclick = () => { close(); mount(el); };
-  };
-  ask();
-  dlg.showModal();
-  dlg.addEventListener("cancel", close);
-}

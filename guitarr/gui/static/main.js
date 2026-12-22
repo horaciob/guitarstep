@@ -1,7 +1,8 @@
 // Hash router, sidebar (progress + audio input) and language switcher.
-import { applyDom, initI18n, lang, LANGS, setLang, t } from "./lib/i18n.js";
+import { applyDom, initI18n, lang, LANGS, setLang, setStage, t } from "./lib/i18n.js";
 
-await initI18n();
+const [wording] = await Promise.all([fetch("/api/wording").then(r => r.ok ? r.json() : null).catch(() => null), initI18n()]);
+if (wording) setStage(wording.stage);
 applyDom();
 
 // web service: the songs kept in this browser go to the server before any page asks for them
@@ -141,6 +142,7 @@ async function refreshProgress() {
   try {
     const p = await api("/api/progress");
     const lv = p.level;
+    setStage(p.wording.stage);                       // you may have moved up a stage
     $("#railProgress").innerHTML = `<b>${esc(t("level.label", { n: lv.level }))}</b> · ${esc(t(`level.title_${lv.level}`))}
       <div class="bar"><i style="width:${Math.round(lv.progress * 100)}%"></i></div>
       <span class="muted">${p.xp} XP · 🔥 ${esc(t("common.days", { count: p.streak }))}${p.practiced_today ? " ✓" : ""}</span>`;

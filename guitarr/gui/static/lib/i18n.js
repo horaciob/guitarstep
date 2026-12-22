@@ -11,6 +11,21 @@ function savedLang() {
   try { return localStorage.getItem(KEY); } catch { return null; }
 }
 
+// How technical the texts are (placement.wording on the server): 1 plain words, 2 musicians' words, 3 the full terms.
+// A key may have a variant per stage, `key_s2` and `key_s3`; without one, the text of the stage before is used.
+let stage = 1;
+
+const staged = key => stage > 2 ? [`${key}_s3`, `${key}_s2`, key] : stage > 1 ? [`${key}_s2`, key] : key;
+
+/** Changes the stage, and the static texts that have a variant (the rest keep what the app wrote in them). */
+export function setStage(n) {
+  if (n === stage || ![1, 2, 3].includes(n)) return;
+  stage = n;
+  const varies = k => i18next.exists(`${k}_s2`) || i18next.exists(`${k}_s3`);
+  document.querySelectorAll("[data-i18n]").forEach(el => { if (varies(el.dataset.i18n)) el.textContent = t(el.dataset.i18n); });
+  window.dispatchEvent(new CustomEvent("guitarr:wording"));
+}
+
 export async function initI18n() {
   const lng = LANGS[savedLang()] ? savedLang() : "en";
   const load = async l => (await fetch(`/static/locales/${l}.json`)).json();
@@ -27,7 +42,7 @@ export async function initI18n() {
   return i18next;
 }
 
-export const t = (key, opts) => i18next.t(key, opts);
+export const t = (key, opts) => i18next.t(staged(key), opts);
 export const lang = () => i18next.language || "en";
 
 export function setLang(l) {

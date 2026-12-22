@@ -1,6 +1,7 @@
 // Home: your level, streak, what's next and what you did lately.
-import { eventText, lang, t, tc } from "../lib/i18n.js";
+import { eventText, lang, setStage, t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { levelDialog } from "../lib/level.js";
 import { say } from "../lib/answer.js";
 import { fmtHM, ring, weekStrip } from "../lib/plan.js";
 
@@ -39,6 +40,26 @@ function nextHtml(r) {
       <small class="muted">${esc(t(k ? "today.next_label" : "today.first_label", { k: k + 1, n: r.steps.length }))} · ${s.minutes} min</small>
       <h2 id="nextTitle">${esc(stepTitle(s))}</h2><p>${esc(t(`today.how_${s.kind}`))}</p></div>
     <a class="btn primary big" href="${esc(s.route)}">${esc(t(`today.start_${s.kind}`, { defaultValue: t("today.start") }))}</a></section>`;
+}
+
+/** Once: what you play (if we don't know), or that the texts are getting more technical, and the words that come in. */
+function wordingHtml(w) {
+  if (w.ask) return `<div class="callout"><span>${esc(t("experience.ask"))}</span><button class="btn small" id="askLevel">${esc(t("experience.answer"))}</button></div>`;
+  if (!w.new) return "";
+  return `<section class="panel new-words"><h2>${esc(t("wording.up_title"))}</h2><p>${esc(t(`wording.up_${w.auto}`))}</p>
+    <dl>${WORDS[w.auto].map(k => `<div><dt>${esc(t(`wording.w_${k}`))}</dt><dd>${esc(t(`wording.w_${k}_is`))}</dd></div>`).join("")}</dl>
+    <div class="row left wrap"><button class="btn primary" data-wording="">${esc(t("wording.got_it"))}</button>
+      <button class="btn ghost" data-wording="${w.auto - 1}">${esc(t("wording.keep_simple"))}</button></div></section>`;
+}
+const WORDS = { 2: ["tempo", "ms", "passage", "interval"], 3: ["attack", "cents", "fingering", "voicing"] };
+
+function bindWording(el) {
+  const ask = $("#askLevel", el);
+  if (ask) ask.onclick = () => levelDialog(() => { if (el.isConnected) mount(el); });
+  $$("[data-wording]", el).forEach(b => b.onclick = async () => {
+    try { setStage((await api("/api/wording", { method: "PUT", json: { choice: b.dataset.wording ? +b.dataset.wording : null } })).stage); mount(el); }
+    catch (e) { toast(e.message); }
+  });
 }
 
 function todayHtml(r) {
@@ -106,6 +127,7 @@ export async function mount(el) {
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t(p.practiced_today ? "home.title_done" : "home.title"))}</h1>
       <p class="muted">${esc(p.streak ? t("home.streak_line", { count: p.streak }) : t("home.no_streak"))}</p></div>
+    ${wordingHtml(p.wording)}
     ${today ? `<div class="today-plan" id="todayPlan">${todayHtml(today)}</div>` : ""}
         ${course.next && !(today && today.steps.some(x => x.kind === "lesson")) ? `<a class="callout" href="#/lesson/${encodeURIComponent(course.next.id)}"><span>${t("home.next_lesson_html", { title: esc(tc(`lessons.${course.next.id}.title`, course.next.title)), interpolation: { escapeValue: false } })}</span><span class="btn small primary">${esc(t("home.go"))}</span></a>` : ""}
         ${weak ? `<a class="callout" href="#/history"><span>${t("home.weak_html", { song: esc(weak.h.reference.name || weak.h.id), bars: weak.bars.join(" & "), interpolation: { escapeValue: false } })}</span><span class="btn small">${esc(t("home.see"))}</span></a>` : ""}
@@ -158,6 +180,7 @@ export async function mount(el) {
       </div></div>
     </details>`;
   bindToday(el);
+  bindWording(el);
 }
 
 /** What a skill value was made from, in words ("12 of 40 exercises · best ear score 85%"). */

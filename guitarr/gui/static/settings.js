@@ -1,7 +1,8 @@
 /* guitarr — Settings: audio input and output (this browser's, as a web service), the level and gate test,
    latency, instrument, reminder, where each setting comes from, and your data (backup, recorded takes).
    app.js shows it (loadSettings) as one of the listening views. */
-import { t } from "./lib/i18n.js";
+import { setStage, t } from "./lib/i18n.js";
+import { levelDialog } from "./lib/level.js";
 import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
 import { browserInputs, chooseInput, chosenInput, isService, lastInputName, startCalibration } from "./lib/browser-input.js";
 import { $, api, esc, instrument, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
@@ -24,6 +25,21 @@ async function loadInstrumentPanel() {
   $("#iTabOrder").value = inst.tab_low_on_top === false ? "high" : "low";
   $("#iTuning").disabled = $("#iLefty").disabled = $("#iTabOrder").disabled = false;
 }
+// ------------------------------------------------------------------ your level and how technical the texts are
+function showWording(w) {
+  $("#wChoice").value = w.choice ?? "";
+  $("#wStatus").textContent = t("wording.now", { name: t(`wording.s${w.stage}`) });
+}
+const loadWording = () => api("/api/wording").then(showWording).catch(() => {});
+$("#wChoice").addEventListener("change", async () => {
+  try {
+    const w = await api("/api/wording", { method: "PUT", json: { choice: +$("#wChoice").value || null } });
+    setStage(w.stage);
+    showWording(w);
+  } catch (e) { $("#wStatus").textContent = e.message; }
+});
+$("#wLevel").addEventListener("click", () => levelDialog(loadWording));
+
 // saves run one after another, and the status says "Saving…" until the last one is done
 let instSaving = Promise.resolve(), instPending = 0;
 function saveInstrument() {
@@ -102,6 +118,7 @@ export async function loadSettings() {
   loadReminder();
   loadTakesUsage();
   loadInstrumentPanel();
+  loadWording();
   loadSources();
   loadLatency();
   let [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);

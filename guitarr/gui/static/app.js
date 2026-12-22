@@ -300,6 +300,10 @@ function showWhat() {
 }
 
 // ------------------------------------------------------------------ mode / options
+window.addEventListener("guitarr:wording", () => {       // the two hints written from here
+  $("#pModeHint").textContent = t(`practice.${App.mode}_hint`);
+  if (App.preview) renderBars();
+});
 function setMode(m) {
   App.mode = m;
   $$("#pMode button").forEach(b => {

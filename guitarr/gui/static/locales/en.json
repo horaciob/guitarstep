@@ -44,8 +44,10 @@
   },
   "timing": {
    "on_time": "on time",
-   "late": "{{ms}} ms late",
-   "early": "{{ms}} ms early"
+   "late": "a little late",
+   "early": "a little early",
+   "late_s2": "{{ms}} ms late",
+   "early_s2": "{{ms}} ms early"
   },
   "interval": {
    "root": "root",
@@ -63,24 +65,34 @@
   },
   "detail": {
    "legato": "legato",
-   "by_chroma": "(by chroma)",
-   "chord_ok": "chord ok ({{sim}})",
-   "chord_ok_unheard": "chord ok ({{sim}}, {{notes}} not heard)",
-   "chord_wrong": "chord: {{parts}} ({{sim}})",
-   "missing_note": "missing {{note}} ({{interval}})",
+   "by_chroma": "the note is right",
+   "chord_ok": "the chord sounded right",
+   "chord_ok_unheard": "the chord sounded right, though I didn't hear {{notes}}",
+   "chord_wrong": "chord: {{parts}}",
+   "missing_note": "missing {{note}}",
    "extra_note": "extra {{note}}",
    "heard": "heard {{notes}}",
-   "octave": "heard {{note}} (another octave)",
+   "octave": "heard {{note}}: the same note, but higher or lower",
    "wrong_note": "played {{note}}",
    "unclear": "couldn't tell the note: {{heard}}",
    "missed": "didn't sound",
    "skipped": "skipped",
    "skipped_before": "skipped (before: {{before}})",
-   "bend_ok": "held, {{cents}} cents, wobble {{wobble}}",
-   "bend_flat": "bend fell short ({{cents}} cents flat)",
-   "bend_sharp": "bend went too far ({{cents}} cents sharp)",
+   "bend_ok": "the note got there and you held it",
+   "bend_flat": "the bend fell short: push the string a little further",
+   "bend_sharp": "the bend went too far: push the string a little less",
    "bend_short": "reached it, but held only {{held}} s",
-   "bend_vib": "held, {{cents}} cents, vibrato {{width}} cents at {{rate}} Hz"
+   "bend_vib": "held, with vibrato",
+   "chord_ok_s3": "chord ok ({{sim}})",
+   "chord_ok_unheard_s3": "chord ok ({{sim}}, {{notes}} not heard)",
+   "chord_wrong_s3": "chord: {{parts}} ({{sim}})",
+   "missing_note_s2": "missing {{note}} ({{interval}})",
+   "octave_s2": "heard {{note}} (another octave)",
+   "bend_ok_s2": "held, {{cents}} cents, wobble {{wobble}}",
+   "bend_flat_s2": "bend fell short ({{cents}} cents flat)",
+   "bend_sharp_s2": "bend went too far ({{cents}} cents sharp)",
+   "bend_vib_s2": "held, {{cents}} cents, vibrato {{width}} cents at {{rate}} Hz",
+   "by_chroma_s3": "(by chroma)"
   },
   "msg": {
    "wrong": "{{detail}} — expected {{label}}",
@@ -196,7 +208,9 @@
    "not_admin": "Only admins can do that.",
    "block_self": "You can't block your own account.",
    "no_user": "No such account.",
-   "blocked": "This account is blocked."
+   "blocked": "This account is blocked.",
+   "bad_experience": "Pick one of the options.",
+   "bad_wording": "Pick one of the options."
   },
   "practice": {
    "session_lost": "The session was cut off (the server restarted): your settings are still here, press Start to play again",
@@ -300,7 +314,19 @@
    "tab_help_bars": "The <b>shadow</b> after a number is how long it rings. <b>1 2 3 4</b> are the beats you count; the vertical lines separate the bars.",
    "tab_help_stack": "Numbers <b>one above the other</b> are played together.",
    "wait_hint": "The tab waits for you: it doesn't move on until the note sounds right. Best for learning something new.",
-   "tempo_hint": "The tab keeps moving, like the song. I tell you if the note was right and if it was on time."
+   "tempo_hint": "The tab keeps moving, like the song. I tell you if the note was right and if it was on time.",
+   "subtitle_s2": "Pick a song, listen and play it: I grade every note and whether it was in time.",
+   "subtitle_s3": "Pick a song and play it: pitch, attack and timing are graded note by note.",
+   "wait_hint_s2": "The tab waits for each note, with no tempo. Use it to work out a passage before adding speed.",
+   "wait_hint_s3": "No tempo: only pitch is graded. Use it to settle the fingering.",
+   "tempo_hint_s2": "The tab moves at the tempo you choose. The note and your timing are graded: how many ms early or late you are.",
+   "tempo_hint_s3": "Fixed tempo: pitch and attack are graded against the click, in ms.",
+   "bars_hint_s2": "A hard passage? Click a bar, or drag over several, to practice just that passage.",
+   "speed_s2": "Tempo",
+   "speed_label_s2": "tempo",
+   "trainer_s2": "Tempo trainer: goes up when it goes well",
+   "loop_s2": "Loop",
+   "your_tuning_s3": "Intonation (offset in cents)"
   },
   "report": {
    "title": "Result",
@@ -352,7 +378,14 @@
    "do_tempo": "Play it with the metronome",
    "again": "Play again",
    "more": "See all the details",
-   "check_signal": "Check that I can hear you"
+   "check_signal": "Check that I can hear you",
+   "v_slow_s2": "Not yet: isolate the passage",
+   "next_bar_s2": "The weakest passage is bar {{from}}. Isolate it, lower the tempo, then join it back to the rest.",
+   "next_bars_s2": "The weakest passage is bars {{from}} to {{to}}. Isolate them, lower the tempo, then join them back to the rest.",
+   "next_tempo_s2": "The notes are there. Now work on the timing, with the metronome.",
+   "next_none_s2": "No mistakes. Raise the tempo by 5 or 10%, or move on to another passage.",
+   "do_bar_s2": "Isolate bar {{from}} at a lower tempo",
+   "do_bars_s2": "Isolate bars {{from}}–{{to}} at a lower tempo"
   },
   "analyze": {
    "title": "Analyze a take",
@@ -479,7 +512,10 @@
    "below_gate": "Your playing is below the noise gate: lower the gate or raise the gain.",
    "signal_check": "Check my signal",
    "calibrate_why": "Sound takes a moment to reach the computer. Measure it once and the “early” and “late” I give you with the metronome are fair. You don't need it to play at your pace.",
-   "calibrate_how": "Measure it now (2 minutes)"
+   "calibrate_how": "Measure it now (2 minutes)",
+   "calibrate_title_s2": "Latency",
+   "calibrate_why_s2": "Latency is the time sound takes to reach the computer. Measure it once and the ms I give you with the metronome are real.",
+   "calibrate_why_s3": "Round-trip latency: click output, converters and buffers. It's subtracted from each attack before your timing is computed."
   },
   "home": {
    "title": "Shall we play a little?",
@@ -890,7 +926,8 @@
    "signal_check": "Check my signal",
    "signal_check_hint": "recommended for electric guitars",
    "latency": "Measure your timing delay",
-   "latency_hint": "One minute in Settings: makes \"early\" and \"late\" exact"
+   "latency_hint": "One minute in Settings: makes \"early\" and \"late\" exact",
+   "step_level": "Your level"
   },
   "rig": {
    "title": "Amp & effects",
@@ -1948,7 +1985,12 @@
    "how_review_exercise": "You passed it once. A short review now keeps it from fading.",
    "how_bars": "These bars gave you the most trouble. Play them alone, and slowly.",
    "how_queued": "The part you saved for today.",
-   "how_weak": "Short questions on what you missed lately."
+   "how_weak": "Short questions on what you missed lately.",
+   "how_tune_s2": "Tune before you play, string by string. When you finish, tick “Done?” below.",
+   "how_warmup_s2": "Short technique with the metronome. The tempo goes up when it's clean.",
+   "how_chart_s2": "A progression with the metronome. The first strum of each bar is graded.",
+   "how_drill_s2": "One minute between two chords. Clean changes count; try to beat your best.",
+   "how_bars_s2": "Your weakest bars. Isolate them, lower the tempo, and raise it once they're clean."
   },
   "reminder": {
    "title": "Daily reminder",
@@ -3391,6 +3433,53 @@
    "block_q": "Block this account? It's signed out and can't sign in.",
    "actions": "Actions",
    "space_col": "Space"
+  },
+  "experience": {
+   "title": "How much do you play today?",
+   "lead": "This decides where you start and which words I use. There's no wrong answer, and you can change it any time.",
+   "new": "I'm just starting",
+   "new_hint": "I've never played, or barely.",
+   "chords": "I know a few chords",
+   "chords_hint": "Two or three work, but I get stuck changing.",
+   "songs": "I play songs",
+   "songs_hint": "I change between open chords in time and strum steadily.",
+   "advanced": "I've played for a while",
+   "advanced_hint": "Barre chords, the pentatonic scale, bends, fingerpicking.",
+   "unsure": "I'm not sure: ask me a few questions",
+   "skip": "Skip this question",
+   "ask": "Do you already play? Tell me and we'll start from there.",
+   "answer": "Tell my level"
+  },
+  "wording": {
+   "title": "Your level and the words I use",
+   "choose": "How technical the texts are",
+   "auto": "Follow my progress",
+   "s1": "Plain words",
+   "s2": "Musicians' words",
+   "s3": "Full technical terms",
+   "now": "Right now: {{name}}.",
+   "change_level": "Change my level",
+   "up_title": "You've moved up: some new words",
+   "up_2": "You change chords and keep a rhythm now. From here on I'll talk a bit more like musicians do. These are the ones you'll see most:",
+   "up_3": "You have a solid base now. From here on I use the technical terms, with the full numbers. These are the ones you'll see most:",
+   "got_it": "Got it",
+   "keep_simple": "Keep it the way it was",
+   "w_tempo": "Tempo",
+   "w_tempo_is": "How fast the song goes. It's measured in BPM: beats per minute.",
+   "w_ms": "Milliseconds (ms)",
+   "w_ms_is": "How early or late you are. 1000 ms is one second; under 30 it sounds in time.",
+   "w_passage": "Passage",
+   "w_passage_is": "A small piece of the song, a few bars long.",
+   "w_interval": "Interval",
+   "w_interval_is": "The distance between two notes: third, fifth… It tells what each note does in a chord.",
+   "w_attack": "Attack",
+   "w_attack_is": "The instant a note starts to sound. Your timing is measured from it.",
+   "w_cents": "Cents",
+   "w_cents_is": "The fine unit of tuning: 100 cents are a half step, that is, one fret.",
+   "w_fingering": "Fingering",
+   "w_fingering_is": "Which finger plays each note.",
+   "w_voicing": "Voicing",
+   "w_voicing_is": "How a chord's notes are spread out: one chord can have several."
   }
  },
  "content": {}

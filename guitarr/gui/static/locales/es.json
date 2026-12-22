@@ -44,8 +44,10 @@
   },
   "timing": {
    "on_time": "a tiempo",
-   "late": "{{ms}} ms tarde",
-   "early": "{{ms}} ms adelantado"
+   "late": "un poco tarde",
+   "early": "un poco antes de tiempo",
+   "late_s2": "{{ms}} ms tarde",
+   "early_s2": "{{ms}} ms adelantado"
   },
   "interval": {
    "root": "tónica",
@@ -63,24 +65,34 @@
   },
   "detail": {
    "legato": "legato",
-   "by_chroma": "(por croma)",
-   "chord_ok": "acorde ok ({{sim}})",
-   "chord_ok_unheard": "acorde ok ({{sim}}, no se escuchó {{notes}})",
-   "chord_wrong": "acorde: {{parts}} ({{sim}})",
-   "missing_note": "faltó {{note}} ({{interval}})",
+   "by_chroma": "la nota es correcta",
+   "chord_ok": "el acorde sonó bien",
+   "chord_ok_unheard": "el acorde sonó bien, aunque no escuché {{notes}}",
+   "chord_wrong": "acorde: {{parts}}",
+   "missing_note": "faltó {{note}}",
    "extra_note": "sobró {{note}}",
    "heard": "sonó {{notes}}",
-   "octave": "sonó {{note}} (otra octava)",
+   "octave": "sonó {{note}}: es la misma nota, pero más aguda o más grave",
    "wrong_note": "tocaste {{note}}",
    "unclear": "no se entendió la nota: {{heard}}",
    "missed": "no sonó",
    "skipped": "salteada",
    "skipped_before": "salteada (antes: {{before}})",
-   "bend_ok": "sostenido, {{cents}} cents, oscilación {{wobble}}",
-   "bend_flat": "el bend no llegó ({{cents}} cents abajo)",
-   "bend_sharp": "el bend se pasó ({{cents}} cents arriba)",
+   "bend_ok": "la nota llegó y la sostuviste",
+   "bend_flat": "el bend no llegó: empujá un poco más la cuerda",
+   "bend_sharp": "el bend se pasó: empujá un poco menos la cuerda",
    "bend_short": "llegaste, pero lo sostuviste solo {{held}} s",
-   "bend_vib": "sostenido, {{cents}} cents, vibrato de {{width}} cents a {{rate}} Hz"
+   "bend_vib": "sostenido, con vibrato",
+   "chord_ok_s3": "acorde ok ({{sim}})",
+   "chord_ok_unheard_s3": "acorde ok ({{sim}}, no se escuchó {{notes}})",
+   "chord_wrong_s3": "acorde: {{parts}} ({{sim}})",
+   "missing_note_s2": "faltó {{note}} ({{interval}})",
+   "octave_s2": "sonó {{note}} (otra octava)",
+   "bend_ok_s2": "sostenido, {{cents}} cents, oscilación {{wobble}}",
+   "bend_flat_s2": "el bend no llegó ({{cents}} cents abajo)",
+   "bend_sharp_s2": "el bend se pasó ({{cents}} cents arriba)",
+   "bend_vib_s2": "sostenido, {{cents}} cents, vibrato de {{width}} cents a {{rate}} Hz",
+   "by_chroma_s3": "(por croma)"
   },
   "msg": {
    "wrong": "{{detail}} — esperaba {{label}}",
@@ -196,7 +208,9 @@
    "not_admin": "Solo quienes administran pueden hacer eso.",
    "block_self": "No podés bloquear tu propia cuenta.",
    "no_user": "Esa cuenta no existe.",
-   "blocked": "Esta cuenta está bloqueada."
+   "blocked": "Esta cuenta está bloqueada.",
+   "bad_experience": "Elegí una de las opciones.",
+   "bad_wording": "Elegí una de las opciones."
   },
   "practice": {
    "session_lost": "La sesión se cortó (el servidor se reinició): tu configuración sigue acá, tocá Empezar para seguir",
@@ -300,7 +314,19 @@
    "tab_help_bars": "La <b>sombra</b> después del número es cuánto dura. <b>1 2 3 4</b> son los tiempos que contás; las líneas verticales separan los compases.",
    "tab_help_stack": "Los números <b>uno arriba del otro</b> se tocan juntos.",
    "wait_hint": "La tablatura te espera: no avanza hasta que la nota suena bien. Lo mejor para aprender algo nuevo.",
-   "tempo_hint": "La tablatura avanza sola, como la canción. Te digo si la nota fue la correcta y si llegaste a tiempo."
+   "tempo_hint": "La tablatura avanza sola, como la canción. Te digo si la nota fue la correcta y si llegaste a tiempo.",
+   "subtitle_s2": "Elegí un tema, escuchalo y tocalo: corrijo cada nota y si entraste a tiempo.",
+   "subtitle_s3": "Elegí un tema y tocalo: corrijo altura, ataque y timing, nota por nota.",
+   "wait_hint_s2": "La tablatura espera cada nota, sin tempo. Sirve para resolver un pasaje antes de sumarle velocidad.",
+   "wait_hint_s3": "Sin tempo: se corrige solo la altura. Usalo para fijar la digitación.",
+   "tempo_hint_s2": "La tablatura avanza al tempo que elijas. Se corrigen la nota y tu timing: cuántos ms te adelantás o te atrasás.",
+   "tempo_hint_s3": "Tempo fijo: se corrigen la altura y el ataque contra el clic, en ms.",
+   "bars_hint_s2": "¿Un pasaje difícil? Tocá un compás, o arrastrá sobre varios, para practicar solo ese pasaje.",
+   "speed_s2": "Tempo",
+   "speed_label_s2": "tempo",
+   "trainer_s2": "Entrenador de tempo: sube cuando sale bien",
+   "loop_s2": "Repetir en loop",
+   "your_tuning_s3": "Entonación (desvío en cents)"
   },
   "report": {
    "title": "Resultado",
@@ -352,7 +378,14 @@
    "do_tempo": "Tocarlo con metrónomo",
    "again": "Otra vez",
    "more": "Ver todos los detalles",
-   "check_signal": "Revisar que me llegue el sonido"
+   "check_signal": "Revisar que me llegue el sonido",
+   "v_slow_s2": "Todavía no: aislá el pasaje",
+   "next_bar_s2": "El pasaje más flojo es el compás {{from}}. Aislalo, bajá el tempo y después volvé a unirlo con el resto.",
+   "next_bars_s2": "El pasaje más flojo son los compases {{from}} a {{to}}. Aislalos, bajá el tempo y después volvé a unirlos con el resto.",
+   "next_tempo_s2": "Las notas están. Ahora trabajá el timing, con el metrónomo.",
+   "next_none_s2": "Sin errores. Subí el tempo un 5 o 10 %, o pasá a otro pasaje.",
+   "do_bar_s2": "Aislar el compás {{from}} a menor tempo",
+   "do_bars_s2": "Aislar los compases {{from}}–{{to}} a menor tempo"
   },
   "analyze": {
    "title": "Analizar una toma",
@@ -479,7 +512,10 @@
    "below_gate": "Lo que tocás queda debajo de la puerta de ruido: bajala o subí la ganancia.",
    "signal_check": "Chequear mi señal",
    "calibrate_why": "El sonido tarda un instante en llegar a la computadora. Si lo medís una vez, el “antes” y el “después” que te marco al tocar con metrónomo son justos. Para tocar a tu ritmo no hace falta.",
-   "calibrate_how": "Medirlo ahora (2 minutos)"
+   "calibrate_how": "Medirlo ahora (2 minutos)",
+   "calibrate_title_s2": "Latencia",
+   "calibrate_why_s2": "La latencia es lo que tarda el sonido en llegar a la computadora. Medila una vez y los ms que te marco con metrónomo son reales.",
+   "calibrate_why_s3": "Latencia de ida y vuelta: salida del clic, conversores y buffers. Se resta de cada ataque antes de calcular tu timing."
   },
   "home": {
    "title": "¿Tocamos un rato?",
@@ -890,7 +926,8 @@
    "signal_check": "Chequear mi señal",
    "signal_check_hint": "recomendado para guitarras eléctricas",
    "latency": "Medí la demora de tu equipo",
-   "latency_hint": "Un minuto en Ajustes: hace exactos el \"adelantado\" y el \"atrasado\""
+   "latency_hint": "Un minuto en Ajustes: hace exactos el \"adelantado\" y el \"atrasado\"",
+   "step_level": "Tu nivel"
   },
   "rig": {
    "title": "Ampli y efectos",
@@ -1948,7 +1985,12 @@
    "how_review_exercise": "Ya te salió una vez. Un repaso corto ahora hace que no se olvide.",
    "how_bars": "Son los compases que más te costaron. Tocalos solos y despacio.",
    "how_queued": "La parte que dejaste anotada para hoy.",
-   "how_weak": "Preguntas cortas sobre lo que fallaste hace poco."
+   "how_weak": "Preguntas cortas sobre lo que fallaste hace poco.",
+   "how_tune_s2": "Afiná antes de tocar, cuerda por cuerda. Al terminar, marcá “¿Listo?” acá abajo.",
+   "how_warmup_s2": "Técnica corta con metrónomo. El tempo sube cuando te sale limpio.",
+   "how_chart_s2": "Una progresión con metrónomo. Se corrige el primer rasguido de cada compás.",
+   "how_drill_s2": "Un minuto entre dos acordes. Se cuentan los cambios limpios; tratá de superar tu marca.",
+   "how_bars_s2": "Tus compases más flojos. Aislalos, bajá el tempo y subilo cuando salgan limpios."
   },
   "reminder": {
    "title": "Recordatorio diario",
@@ -3391,6 +3433,53 @@
    "block_q": "¿Bloquear esta cuenta? Se cierra su sesión y no puede volver a entrar.",
    "actions": "Acciones",
    "space_col": "Espacio"
+  },
+  "experience": {
+   "title": "¿Cuánto tocás hoy?",
+   "lead": "Con esto elijo por dónde empezás y qué palabras uso. No hay respuesta mala, y lo podés cambiar cuando quieras.",
+   "new": "Recién empiezo",
+   "new_hint": "Nunca toqué, o casi nada.",
+   "chords": "Sé algunos acordes",
+   "chords_hint": "Me salen dos o tres, pero me trabo al cambiar.",
+   "songs": "Toco canciones",
+   "songs_hint": "Cambio entre acordes abiertos a tiempo y rasgueo parejo.",
+   "advanced": "Toco hace rato",
+   "advanced_hint": "Cejillas, escala pentatónica, bends, punteo con dedos.",
+   "unsure": "No sé cuál soy: haceme unas preguntas",
+   "skip": "Saltear esta pregunta",
+   "ask": "¿Ya tocás algo? Contame y arrancamos desde ahí.",
+   "answer": "Decir mi nivel"
+  },
+  "wording": {
+   "title": "Tu nivel y las palabras que uso",
+   "choose": "Qué tan técnicos son los textos",
+   "auto": "Según mi avance",
+   "s1": "Palabras simples",
+   "s2": "Palabras de músico",
+   "s3": "Términos técnicos",
+   "now": "Ahora: {{name}}.",
+   "change_level": "Cambiar mi nivel",
+   "up_title": "Avanzaste: sumamos palabras nuevas",
+   "up_2": "Ya cambiás acordes y llevás el ritmo. Desde ahora te hablo un poco más como entre músicos. Estas son las que más vas a ver:",
+   "up_3": "Ya tenés una buena base. Desde ahora uso los términos técnicos, con los números completos. Estos son los que más vas a ver:",
+   "got_it": "Entendido",
+   "keep_simple": "Prefiero seguir como hasta ahora",
+   "w_tempo": "Tempo",
+   "w_tempo_is": "La velocidad de la canción. Se mide en BPM: tiempos por minuto.",
+   "w_ms": "Milisegundos (ms)",
+   "w_ms_is": "Cuánto te adelantás o te atrasás. 1000 ms son un segundo; con menos de 30 suena a tiempo.",
+   "w_passage": "Pasaje",
+   "w_passage_is": "Un pedacito de la canción, de unos pocos compases.",
+   "w_interval": "Intervalo",
+   "w_interval_is": "La distancia entre dos notas: tercera, quinta… Dice qué papel tiene cada nota en un acorde.",
+   "w_attack": "Ataque",
+   "w_attack_is": "El instante en que la nota empieza a sonar. Con eso se mide tu timing.",
+   "w_cents": "Cents",
+   "w_cents_is": "La unidad fina de la afinación: 100 cents son un semitono, o sea un traste.",
+   "w_fingering": "Digitación",
+   "w_fingering_is": "Qué dedo va en cada nota.",
+   "w_voicing": "Voicing",
+   "w_voicing_is": "Cómo se reparten las notas de un acorde: el mismo acorde puede tener varios."
   }
  },
  "content": {

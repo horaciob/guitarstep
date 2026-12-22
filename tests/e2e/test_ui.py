@@ -1285,6 +1285,45 @@ def test_placement_moves_where_the_course_continues(app_page):
     expect(app_page.locator(".placement-line")).not_to_contain_text("You start at")
 
 
+def test_setup_asks_your_level_and_the_words_follow(app_page):
+    go(app_page, "setup")
+    app_page.get_by_role("button", name="Let's go").click()
+    app_page.get_by_role("button", name="ask me a few questions").click()             # the finer way, and back
+    app_page.locator("dialog.placement").get_by_role("button", name="Not yet").click()
+    app_page.locator("dialog.placement").get_by_role("button", name="Continue").click()
+    expect(app_page.get_by_role("heading", name="Where does your guitar come in?")).to_be_visible()
+    app_page.locator("#back").click()
+    app_page.get_by_role("button", name="I play songs").click()
+    expect(app_page.get_by_role("heading", name="Where does your guitar come in?")).to_be_visible()
+    onboarded(app_page)
+    go(app_page, "practice")
+    expect(app_page.locator('[data-i18n="practice.subtitle"]')).to_contain_text("whether it was in time")
+    go(app_page, "settings")
+    expect(app_page.locator("#wStatus")).to_contain_text("Musicians' words")
+    app_page.locator("#wChoice").select_option("1")
+    expect(app_page.locator("#wStatus")).to_contain_text("Plain words")
+    go(app_page, "practice")
+    expect(app_page.locator('[data-i18n="practice.subtitle"]')).to_contain_text("which notes worked")
+
+
+def test_home_says_when_the_words_change(app_page):
+    from guitarr import catalog, progress
+    onboarded(app_page)
+    go(app_page, "home")
+    expect(app_page.locator("#askLevel")).to_be_visible()
+    d = progress._read()
+    d["lessons"] = [x["id"] for lv in catalog.course()["levels"][:3] for x in lv["lessons"]]
+    progress._write(d)
+    app_page.reload()
+    card = app_page.locator(".new-words")
+    expect(card).to_contain_text("BPM")
+    card.get_by_role("button", name="Got it").click()
+    expect(card).to_have_count(0)
+    app_page.reload()
+    expect(app_page.locator(".next-step")).to_be_visible()
+    expect(card).to_have_count(0)
+
+
 def test_paste_a_chord_sheet_into_the_chart_editor(app_page):
     onboarded(app_page)
     go(app_page, "chart/new")

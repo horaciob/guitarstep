@@ -49,6 +49,9 @@ def _empty() -> dict:
                 improv={},        # improvising → {backing: {best, last, day}}
                 neck={},          # neck game → {strings+accidentals-seconds: {best, last, day}}
                 start_level=None,  # where the placement says to start the course (a level id)
+                level_asked=False,  # you've told us what you already play
+                wording=None,     # how technical the texts are: 1, 2, 3, or None to follow your progress (placement.wording)
+                wording_seen=1,   # the last stage you were told about
                 weekly={},        # this week's challenges → {week: {counts: {award code: n}, done: [ids]}}
                 facts={},         # weak spots: facts you missed → {label, lesson, exercise, misses, step, due}
                 budget=None,      # minutes you chose for today's plan (15, 30, 60, 120)
@@ -567,7 +570,18 @@ def print_progress() -> None:
 
 
 def set_start_level(lid: str | None) -> None:
+    from . import placement
     with _lock:
         d = _read()
-        d["start_level"] = lid
+        d["start_level"], d["level_asked"] = lid, True
+        d["wording_seen"] = placement.stage(d)             # you just said it yourself: nothing to announce
+        _write(d)
+
+
+def set_wording(choice: int | None) -> None:
+    """How technical the texts are: 1–3, or None to follow your progress."""
+    from . import placement
+    with _lock:
+        d = _read()
+        d["wording"], d["wording_seen"] = choice, placement.stage(d)
         _write(d)
