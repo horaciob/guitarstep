@@ -417,7 +417,7 @@ body.is-setup #main { margin: 0 auto; max-width: 760px; padding-top: 48px; }
 .gl .mt-note.ok { color: var(--gl-ok); }
 .gl .mt-scale { position: relative; width: min(420px, 100%); height: 28px; border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--gl-err) 25%, transparent), transparent 40%, transparent 60%, color-mix(in srgb, var(--gl-err) 25%, transparent)); border: 1px solid var(--border); }
 .gl .mt-mid { position: absolute; left: calc(50% - 5%); width: 10%; top: 0; bottom: 0; background: color-mix(in srgb, var(--gl-ok) 25%, transparent); }
-.gl .mt-needle { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--gl-accent); transition: left .08s linear; }
+.gl .mt-needle { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--gl-accent); transition: left .16s ease-out; }
 .gl .mt-needle.ok { background: var(--gl-ok); }
 .gl .done-mark { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--gl-ok) 18%, transparent); color: var(--gl-ok); margin-bottom: 14px; }
 
@@ -1603,3 +1603,27 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 .gl .band-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; } .gl .band-mine .seg { margin: 0; flex-wrap: wrap; }
 body.is-live .band { display: none; }
 @media (max-width: 700px) { .gl .band-row { grid-template-columns: 1fr auto; padding: 6px 0; } .gl .band-line { grid-column: 1 / -1; grid-row: 2; } }
+
+/* ---------- motion: short, and none of it if the system asks for less. :where() keeps it below every other rule. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a, summary, input, select, .btn, .card, .chip) {
+    transition: color var(--t-fast), background-color var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast), transform var(--t-fast) var(--ease);
+  }
+  .gl .btn:active:not(:disabled) { transform: scale(.97); }
+  /* pages, the parts of Amp & effects, and the phone's menu */
+  .page-in, .gl-view:not([hidden]), [id^="rig-"]:not([hidden]) { animation: page-in var(--t-page) var(--ease); }
+  /* what a click opens (opacity only: a box that sticks or floats inside keeps its place) */
+  details[open]::details-content { opacity: 1; transition: opacity var(--t-page) var(--ease); }
+  details:not([open])::details-content { opacity: 0; }
+  dialog[open] { animation: dialog-in var(--t-page) var(--ease); }
+  dialog.ex-focus[open], dialog[open]::backdrop { animation: fade-in var(--t-page) var(--ease); }
+  .gl-toast { transition: opacity .2s, translate .2s var(--ease), display .2s allow-discrete; }
+  .gl-toast[hidden] { opacity: 0; translate: 0 10px; }
+  @starting-style { .gl-toast:not([hidden]) { opacity: 0; translate: 0 10px; } }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 900px) {
+  body.nav-open #nav, body.nav-open .rail-foot { animation: page-in var(--t-page) var(--ease); }
+}
+@keyframes page-in { from { opacity: 0; translate: 0 6px; } }
+@keyframes dialog-in { from { opacity: 0; translate: 0 10px; scale: .98; } }
+@keyframes fade-in { from { opacity: 0; } }

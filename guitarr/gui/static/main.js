@@ -86,6 +86,9 @@ async function route() {
   // each visit draws in its own box: a page still loading when you leave doesn't write over the next one
   const box = document.createElement("div");
   view.replaceChildren(box);
+  // it fades in when it has something to show, not while it's still empty
+  const filled = new MutationObserver(() => { filled.disconnect(); box.classList.add("page-in"); });
+  filled.observe(box, { childList: true });
   try { await mod.mount(box, { segs, params }); } catch (e) {
     console.error(e);
     if (my === seq) box.innerHTML = `<div class="panel"><p class="field-error">${esc(e.message)}</p></div>`;

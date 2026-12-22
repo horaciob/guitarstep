@@ -435,6 +435,7 @@ function msgClass(m) {
 }
 
 function onState(s) {
+  if (!App.snap || s.pos !== App.snap.pos) App.snapAt = performance.now();
   App.snap = s;
   markLane(s);
   if (!s.running) { if (s.done && App.live) setLive(false); return; }
@@ -546,7 +547,11 @@ function targetX() {
   if (hearing) return App.layout.xAt(hearing.time);
   if (band && !App.live) return App.layout.xAt(band.time);
   const s = App.snap;
-  if (App.live && s && s.running && s.mode === "tempo" && s.pos != null) return App.layout.xAt(App.layout.timeAt(Math.max(0, s.pos) + (App.preview.lead || 0)));
+  if (App.live && s && s.running && s.mode === "tempo" && s.pos != null) {
+    // the server tells the position ~20 times a second: in between, the tab keeps moving at the song's speed
+    const since = s.pos > 0 ? Math.min(0.15, (performance.now() - App.snapAt) / 1000) * s.speed : 0;
+    return App.layout.xAt(App.layout.timeAt(Math.max(0, s.pos) + (App.preview.lead || 0)) + since);
+  }
   return App.layout.xAt(App.lane[Math.min(Math.max(0, App.k), App.lane.length - 1)].time);
 }
 
@@ -808,10 +813,13 @@ function describeTab(lane) {
   if (cv.getAttribute("aria-label") !== label) cv.setAttribute("aria-label", label);
 }
 
-function animate() {
+let drawnAt = 0;
+function animate(now) {
+  const dt = Math.min(100, now - drawnAt);
+  drawnAt = now;
   if (App.live && App.layout) {
     const d = targetX() - App.x;
-    if (Math.abs(d) > 0.3) { App.x += d * 0.25; drawTab(); }
+    if (Math.abs(d) > 0.3) { App.x += d * (1 - Math.exp(-dt / 58)); drawTab(); }      // the same pace on any screen (60 or 120 Hz)
   }
   requestAnimationFrame(animate);
 }

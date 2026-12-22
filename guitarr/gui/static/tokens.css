@@ -43,6 +43,8 @@
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
   /* elevation */
   --e-1: 0 1px 2px rgba(0,0,0,.12); --e-2: var(--gl-shadow); --e-hw: 0 12px 24px rgba(0,0,0,.4);
+  /* motion */
+  --t-fast: .14s; --t-page: .24s; --ease: cubic-bezier(.2,.7,.2,1);
   /* the rig's hardware */
   --hw-radius: var(--r-lg); --hw-piping: #d8d2c4; --hw-screw: #c9ccd1;
 }
