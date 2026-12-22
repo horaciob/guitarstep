@@ -102,7 +102,8 @@ function ask(box, token, item, i, n, isStopped, setCancel, onReveal) {
         <div class="row center q-actions"><button class="btn" data-q="clear">${esc(t("quiz.clear"))}</button>
           <button class="btn primary" data-q="check">${esc(t("quiz.check"))}</button></div>
         <p class="q-feedback" aria-live="polite"></p>${nextBtn}</div>`;
-      const fb = neck(box.querySelector(".q-neck"), { lo: item.frets[0], hi: item.frets[1], selectable: true, label: say(item.prompt) });
+      const from = item.root ? [{ string: item.root[0], fret: item.root[1], kind: "root", text: "1" }] : [];     // the note to count from
+      const fb = neck(box.querySelector(".q-neck"), { lo: item.frets[0], hi: item.frets[1], marks: from, selectable: true, label: say(item.prompt) });
       box.querySelector("[data-q=clear]").onclick = () => fb.clear();
       box.querySelector("[data-q=check]").onclick = async () => {
         if (answered) return;
@@ -114,8 +115,8 @@ function ask(box, token, item, i, n, isStopped, setCancel, onReveal) {
         const chosen = new Set(sel.map(([s, f]) => `${s}:${f}`));
         if (r.mode === "all" || r.mode === "pitch") {
           const right = new Set(r.answer.map(([s, f]) => `${s}:${f}`));
-          fb.set([...right].map(k => k.split(":").map(Number)).map(([s, f]) => ({ string: s, fret: f, kind: chosen.has(`${s}:${f}`) ? "right" : "missed", text: chosen.has(`${s}:${f}`) ? "✓" : "?" }))
-            .concat(sel.filter(([s, f]) => !right.has(`${s}:${f}`)).map(([s, f]) => ({ string: s, fret: f, kind: "wrong", text: "✕" }))));
+          fb.set(from.concat([...right].map(k => k.split(":").map(Number)).map(([s, f]) => ({ string: s, fret: f, kind: chosen.has(`${s}:${f}`) ? "right" : "missed", text: chosen.has(`${s}:${f}`) ? "✓" : "?" }))
+            .concat(sel.filter(([s, f]) => !right.has(`${s}:${f}`)).map(([s, f]) => ({ string: s, fret: f, kind: "wrong", text: "✕" })))));
         } else {
           fb.set(sel.map(([s, f]) => ({ string: s, fret: f, kind: r.correct ? "right" : "mark", text: r.correct ? "✓" : "•" })));
         }

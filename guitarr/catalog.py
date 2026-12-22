@@ -717,6 +717,21 @@ def track_lessons(lid: str) -> list[dict]:
     return lessons()
 
 
+# the Theory page: three paths through the course's lessons, each with its playground
+THEORY_PATHS = {
+    "intervals": ["sharps-flats", "intervals", "interval-names", "interval-shapes", "interval-ear", "octave-shapes", "degree-map"],
+    "chords": ["build-triads", "inside-open-chords", "four-triads", "triad-inversions", "sus-sixth", "seventh-family",
+               "build-any-chord", "extensions", "diatonic-triads"],
+    "caged": ["caged-idea", "e-shape", "a-shape", "d-shape", "c-shape", "g-shape", "caged-connect", "caged-progression",
+              "caged-scales", "caged-minor"],
+}
+
+
+def playground_of(lid: str) -> str | None:
+    """The playground where a lesson's idea can be tried."""
+    return next((k for k, ids in THEORY_PATHS.items() if lid in ids), None)
+
+
 def lesson_chords(ls: dict) -> list[str]:
     """The lesson's own chords, then every chord its exercises use (charts included), each once."""
     out = list(ls.get("chords") or [])

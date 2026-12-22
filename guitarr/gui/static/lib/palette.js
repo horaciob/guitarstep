@@ -4,7 +4,7 @@ import { t, tc } from "./i18n.js";
 import { $, api, esc } from "./ui.js";
 import { fold, matcher, rank } from "./search.js";
 
-const PAGES = ["home", "plan", "course", "chords", "practice", "charts", "setlists", "rig", "tuner", "tools", "analyze", "history", "settings", "report"];
+const PAGES = ["home", "plan", "course", "theory", "chords", "practice", "charts", "setlists", "rig", "tuner", "tools", "analyze", "history", "settings", "report"];
 const TOOLS = ["metronome", "warmup", "rhythm", "strums", "drill", "ear", "improv", "neck", "random", "slow", "fretboard", "finder"];
 const TOOL_KEY = { rhythm: "rhythm_tab", strums: "strums_tab", ear: "ear_tab", random: "random_tab", warmup: "warmup_tab", slow: "slow_tab", improv: "improv_tab", neck: "neck_tab" };
 const MAX = 40;
@@ -18,6 +18,7 @@ async function load() {
   const add = (kind, name, href, extra = "") => out.push({ kind, name, href, q: fold(`${name} ${extra}`), r: fold(name) });
   for (const p of PAGES) add("page", t(p === "report" ? "report_week.open" : `nav.${p}`), `#/${p}`);
   for (const k of TOOLS) add("tool", t(`tools.${TOOL_KEY[k] || k}`), `#/tools?tab=${k}`, t("nav.tools"));
+  for (const k of ["intervals", "chords", "caged"]) add("tool", `${t("theory.play_title")}: ${t(`theory.${k}`)}`, `#/theory/play/${k}`, t("nav.theory"));
   if (course) for (const lv of [...course.levels, ...(course.optional || [])]) for (const ls of lv.lessons)
     if (!ls.recap) add("lesson", tc(`lessons.${ls.id}.title`, ls.title), `#/lesson/${encodeURIComponent(ls.id)}`, `${tc(`levels.${lv.id}.title`, lv.title)} ${ls.title}`);
   if (chords) for (const c of chords.chords) add("chord", c.id, `#/chords?chord=${encodeURIComponent(c.id)}`, tc(`chords.${c.id}.name`, c.name || ""));

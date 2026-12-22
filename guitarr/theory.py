@@ -403,6 +403,61 @@ def caged_along(root: str, quality: str = "maj", shapes: str = CAGED_ORDER) -> l
     return sorted(out, key=lambda c: c["lo"])
 
 
+# the chord you'd really hold in each shape, 6th to 1st string, in frets from the start of its window (None: not
+# played). C and G have no comfortable minor form.
+GRIPS = {"maj": {"C": [None, 3, 2, 0, 1, 0], "A": [None, 0, 2, 2, 2, 0], "G": [3, 2, 0, 0, 0, 3],
+                 "E": [0, 2, 2, 1, 0, 0], "D": [None, None, 0, 2, 3, 2]},
+         "min": {"A": [None, 0, 2, 2, 1, 0], "E": [0, 2, 2, 0, 0, 0], "D": [None, None, 0, 2, 3, 1]}}
+
+
+def caged_map(root: str, quality: str = "maj") -> list[dict]:
+    """The shapes of a chord up the neck, for the playground: {shape, lo, hi, string, root_fret, tones, scale, grip}.
+    tones: every chord tone inside the window; scale: the pentatonic around it (major or minor, like the chord)."""
+    degree = {t["pc"]: t["degree"] for t in chord(chord_symbol(root, quality))["tones"]}
+    penta = {s["pc"]: s["degree"] for s in scale(root, "minor_pentatonic" if quality == "min" else "major_pentatonic")}
+    out = []
+    for c in caged_along(root, quality):
+        lo, hi, grip = c["lo"], c["hi"], GRIPS[quality].get(c["shape"])
+        around = [p for p in positions(set(penta), max(0, lo - 1), hi)]
+        inside = {p for _, f, p in around if f >= lo}                    # the same note twice: the one in the window
+        out.append(dict(shape=c["shape"], lo=lo, hi=hi, string=CAGED[c["shape"]]["string"], root_fret=c["root_fret"],
+                        tones=[dict(string=s, fret=f, pitch=p, degree=degree[p % 12]) for s, f, p in positions(set(degree), lo, hi)],
+                        scale=[dict(string=s, fret=f, pitch=p, degree=penta[p % 12]) for s, f, p in around if f >= lo or p not in inside],
+                        grip=grip and [-1 if g is None else lo + g for g in grip]))
+    return out
+
+
+# ---------------------------------------------------------------- the playground: intervals and chords from scratch
+def intervals_from(root: str) -> list[dict]:
+    """Every simple interval above a note: {interval, semitones, note, degree, flip: the interval you get upside down}."""
+    return [dict(interval=iv, semitones=INTERVALS[iv][1], note=_spell(root, iv), degree=DEGREE[iv],
+                 flip="P1" if iv == "P8" else BY_SEMITONES[12 - INTERVALS[iv][1]]) for iv in BY_SEMITONES[1:]]
+
+
+def _spell(root: str, interval: str) -> str:
+    """transpose, or the plain name where the right spelling would need three accidentals."""
+    try:
+        return transpose(root, interval)
+    except TheoryError:
+        return plain_name(pc(root) + INTERVALS[interval][1])
+
+
+def build_chord(root: str, ivs: list[str]) -> dict:
+    """A chord from the intervals you picked: its tones, the distance between neighbors, its quality and name (None if
+    it has no common one) and what else it could be called."""
+    if not 2 <= len(ivs) <= 7 or len(set(ivs)) != len(ivs) or ivs[0] != "P1" or any(iv not in INTERVALS for iv in ivs):
+        raise TheoryError("Pick the root and 1 to 6 different intervals")
+    ivs = sorted(ivs, key=lambda iv: INTERVALS[iv][1])
+    semis = [INTERVALS[iv][1] for iv in ivs]
+    quality = next((q for q, (_, own) in CHORDS.items() if {INTERVALS[iv][1] for iv in own} == set(semis)), None)
+    symbol = chord_symbol(root, quality) if quality else None
+    steps = [dict(semitones=b - a, interval=BY_SEMITONES[b - a]) for a, b in zip(semis, semis[1:])]
+    others = [n for n in name_chord([pc(root) + x for x in semis]) if "/" in n]
+    return dict(root=root, quality=quality, symbol=symbol, others=others, steps=steps,
+                tones=[dict(interval=iv, note=_spell(root, iv), degree=DEGREE[iv], semitones=s, pc=(pc(root) + s) % 12)
+                       for iv, s in zip(ivs, semis)])
+
+
 # ---------------------------------------------------------------- voicings
 # string sets, low string first
 SETS = {"123": (3, 2, 1), "234": (4, 3, 2), "345": (5, 4, 3), "456": (6, 5, 4),

@@ -17,6 +17,7 @@ fillIcons();
 
 const VIEWS = {
   home: () => import("./views/home.js"),
+  theory: () => import("./views/theory.js"),
   course: () => import("./views/course.js"),
   lesson: () => import("./views/lesson.js"),
   chords: () => import("./views/chords.js"),

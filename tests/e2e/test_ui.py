@@ -523,6 +523,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     problems = []
     for route in ["home", "plan", "course", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
+                  "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
                   "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
         page.goto(f"{server_url}/#/{route}")
         page.wait_for_timeout(500)
@@ -1283,6 +1284,45 @@ def test_placement_moves_where_the_course_continues(app_page):
     expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/barre")
     app_page.locator("#plReset").click()
     expect(app_page.locator(".placement-line")).not_to_contain_text("You start at")
+
+
+def test_theory_paths_and_playgrounds(app_page):
+    onboarded(app_page)
+    go(app_page, "theory")
+    expect(app_page.locator(".theory-path")).to_have_count(3)
+    app_page.locator(".theory-path").nth(0).get_by_role("link", name="Open the playground").click()
+    say = app_page.locator("#pgSay")
+    expect(say).to_have_text("From C to E: major 3rd (4 frets)")
+    app_page.locator('[data-iv="P5"]').click()
+    expect(say).to_contain_text("From C to G")
+    app_page.locator("#pgFlip").click()
+    expect(say).to_have_text("From G to C: perfect 4th (5 frets)")
+    app_page.locator('#pgNeck .fb-pos[data-s="6"][data-f="5"]').click()          # two notes on the neck, high one first
+    expect(say).to_contain_text("From A")
+    app_page.locator('#pgNeck .fb-pos[data-s="6"][data-f="2"]').click()
+    expect(say).to_have_text("From F♯ to A: minor 3rd (3 frets)")
+
+    app_page.locator(".play-tabs").get_by_role("link", name="Building chords").click()
+    name = app_page.locator("#pgName")
+    expect(name).to_have_text("C")
+    app_page.locator('#pg_third [data-v="m3"]').click()
+    expect(name).to_have_text("Cm")
+    expect(app_page.locator('#pg_extra [data-v="M9"]')).to_be_disabled()
+    app_page.locator('#pg_seventh [data-v="m7"]').click()
+    expect(name).to_have_text("Cm7")
+    app_page.locator('#pgRoot [data-v="A"]').click()
+    expect(name).to_have_text("Am7")
+    expect(app_page.locator("#pgShapes .mini-chord").first).to_be_visible()
+
+    app_page.locator(".play-tabs").get_by_role("link", name="CAGED").click()
+    expect(say).to_have_text("G in the E shape")
+    app_page.locator("#pgUp").click()
+    expect(say).to_have_text("G in the D shape")
+    app_page.locator('#pgQ [data-v="min"]').click()
+    expect(say).to_have_text("Gm in the Dm shape")
+
+    go(app_page, "lesson/interval-shapes?ex=shapes-low")                         # the note to count from is marked
+    app_page.get_by_role("link", name="Try it in the playground").wait_for()
 
 
 def test_setup_asks_your_level_and_the_words_follow(app_page):

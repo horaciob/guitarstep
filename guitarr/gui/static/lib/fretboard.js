@@ -50,7 +50,9 @@ export function neck(box, { lo = 0, hi = 12, marks = [], selectable = false, onT
       }
     }
     for (let n = Math.max(1, first); n <= last; n++) s += `<text x="${cx(n)}" y="${rowY(NS - 1) + 26}" text-anchor="middle" font-size="12" fill="var(--muted)">${n}</text>`;
+    const scrolled = box.querySelector(".neck-wrap")?.scrollLeft || 0;       // on a phone the neck scrolls sideways
     box.innerHTML = `<div class="neck-wrap"><svg class="fb" viewBox="0 0 ${W} ${H}" role="${selectable ? "group" : "img"}" aria-label="${esc(label)}">${s}</svg></div>`;
+    box.querySelector(".neck-wrap").scrollLeft = scrolled;
     box.querySelectorAll(".fb-pos").forEach(g => {
       const act = () => {
         pluck(+g.dataset.p);

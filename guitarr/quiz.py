@@ -92,6 +92,32 @@ def q_interval_frets(rng, ex):
     return _fact(_q(L("interval_frets", a=a, b=a + th.INTERVALS[iv][1]), ch, ans), f"interval_shape:{iv}", _iv(iv))
 
 
+def q_interval_notes(rng, ex):
+    """From one note name up to another: the letters give the number, the half steps the quality."""
+    pool = ex.get("intervals", [iv for iv in SIMPLE if iv not in ("A4", "P8")])
+    iv, root = rng.choice(pool), rng.choice(ex.get("roots", NATURALS))
+    ch, ans = _choices(rng, iv, pool, label=_iv)
+    return _q(L("interval_notes", low=root, high=th.transpose(root, iv)), ch, ans)
+
+
+def q_interval_flip(rng, ex):
+    pool = [iv for iv in SIMPLE if iv not in ("A4", "P8")]
+    iv = rng.choice(pool)
+    ch, ans = _choices(rng, th.BY_SEMITONES[12 - th.INTERVALS[iv][1]], pool, label=_iv)
+    return _q(L("interval_flip", iv=iv), ch, ans)
+
+
+def q_chord_degree(rng, ex):
+    """Which note is the 3rd, the 5th or the 7th of a chord?"""
+    sym = th.chord_symbol(rng.choice(ex.get("roots", ["C", "G", "D", "A", "E", "F"])), rng.choice(ex.get("qualities", ["maj", "min"])))
+    tones = th.chord(sym)["tones"]
+    tone = rng.choice(tones[1:])
+    others = [x["note"] for x in tones if x is not tone]
+    others += [n for n in th.PLAIN if th.pc(n) not in {x["pc"] for x in tones}]
+    ch, ans = _choices(rng, tone["note"], others)
+    return _q(L("chord_degree", chord=sym, degree=tone["degree"]), ch, ans)
+
+
 def q_interval_ear(rng, ex):
     pool = ex.get("intervals", SIMPLE)
     iv = rng.choice(pool)
@@ -776,7 +802,7 @@ def q_theory(rng, ex):
     return _q(L("theory_cloze", key=key, en=en, term=tid, term_en=g["term"], aliases_en=same_word(g["term"], g.get("aliases"))[1:]), ch, ans)
 
 
-QUIZ = {f.__name__[2:]: f for f in [q_theory, q_name_note, q_technique, q_key_signature, q_function, q_hear_degree, q_cadence, q_secondary, q_borrowed, q_progression, q_caged, q_read_note, q_staff_fact, q_figure_value, q_rhythm_dictation, q_tritone_sub, q_shared_tones, q_ii_v_i, q_turnaround,q_interval_frets, q_interval_ear, q_enharmonic, q_half_step, q_tab_read, q_open_string,
+QUIZ = {f.__name__[2:]: f for f in [q_theory, q_name_note, q_technique, q_key_signature, q_function, q_hear_degree, q_cadence, q_secondary, q_borrowed, q_progression, q_caged, q_read_note, q_staff_fact, q_figure_value, q_rhythm_dictation, q_tritone_sub, q_shared_tones, q_ii_v_i, q_turnaround,q_interval_frets, q_interval_notes, q_interval_flip, q_chord_degree, q_interval_ear, q_enharmonic, q_half_step, q_tab_read, q_open_string,
                                      q_scale_degree, q_relative_minor, q_hear_quality, q_mode_color, q_chord_tones,
                                      q_chord_formula, q_inversion, q_roman, q_pentatonic, q_symmetric, q_bebop, q_altered,
                                      q_guide_tones, q_drop, q_extension, q_voice_lead]}
@@ -800,7 +826,16 @@ def pick_item(rng, ex) -> dict:
     elif what == "chord":
         sym = rng.choice(ex.get("chords", ["C", "G", "D", "A", "E", "Am", "Em", "Dm"]))
         want = {t["pc"] for t in th.chord(sym)["tones"]}
-        prompt, mode = L("pick_chord", chord=sym, lo=lo, hi=hi), "pcs"
+        formula = " ".join(t["degree"] for t in th.chord(sym)["tones"])
+        prompt = L("pick_chord", chord=sym, lo=lo, hi=hi) if formula in ("1 3 5", "1 b3 5") else L("pick_formula", chord=sym, formula=formula, lo=lo, hi=hi)
+        mode = "pcs"
+    elif what == "interval":                        # from a marked note, the exact note an interval above it
+        iv = rng.choice(ex.get("intervals", ["M3", "P4", "P5"]))
+        s, f = rng.choice(strings), rng.randint(lo + 3, hi - 3)
+        pitch = th.fret_pitch(s, f) + th.INTERVALS[iv][1]
+        places = sorted((s2, f2) for s2 in range(1, 7) for f2 in range(f - 3, f + 4) if th.fret_pitch(s2, f2) == pitch)
+        return dict(type="pick", prompt=L("pick_interval", iv=iv, note=th.plain_name(th.fret_pitch(s, f))), frets=[f - 3, f + 3],
+                    strings=[6, 5, 4, 3, 2, 1], mode="pitch", want=[pitch], expected=[list(x) for x in places], need=1, root=[s, f])
     elif what == "scale":
         key = rng.choice(ex.get("keys", KEYS))
         name = ex.get("scale", "major")

@@ -2814,6 +2814,156 @@
      ]
     },
     {
+     "id": "interval-names",
+     "title": "Naming intervals: number and quality",
+     "minutes": 12,
+     "theory": [
+      "An interval's name has two parts. The number counts letters, with both ends included: C to E is C, D, E, so it's a 3rd; C to G is a 5th.",
+      "The quality counts half steps. A 3rd of 4 half steps is major, one of 3 is minor. The 2nd, 3rd, 6th and 7th come in major and minor; the 4th, 5th and octave are called perfect.",
+      "Turn an interval upside down (move its lower note up an octave) and the two numbers add up to 9: a 3rd becomes a 6th, a 4th becomes a 5th. Major turns into minor, and perfect stays perfect."
+     ],
+     "tips": [
+      "Count the letters first and the half steps second. C to E flat is a 3rd (three letters) and it's minor (3 half steps)."
+     ],
+     "tutorials": [
+      "interval number and quality music theory",
+      "interval inversion explained"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "key": "C",
+       "scale": "major",
+       "frets": [
+        3,
+        15
+       ],
+       "string": 5,
+       "path": true
+      }
+     ],
+     "captions": [
+      "C major on the 5th string: count letters and frets from C to any other note."
+     ],
+     "exercises": [
+      {
+       "id": "names-quiz",
+       "kind": "quiz",
+       "title": "From note to note: which interval?",
+       "quiz": "interval_notes",
+       "count": 6,
+       "min": 80,
+       "theory": "Letters give the number, half steps the quality: A to C is three letters (a 3rd) and 3 half steps, so the interval is a minor 3rd."
+      },
+      {
+       "id": "flip-quiz",
+       "kind": "quiz",
+       "title": "Turn it upside down",
+       "quiz": "interval_flip",
+       "count": 5,
+       "min": 80,
+       "theory": "Flipping an interval gives two numbers that add up to 9, and half steps that add up to 12: major 3rd (4) and minor 6th (8)."
+      }
+     ]
+    },
+    {
+     "id": "interval-shapes",
+     "title": "Interval shapes across the strings",
+     "minutes": 15,
+     "theory": [
+      "Counting frets on one string is slow. Across strings every interval is a small shape you can see: the next string at the same fret is a perfect 4th.",
+      "From there, move the upper note: one fret back is a major 3rd, two frets back a minor 3rd, two frets up a perfect 5th (the power chord). Two strings up and two frets up is the octave.",
+      "Between the G and B strings everything moves one fret up, because those two strings are tuned a major 3rd apart. That's the only exception on the whole neck.",
+      "The shape is the same from any starting note. Learn it once and you have it in every key."
+     ],
+     "tips": [
+      "Say the interval out loud while you play its two notes: eye, ear and hand learn it together."
+     ],
+     "tutorials": [
+      "interval shapes guitar fretboard",
+      "guitar intervals across strings b string shift"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "chord": "C",
+       "frets": [
+        2,
+        5
+       ]
+      }
+     ],
+     "captions": [
+      "Look at the 1 on the 5th string: on the next string, the 3 is one fret back and the 5 two frets up."
+     ],
+     "exercises": [
+      {
+       "id": "shapes-low",
+       "kind": "pick",
+       "title": "Find the 3rd, 4th or 5th",
+       "pick": "interval",
+       "strings": [
+        6,
+        5,
+        4
+       ],
+       "intervals": [
+        "m3",
+        "M3",
+        "P4",
+        "P5"
+       ],
+       "frets": [
+        0,
+        14
+       ],
+       "count": 6,
+       "min": 80,
+       "theory": "Same fret on the next string: perfect 4th. One back: major 3rd. Two back: minor 3rd. Two up: perfect 5th."
+      },
+      {
+       "id": "shapes-b",
+       "kind": "pick",
+       "title": "Crossing to the B string",
+       "pick": "interval",
+       "strings": [
+        3
+       ],
+       "intervals": [
+        "m3",
+        "M3",
+        "P4",
+        "P5"
+       ],
+       "frets": [
+        0,
+        14
+       ],
+       "count": 5,
+       "min": 80,
+       "theory": "From the G string to the B string, add one fret to every shape: the major 3rd is at the same fret and the perfect 4th one fret up."
+      },
+      {
+       "id": "shapes-play",
+       "kind": "play_interval",
+       "title": "Play it on the guitar",
+       "intervals": [
+        "m3",
+        "M3",
+        "P4",
+        "P5"
+       ],
+       "strings": [
+        6,
+        5
+       ],
+       "count": 5,
+       "min": 80,
+       "theory": "Play the first note, then use the shape to land on the second one without counting frets."
+      }
+     ]
+    },
+    {
      "id": "interval-ear",
      "title": "Hearing intervals",
      "minutes": 12,
@@ -4989,6 +5139,157 @@
      ]
     },
     {
+     "id": "inside-open-chords",
+     "title": "What's inside the chords you already play",
+     "minutes": 12,
+     "theory": [
+      "An open C sounds five strings but has only three different notes: C, E and G. Two of them are repeated an octave higher. Every full chord works like that: a triad with doubled notes.",
+      "To make a chord yourself: choose the root, find its 3rd and its 5th, and look for those three notes on strings your hand can reach. Any note left over is muted.",
+      "One note changes everything. From E to Em you lift one finger: the G sharp becomes G, the 3rd drops one fret, and the chord turns minor."
+     ],
+     "tips": [
+      "Take a chord you know and name the degree of every string: 1, 3 or 5. It's the fastest way to understand your own hands."
+     ],
+     "tutorials": [
+      "what notes are in open guitar chords",
+      "how guitar chords are built doubled notes"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "chord": "C",
+       "frets": [
+        0,
+        3
+       ]
+      }
+     ],
+     "captions": [
+      "Every C, E and G in the first three frets. The open C chord picks five of them."
+     ],
+     "exercises": [
+      {
+       "id": "degree-quiz",
+       "kind": "quiz",
+       "title": "Which note is the 3rd? And the 5th?",
+       "quiz": "chord_degree",
+       "qualities": [
+        "maj",
+        "min"
+       ],
+       "count": 6,
+       "min": 80,
+       "theory": "Count from the root: 4 half steps to a major 3rd, 3 to a minor one, 7 to the 5th."
+      },
+      {
+       "id": "open-pick",
+       "kind": "pick",
+       "title": "Make the chord near the nut",
+       "pick": "chord",
+       "chords": [
+        "C",
+        "G",
+        "D",
+        "A",
+        "E",
+        "Am",
+        "Em",
+        "Dm"
+       ],
+       "frets": [
+        0,
+        3
+       ],
+       "count": 4,
+       "min": 75,
+       "theory": "Open strings count too. Once you have the root, the 3rd and the 5th, the chord exists; the rest are repeated notes."
+      }
+     ]
+    },
+    {
+     "id": "four-triads",
+     "title": "The four triads",
+     "minutes": 15,
+     "theory": [
+      "A triad is two 3rds, one on top of the other, and each can be major (4 half steps) or minor (3). That gives four triads and no more.",
+      "Major is 4 + 3 and minor is 3 + 4: both reach a perfect 5th, which is why they rest. Diminished is 3 + 3: its 5th falls one fret short and it sounds tense. Augmented is 4 + 4: its 5th goes one fret too far and it seems to float.",
+      "Diminished and augmented chords are passing colors: they ask to move on to a chord that rests."
+     ],
+     "tips": [
+      "Play the four from the same root, one after the other, and move only the note that changes."
+     ],
+     "tutorials": [
+      "major minor diminished augmented triads guitar",
+      "diminished and augmented chords explained"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "chord": "Cdim",
+       "frets": [
+        0,
+        8
+       ]
+      }
+     ],
+     "captions": [
+      "C diminished: 1, b3 and b5."
+     ],
+     "exercises": [
+      {
+       "id": "four-formula",
+       "kind": "quiz",
+       "title": "Which formula is it?",
+       "quiz": "chord_formula",
+       "qualities": [
+        "maj",
+        "min",
+        "dim",
+        "aug"
+       ],
+       "count": 5,
+       "min": 80,
+       "theory": "Major 1 3 5, minor 1 b3 5, diminished 1 b3 b5, augmented 1 3 #5."
+      },
+      {
+       "id": "four-ear",
+       "kind": "quiz",
+       "title": "Tell the four by ear",
+       "quiz": "hear_quality",
+       "qualities": [
+        "maj",
+        "min",
+        "dim",
+        "aug"
+       ],
+       "count": 6,
+       "min": 75,
+       "theory": "Ask first whether it rests. If it does, it's major or minor; if it's tense and closed it's diminished; if it floats it's augmented."
+      },
+      {
+       "id": "four-pick",
+       "kind": "pick",
+       "title": "Make diminished and augmented",
+       "pick": "chord",
+       "chords": [
+        "Bdim",
+        "Ddim",
+        "Edim",
+        "Caug",
+        "Gaug",
+        "Aaug"
+       ],
+       "frets": [
+        0,
+        5
+       ],
+       "count": 4,
+       "min": 75,
+       "theory": "Start from the major or minor triad you know and move only the 5th: one fret down for diminished, one up for augmented."
+      }
+     ]
+    },
+    {
      "id": "triad-inversions",
      "title": "Triad inversions on string sets",
      "minutes": 18,
@@ -5265,6 +5566,77 @@
        "times": 2,
        "min": 75,
        "theory": "Four chords on the same root, one note changing at a time. Hearing them in a row teaches the color of each type faster than any definition."
+      }
+     ]
+    },
+    {
+     "id": "build-any-chord",
+     "title": "Build any chord from its formula",
+     "minutes": 15,
+     "theory": [
+      "A chord's name is a recipe. Read it in three parts: the root (C), the triad (m means minor; nothing means major) and what's added (7, maj7, 6, 9).",
+      "Four steps make any chord: write its formula, find each note from the root, choose strings where your hand reaches them, and leave out what isn't needed.",
+      "The 3rd and the 7th tell the chord's character, so they stay. The perfect 5th is the first note you can leave out, and with a bass player even the root can go.",
+      "The number 7 alone means the minor 7th (10 half steps). The major 7th (11) is always written maj7."
+     ],
+     "tips": [
+      "Open the playground, build a chord step by step and then look for it on your guitar without looking at the screen."
+     ],
+     "tutorials": [
+      "how to build any guitar chord from formula",
+      "chord formulas guitar explained"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "chord": "Am7",
+       "frets": [
+        0,
+        5
+       ]
+      }
+     ],
+     "captions": [
+      "Am7 up to fret 5: 1, b3, 5 and b7."
+     ],
+     "exercises": [
+      {
+       "id": "any-degree",
+       "kind": "quiz",
+       "title": "Find the note the formula asks for",
+       "quiz": "chord_degree",
+       "qualities": [
+        "7",
+        "maj7",
+        "m7",
+        "m7b5"
+       ],
+       "count": 6,
+       "min": 80,
+       "theory": "The minor 7th is two frets below the octave of the root, and the major 7th one fret below it."
+      },
+      {
+       "id": "any-pick",
+       "kind": "pick",
+       "title": "Build the seventh chord",
+       "pick": "chord",
+       "chords": [
+        "Cmaj7",
+        "G7",
+        "Am7",
+        "Dm7",
+        "E7",
+        "Fmaj7",
+        "A7",
+        "Bm7b5"
+       ],
+       "frets": [
+        0,
+        5
+       ],
+       "count": 5,
+       "min": 75,
+       "theory": "Find the triad first and add the 7th from the octave of the root. The four notes can be on any strings."
       }
      ]
     },
@@ -5760,6 +6132,248 @@
        "min": 75,
        "caged": "CAGED",
        "theory": "Five shapes of G, from low to high: E (fret 3), D, C, A, G. Hear that it's the same chord all the way up, only the voicing changes."
+      }
+     ]
+    },
+    {
+     "id": "caged-progression",
+     "title": "Change chords without moving your hand",
+     "minutes": 15,
+     "theory": [
+      "The point of CAGED isn't to know five shapes: it's to have the next chord close by. With G in the E shape at fret 3, C is right there in the A shape, at the same fret.",
+      "The I, IV and V chords of any key live together in one region of the neck. Learn that trio in two regions and you can play the same song in two places, with two different sounds.",
+      "High up the neck use small pieces of the shapes: the top four strings are enough, and they leave room for the bass and the voice."
+     ],
+     "tips": [
+      "Before each change, look for the root of the next chord. The hand follows the eye."
+     ],
+     "tutorials": [
+      "caged I IV V one position guitar",
+      "caged chord progressions same position"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "chord": "G",
+       "frets": [
+        3,
+        6
+       ]
+      },
+      {
+       "type": "fretboard",
+       "chord": "C",
+       "frets": [
+        3,
+        6
+       ]
+      }
+     ],
+     "captions": [
+      "G in the E shape.",
+      "C in the A shape: the same frets."
+     ],
+     "exercises": [
+      {
+       "id": "near-pick",
+       "kind": "pick",
+       "title": "G, C and D in the E and A shapes",
+       "pick": "caged",
+       "keys": [
+        "G",
+        "C",
+        "D"
+       ],
+       "quality": "maj",
+       "caged": "EA",
+       "count": 5,
+       "min": 80,
+       "theory": "The E shape has its root on the 6th string and the A shape on the 5th. Between the two, any I, IV and V is within a few frets."
+      },
+      {
+       "id": "region-low",
+       "kind": "voiced",
+       "title": "G – C – D around fret 3",
+       "shapes": [
+        {
+         "name": "G",
+         "frets": [
+          3,
+          5,
+          5,
+          4,
+          3,
+          3
+         ]
+        },
+        {
+         "name": "C",
+         "frets": [
+          -1,
+          3,
+          5,
+          5,
+          5,
+          3
+         ]
+        },
+        {
+         "name": "D",
+         "frets": [
+          -1,
+          5,
+          7,
+          7,
+          7,
+          5
+         ]
+        },
+        {
+         "name": "G",
+         "frets": [
+          3,
+          5,
+          5,
+          4,
+          3,
+          3
+         ]
+        }
+       ],
+       "times": 2,
+       "min": 75,
+       "theory": "G in the E shape and C in the A shape share the same fret; D is the A shape two frets up."
+      },
+      {
+       "id": "region-high",
+       "kind": "voiced",
+       "title": "The same three chords around fret 7",
+       "shapes": [
+        {
+         "name": "G",
+         "frets": [
+          -1,
+          -1,
+          5,
+          7,
+          8,
+          7
+         ]
+        },
+        {
+         "name": "C",
+         "frets": [
+          -1,
+          -1,
+          10,
+          9,
+          8,
+          8
+         ]
+        },
+        {
+         "name": "D",
+         "frets": [
+          -1,
+          -1,
+          7,
+          7,
+          7,
+          10
+         ]
+        },
+        {
+         "name": "G",
+         "frets": [
+          -1,
+          -1,
+          5,
+          7,
+          8,
+          7
+         ]
+        }
+       ],
+       "times": 2,
+       "min": 75,
+       "theory": "G in the D shape, C in the E shape and D in the G shape, all on the top four strings."
+      }
+     ]
+    },
+    {
+     "id": "caged-scales",
+     "title": "A scale around every shape",
+     "minutes": 15,
+     "theory": [
+      "Around each chord shape there's a pentatonic box. The chord gives you 1, 3 and 5; the major pentatonic adds only the 2 and the 6.",
+      "So you don't need to learn five more things: see the chord, and fill in the two notes around it. The chord tones are the places to land; the other two are the way there.",
+      "That's how to move along the neck in a solo: play in one shape, slide to a note it shares with the next one, and go on from there."
+     ],
+     "tips": [
+      "Start and end every phrase on a chord tone. It will sound right even if you play only four notes."
+     ],
+     "tutorials": [
+      "caged pentatonic scale guitar",
+      "connect chord shapes with pentatonic boxes"
+     ],
+     "figures": [
+      {
+       "type": "fretboard",
+       "key": "G",
+       "scale": "major_pentatonic",
+       "frets": [
+        2,
+        5
+       ]
+      }
+     ],
+     "captions": [
+      "G major pentatonic: 1, 3 and 5 are the E-shape chord."
+     ],
+     "exercises": [
+      {
+       "id": "around-e",
+       "kind": "scale",
+       "title": "G major pentatonic around the E shape",
+       "key": "G",
+       "scale": "major_pentatonic",
+       "frets": [
+        2,
+        5
+       ],
+       "min": 80,
+       "theory": "The G barre chord at fret 3 sits in the middle of this pentatonic box. Listen for the chord every time you land on 1, 3 or 5."
+      },
+      {
+       "id": "around-a",
+       "kind": "scale",
+       "title": "C major pentatonic around the A shape",
+       "key": "C",
+       "scale": "major_pentatonic",
+       "frets": [
+        2,
+        5
+       ],
+       "min": 80,
+       "theory": "The same frets as before, now around C in the A shape: the hand doesn't move, the root does."
+      },
+      {
+       "id": "around-pick",
+       "kind": "pick",
+       "title": "Mark the box around the chord",
+       "pick": "scale",
+       "keys": [
+        "G",
+        "A"
+       ],
+       "scale": "major_pentatonic",
+       "frets": [
+        2,
+        5
+       ],
+       "count": 2,
+       "min": 80,
+       "theory": "Find the chord tones first, then add the 2 and the 6 of the pentatonic next to them."
       }
      ]
     },

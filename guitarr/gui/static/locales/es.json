@@ -22,7 +22,8 @@
    "dock": "Menú abajo",
    "class": "Clase",
    "admin": "Administración",
-   "more": "Más"
+   "more": "Más",
+   "theory": "Teoría"
   },
   "common": {
    "upload": "Subir",
@@ -2628,7 +2629,12 @@
    "tech_arrastre_staccato": "Una nota muy corta",
    "tech_arrastre_bend": "Un bend",
    "tech_arrastre_harmonic": "Un armónico artificial",
-   "theory_cloze": "¿Qué palabra falta? «{{text}}»"
+   "theory_cloze": "¿Qué palabra falta? «{{text}}»",
+   "interval_notes": "De {{low}} subiendo hasta {{high}}: ¿qué intervalo es?",
+   "interval_flip": "Das vuelta una {{iv}} (la nota de abajo sube una octava). ¿Qué queda?",
+   "chord_degree": "En {{chord}}, ¿qué nota es el grado {{degree}}?",
+   "pick_formula": "Armá {{chord}} ({{formula}}): marcá cada una de sus notas al menos una vez entre los trastes {{lo}} y {{hi}}.",
+   "pick_interval": "El 1 marcado es {{note}}. Marcá su {{iv}} hacia arriba."
   },
   "flow": {
    "label": "Los pasos de esta lección",
@@ -3480,6 +3486,132 @@
    "w_fingering_is": "Qué dedo va en cada nota.",
    "w_voicing": "Voicing",
    "w_voicing_is": "Cómo se reparten las notas de un acorde: el mismo acorde puede tener varios."
+  },
+  "theory": {
+   "title": "Teoría para la guitarra",
+   "subtitle": "Tres caminos para entender lo que tocás. Podés empezar por cualquiera; si no sabés cuál, andá en orden.",
+   "intervals": "Intervalos",
+   "chords": "Crear acordes",
+   "caged": "CAGED: moverse por el mástil",
+   "intervals_about": "La distancia entre dos notas. Es la base de todo: de los acordes, las escalas y las melodías.",
+   "chords_about": "Qué notas tiene un acorde, por qué suena como suena y cómo armar el que quieras.",
+   "caged_about": "Cinco formas que ya conocés sirven para tocar cualquier acorde en todo el mástil, y para saber siempre dónde estás.",
+   "intervals_play": "Tocá dos notas del mástil, o elegí un intervalo, y mirá y escuchá qué distancia hay.",
+   "chords_play": "Cambiá un ingrediente por vez y escuchá qué le pasa al acorde.",
+   "caged_play": "El mismo acorde en cinco lugares. Subí de una forma a la siguiente y mirá cómo se tocan.",
+   "start": "Empezar",
+   "next": "Seguir",
+   "open_play": "Abrir el playground",
+   "try_it": "Probarlo en el playground",
+   "progress": "{{done}} de {{total}} lecciones hechas",
+   "done": "hecha",
+   "play_title": "Playground",
+   "root": "Nota de partida",
+   "hear_apart": "Nota por nota",
+   "hear_together": "Juntas",
+   "hear_chord": "Escuchar el acorde",
+   "flip": "Darlo vuelta",
+   "dare": "Dame un desafío",
+   "dare_ok": "¡Eso es!",
+   "dare_iv": "Desde {{note}} (la marcada), tocá una {{want}} hacia arriba.",
+   "dare_iv_no": "Eso es una {{got}}. Buscamos una {{want}}: tocá de nuevo la primera nota y probá otra vez.",
+   "dare_chord": "Armá este acorde: {{root}} {{quality}}.",
+   "pick_interval": "O elegí un intervalo",
+   "now_second": "Desde {{note}}… ahora tocá otra nota.",
+   "iv_is": "De {{low}} a {{high}}: {{name}} ({{n}} trastes)",
+   "plus_octave": "— con una octava de más",
+   "hint_first": "Tocá cualquier nota del mástil para empezar desde ahí.",
+   "hint_second": "Ahora tocá la segunda nota.",
+   "flipped": "Diste vuelta una {{was}} y quedó una {{now}}: juntas forman una octava.",
+   "frets_one": "{{count}} traste",
+   "frets_other": "{{count}} trastes",
+   "feel_P1": "La misma nota.",
+   "feel_m2": "Muy tenso: dos notas pegadas que chocan. Es el suspenso de Tiburón.",
+   "feel_M2": "Un paso. Así se mueve casi toda melodía.",
+   "feel_m3": "Oscuro y suave: es lo que hace menor a un acorde.",
+   "feel_M3": "Luminoso: es lo que hace mayor a un acorde.",
+   "feel_P4": "Abierto y firme. Es la distancia entre casi todas tus cuerdas.",
+   "feel_A4": "El tritono: inquieto, pide resolver.",
+   "feel_P5": "Hueco y estable: el power chord.",
+   "feel_m6": "Triste, con algo de nostalgia.",
+   "feel_M6": "Dulce y cantable.",
+   "feel_m7": "Con ganas de seguir: el color del blues.",
+   "feel_M7": "A un traste de la octava: tensa sola, elegante en un acorde.",
+   "feel_P8": "La misma nota, más aguda.",
+   "slot_third": "El carácter",
+   "slot_fifth": "La quinta",
+   "slot_seventh": "Un color más",
+   "slot_extra": "La tensión",
+   "part_none": "nada",
+   "part_M2": "sus2, abierto",
+   "part_m3": "menor",
+   "part_M3": "mayor",
+   "part_P4": "sus4, en espera",
+   "part_d5": "disminuida",
+   "part_P5": "justa",
+   "part_A5": "aumentada",
+   "part_M6": "sexta",
+   "part_m7": "séptima menor",
+   "part_M7": "séptima mayor",
+   "part_m9": "novena menor",
+   "part_M9": "novena",
+   "part_A9": "novena aumentada",
+   "part_A11": "oncena aumentada",
+   "extra_why": "Las tensiones van arriba de una séptima: elegí una séptima para habilitarlas.",
+   "on_neck": "En el mástil",
+   "show": "Mostrar",
+   "show_degree": "grados",
+   "show_note": "notas",
+   "neck_hint": "Todas las notas del acorde hasta el traste 12. Si tocás una de cada, ya tenés el acorde. Hacé clic para escucharlas.",
+   "shapes": "Formas para tocarlo",
+   "no_shapes": "No tengo formas para esta mezcla. Buscá una de cada nota en el mástil de arriba.",
+   "recipes": "Recetas conocidas",
+   "no_name": "Sin nombre común",
+   "no_name_why": "Esta mezcla suena, pero no tiene un nombre de uso común.",
+   "also": "También se puede llamar: {{names}}",
+   "q_maj": "mayor",
+   "q_min": "menor",
+   "q_7": "séptima (7)",
+   "q_maj7": "séptima mayor (maj7)",
+   "q_m7": "menor séptima (m7)",
+   "q_sus4": "sus4",
+   "q_sus2": "sus2",
+   "q_dim": "disminuido",
+   "q_aug": "aumentado",
+   "q_6": "sexta (6)",
+   "q_m7b5": "semidisminuido (m7♭5)",
+   "q_dim7": "disminuido séptima (dim7)",
+   "q_9": "novena (9)",
+   "qfeel_maj": "Alegre y en reposo.",
+   "qfeel_min": "Más oscuro, también en reposo.",
+   "qfeel_dim": "Tenso y encogido: quiere salir de ahí.",
+   "qfeel_aug": "Flota, como una pregunta.",
+   "qfeel_sus2": "Abierto: no es mayor ni menor.",
+   "qfeel_sus4": "En espera: pide volver al mayor.",
+   "qfeel_6": "Dulce y antiguo.",
+   "qfeel_m6": "Oscuro y elegante, de película de espías.",
+   "qfeel_maj7": "Suave y soñador.",
+   "qfeel_7": "Empuja hacia otro acorde: blues y rock.",
+   "qfeel_m7": "Relajado: soul y jazz.",
+   "qfeel_m7b5": "Triste e inquieto.",
+   "qfeel_dim7": "Suspenso puro.",
+   "qfeel_9": "Un 7 con más brillo: funk.",
+   "quality": "Tipo",
+   "shape": "Forma",
+   "up_neck": "Subir",
+   "down_neck": "Bajar",
+   "shape_is": "{{chord}} con la forma de {{shape}}",
+   "shape_where": "Fundamental: cuerda {{string}}, traste {{fret}} · zona de trastes {{lo}} a {{hi}}",
+   "shape_n": "{{shape}} · traste {{fret}}",
+   "with_scale": "Agregar la pentatónica",
+   "how_play": "Cómo se toca",
+   "caged_tip": "Los puntos tenues son las otras formas: fijate que la que sigue empieza donde termina esta.",
+   "grip_C": "Es tu Do abierto corrido: el índice hace de cejuela y la fundamental queda bajo el anular o el meñique.",
+   "grip_A": "Es tu La abierto corrido: cejilla con el índice y la fundamental en la 5ª cuerda.",
+   "grip_G": "Es tu Sol abierto corrido. Es muy ancha: casi siempre se toca solo un pedazo, como las cuerdas 2, 3 y 4.",
+   "grip_E": "Es tu Mi abierto corrido: cejilla con el índice y la fundamental en la 6ª cuerda.",
+   "grip_D": "Es tu Re abierto corrido: solo las cuatro cuerdas agudas, con la fundamental en la 4ª.",
+   "grip_none": "Esta forma en menor casi no se toca como acorde entero. Usala como mapa: tocá sus notas de a una."
   }
  },
  "content": {
@@ -6451,6 +6583,135 @@
     "tutorials": [
      "groove fingerstyle am f c g guitarra"
     ]
+   },
+   "interval-names": {
+    "title": "Nombrar intervalos: número y tipo",
+    "theory": [
+     "El nombre de un intervalo tiene dos partes. El número cuenta letras, incluidas las dos puntas: de Do a Mi es Do, Re, Mi, o sea una 3ª; de Do a Sol es una 5ª.",
+     "El tipo cuenta semitonos. Una 3ª de 4 semitonos es mayor, una de 3 es menor. La 2ª, la 3ª, la 6ª y la 7ª pueden ser mayores o menores; la 4ª, la 5ª y la octava se llaman justas.",
+     "Si das vuelta un intervalo (subís una octava la nota de abajo), los dos números suman 9: una 3ª se vuelve una 6ª, una 4ª se vuelve una 5ª. Lo mayor pasa a menor, y lo justo sigue justo."
+    ],
+    "tips": [
+     "Primero contá las letras y después los semitonos. De Do a Mi bemol hay una 3ª (tres letras) y es menor (3 semitonos)."
+    ],
+    "tutorials": [
+     "intervalos número y tipo teoría musical",
+     "inversión de intervalos explicada"
+    ],
+    "captions": [
+     "Do mayor en la 5ª cuerda: contá letras y trastes desde Do hasta cualquier otra nota."
+    ]
+   },
+   "interval-shapes": {
+    "title": "Formas de los intervalos entre cuerdas",
+    "theory": [
+     "Contar trastes en una sola cuerda es lento. Entre cuerdas, cada intervalo es una forma chiquita que se ve: la cuerda siguiente en el mismo traste es una 4ª justa.",
+     "Desde ahí movés la nota de arriba: un traste atrás es una 3ª mayor, dos trastes atrás una 3ª menor, dos trastes adelante una 5ª justa (el power chord). Dos cuerdas y dos trastes más arriba está la octava.",
+     "Entre las cuerdas Sol y Si todo se corre un traste hacia adelante, porque esas dos están afinadas a una 3ª mayor. Es la única excepción de todo el mástil.",
+     "La forma es la misma desde cualquier nota. La aprendés una vez y la tenés en todas las tonalidades."
+    ],
+    "tips": [
+     "Decí el intervalo en voz alta mientras tocás sus dos notas: el ojo, el oído y la mano lo aprenden juntos."
+    ],
+    "tutorials": [
+     "formas de intervalos guitarra diapasón",
+     "intervalos entre cuerdas guitarra cuerda si"
+    ],
+    "captions": [
+     "Mirá el 1 de la 5ª cuerda: en la cuerda siguiente, la 3 está un traste atrás y la 5 dos trastes adelante."
+    ]
+   },
+   "inside-open-chords": {
+    "title": "Qué hay adentro de los acordes que ya tocás",
+    "theory": [
+     "Un Do abierto hace sonar cinco cuerdas, pero tiene solo tres notas distintas: Do, Mi y Sol. Dos están repetidas una octava más arriba. Todo acorde completo funciona así: una tríada con notas duplicadas.",
+     "Para armar un acorde vos: elegí la fundamental, encontrá su 3ª y su 5ª, y buscá esas tres notas en cuerdas que tu mano alcance. Lo que sobra se apaga.",
+     "Una sola nota cambia todo. De Mi a Mi menor levantás un dedo: el Sol sostenido pasa a Sol, la 3ª baja un traste y el acorde se vuelve menor."
+    ],
+    "tips": [
+     "Agarrá un acorde que conozcas y nombrá el grado de cada cuerda: 1, 3 o 5. Es la forma más rápida de entender tus propias manos."
+    ],
+    "tutorials": [
+     "qué notas tienen los acordes abiertos guitarra",
+     "cómo se forman los acordes de guitarra notas duplicadas"
+    ],
+    "captions": [
+     "Todos los Do, Mi y Sol de los primeros tres trastes. El Do abierto usa cinco de ellos."
+    ]
+   },
+   "four-triads": {
+    "title": "Las cuatro tríadas",
+    "theory": [
+     "Una tríada son dos 3as, una arriba de la otra, y cada una puede ser mayor (4 semitonos) o menor (3). Eso da cuatro tríadas y ninguna más.",
+     "La mayor es 4 + 3 y la menor es 3 + 4: las dos llegan a una 5ª justa, por eso descansan. La disminuida es 3 + 3: su 5ª queda un traste corta y suena tensa. La aumentada es 4 + 4: su 5ª se pasa un traste y parece flotar.",
+     "Los acordes disminuidos y aumentados son colores de paso: piden seguir hacia un acorde que descanse."
+    ],
+    "tips": [
+     "Tocá las cuatro desde la misma fundamental, una detrás de otra, y mové solo la nota que cambia."
+    ],
+    "tutorials": [
+     "tríadas mayor menor disminuida aumentada guitarra",
+     "acordes disminuidos y aumentados explicados"
+    ],
+    "captions": [
+     "Do disminuido: 1, b3 y b5."
+    ]
+   },
+   "build-any-chord": {
+    "title": "Armar cualquier acorde desde su fórmula",
+    "theory": [
+     "El nombre de un acorde es una receta. Leelo en tres partes: la fundamental (C), la tríada (m es menor; si no dice nada, es mayor) y lo que se agrega (7, maj7, 6, 9).",
+     "Con cuatro pasos hacés cualquier acorde: escribí su fórmula, encontrá cada nota desde la fundamental, elegí cuerdas donde tu mano llegue y sacá lo que no haga falta.",
+     "La 3ª y la 7ª dan el carácter del acorde, así que se quedan. La 5ª justa es lo primero que podés sacar, y si hay un bajista, hasta la fundamental.",
+     "El 7 solo quiere decir 7ª menor (10 semitonos). La 7ª mayor (11) siempre se escribe maj7."
+    ],
+    "tips": [
+     "Abrí el playground, armá un acorde paso a paso y después buscalo en tu guitarra sin mirar la pantalla."
+    ],
+    "tutorials": [
+     "cómo armar cualquier acorde guitarra fórmula",
+     "fórmulas de acordes guitarra explicadas"
+    ],
+    "captions": [
+     "Am7 hasta el traste 5: 1, b3, 5 y b7."
+    ]
+   },
+   "caged-progression": {
+    "title": "Cambiar de acorde sin mover la mano",
+    "theory": [
+     "La gracia de CAGED no es saber cinco formas: es tener el próximo acorde cerca. Con Sol en la forma de Mi, en el traste 3, Do está ahí nomás en la forma de La, en el mismo traste.",
+     "Los acordes I, IV y V de cualquier tonalidad viven juntos en una zona del mástil. Aprendé ese trío en dos zonas y podés tocar la misma canción en dos lugares, con dos sonidos distintos.",
+     "Arriba en el mástil usá pedazos chicos de las formas: con las cuatro cuerdas agudas alcanza, y le dejan lugar al bajo y a la voz."
+    ],
+    "tips": [
+     "Antes de cada cambio, buscá la fundamental del próximo acorde. La mano sigue al ojo."
+    ],
+    "tutorials": [
+     "caged I IV V en una posición guitarra",
+     "progresiones de acordes con caged"
+    ],
+    "captions": [
+     "Sol en la forma de Mi.",
+     "Do en la forma de La: los mismos trastes."
+    ]
+   },
+   "caged-scales": {
+    "title": "Una escala alrededor de cada forma",
+    "theory": [
+     "Alrededor de cada forma de acorde hay una caja pentatónica. El acorde te da 1, 3 y 5; la pentatónica mayor agrega solo la 2 y la 6.",
+     "Así que no tenés que aprender cinco cosas más: mirá el acorde y completá con las dos notas que lo rodean. Las notas del acorde son los lugares donde caer; las otras dos, el camino.",
+     "Así te movés por el mástil en un solo: tocás en una forma, te deslizás a una nota que comparte con la siguiente y seguís desde ahí."
+    ],
+    "tips": [
+     "Empezá y terminá cada frase en una nota del acorde. Va a sonar bien aunque toques solo cuatro notas."
+    ],
+    "tutorials": [
+     "pentatónica caged guitarra",
+     "conectar formas de acordes con cajas pentatónicas"
+    ],
+    "captions": [
+     "Pentatónica mayor de Sol: 1, 3 y 5 son el acorde en la forma de Mi."
+    ]
    }
   },
   "exercises": {
@@ -6907,7 +7168,25 @@
    "thumb-independence/thumb-melody": "Bajo y melodía juntos",
    "percussive/perc-tap": "Bombo y redoblante",
    "percussive/perc-rhythm": "Golpe en el 2 y el 4",
-   "fingerstyle-piece/fingerstyle-chart": "Groove Am – F – C – G"
+   "fingerstyle-piece/fingerstyle-chart": "Groove Am – F – C – G",
+   "interval-names/names-quiz": "De nota a nota: ¿qué intervalo es?",
+   "interval-names/flip-quiz": "Dalo vuelta",
+   "interval-shapes/shapes-low": "Encontrá la 3ª, la 4ª o la 5ª",
+   "interval-shapes/shapes-b": "Cruzar a la cuerda Si",
+   "interval-shapes/shapes-play": "Tocalo en la guitarra",
+   "inside-open-chords/degree-quiz": "¿Qué nota es la 3ª? ¿Y la 5ª?",
+   "inside-open-chords/open-pick": "Armá el acorde cerca de la cejuela",
+   "four-triads/four-formula": "¿Qué fórmula es?",
+   "four-triads/four-ear": "Distinguí las cuatro de oído",
+   "four-triads/four-pick": "Armá disminuidas y aumentadas",
+   "build-any-chord/any-degree": "Encontrá la nota que pide la fórmula",
+   "build-any-chord/any-pick": "Armá el acorde con séptima",
+   "caged-progression/near-pick": "Sol, Do y Re en las formas de Mi y La",
+   "caged-progression/region-low": "Sol – Do – Re cerca del traste 3",
+   "caged-progression/region-high": "Los mismos tres acordes cerca del traste 7",
+   "caged-scales/around-e": "Pentatónica mayor de Sol alrededor de la forma de Mi",
+   "caged-scales/around-a": "Pentatónica mayor de Do alrededor de la forma de La",
+   "caged-scales/around-pick": "Marcá la caja alrededor del acorde"
   },
   "charts": {
    "01-em-am": {
@@ -7922,7 +8201,25 @@
    "thumb-independence/thumb-melody": "Cada nota del bajo lleva una nota de melodía arriba: C, B, A y después G bajando. Mantené el pulgar parejo.",
    "percussive/perc-tap": "Marcá el groove: bombo en el 1 y en el \"y\" del 2, redoblante en el 2 y el 4.",
    "percussive/perc-rhythm": "En la E grave al aire: el bajo en el 1 y el 3, el golpe (corto y apagado) en el 2 y el 4.",
-   "fingerstyle-piece/fingerstyle-chart": "Un compás por acorde, con el golpe en el 2 y el 4."
+   "fingerstyle-piece/fingerstyle-chart": "Un compás por acorde, con el golpe en el 2 y el 4.",
+   "interval-names/names-quiz": "Las letras dan el número y los semitonos el tipo: de La a Do hay tres letras (una 3ª) y 3 semitonos, así que el intervalo es una 3ª menor.",
+   "interval-names/flip-quiz": "Al dar vuelta un intervalo, los números suman 9 y los semitonos suman 12: 3ª mayor (4) y 6ª menor (8).",
+   "interval-shapes/shapes-low": "Mismo traste en la cuerda siguiente: 4ª justa. Uno atrás: 3ª mayor. Dos atrás: 3ª menor. Dos adelante: 5ª justa.",
+   "interval-shapes/shapes-b": "De la cuerda Sol a la Si, sumale un traste a cada forma: la 3ª mayor queda en el mismo traste y la 4ª justa uno adelante.",
+   "interval-shapes/shapes-play": "Tocá la primera nota y usá la forma para caer en la segunda sin contar trastes.",
+   "inside-open-chords/degree-quiz": "Contá desde la fundamental: 4 semitonos hasta la 3ª mayor, 3 hasta la menor, 7 hasta la 5ª.",
+   "inside-open-chords/open-pick": "Las cuerdas al aire también cuentan. Cuando tenés la fundamental, la 3ª y la 5ª, el acorde ya existe; lo demás son notas repetidas.",
+   "four-triads/four-formula": "Mayor 1 3 5, menor 1 b3 5, disminuida 1 b3 b5, aumentada 1 3 #5.",
+   "four-triads/four-ear": "Primero preguntate si descansa. Si descansa, es mayor o menor; si es tensa y cerrada, disminuida; si flota, aumentada.",
+   "four-triads/four-pick": "Partí de la tríada mayor o menor que ya conocés y mové solo la 5ª: un traste abajo para la disminuida, uno arriba para la aumentada.",
+   "build-any-chord/any-degree": "La 7ª menor está dos trastes abajo de la octava de la fundamental, y la 7ª mayor un traste abajo.",
+   "build-any-chord/any-pick": "Primero encontrá la tríada y después agregá la 7ª desde la octava de la fundamental. Las cuatro notas pueden estar en cualquier cuerda.",
+   "caged-progression/near-pick": "La forma de Mi tiene la fundamental en la 6ª cuerda y la de La en la 5ª. Entre las dos, cualquier I, IV y V queda a pocos trastes.",
+   "caged-progression/region-low": "Sol en la forma de Mi y Do en la forma de La comparten el traste; Re es la forma de La dos trastes más arriba.",
+   "caged-progression/region-high": "Sol en la forma de Re, Do en la forma de Mi y Re en la forma de Sol, todos en las cuatro cuerdas agudas.",
+   "caged-scales/around-e": "El Sol con cejilla en el traste 3 queda en el medio de esta caja pentatónica. Escuchá el acorde cada vez que caés en 1, 3 o 5.",
+   "caged-scales/around-a": "Los mismos trastes de antes, ahora alrededor de Do en la forma de La: la mano no se mueve, cambia la fundamental.",
+   "caged-scales/around-pick": "Primero encontrá las notas del acorde y después agregá al lado la 2 y la 6 de la pentatónica."
   }
  }
 }

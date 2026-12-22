@@ -100,6 +100,7 @@ export async function mount(el, { segs, params = {} }) {
       <button class="btn primary xl" id="exContinue">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button>
       ${metersHtml(ls)}
     </div>
+    ${ls.playground ? `<p class="lesson-play"><a class="btn" href="#/theory/play/${ls.playground}">${esc(t("theory.try_it"))}</a></p>` : ""}
     ${stepperHtml(ls.flow)}
     ${ls.tone && factory(ls.tone) ? `<p class="small lesson-tone" id="lessonTone"></p>` : ""}
     <div class="lesson-layout">

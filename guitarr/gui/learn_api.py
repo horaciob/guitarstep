@@ -474,6 +474,51 @@ def theory_voice_lead(body: dict):
         fail(400, "theory", str(e))
 
 
+@router.get("/api/theory/paths")
+def theory_paths():
+    return catalog.THEORY_PATHS
+
+
+@router.get("/api/theory/intervals")
+def theory_intervals(root: str = "C"):
+    from .. import theory as th
+
+    try:
+        return th.intervals_from(root)
+    except th.TheoryError as e:
+        fail(400, "theory", str(e))
+
+
+@router.get("/api/theory/build")
+def theory_build(root: str, intervals: str):
+    """A chord built from its intervals ("P1,M3,P5"), with a few ways to play it."""
+    from .. import theory as th
+
+    try:
+        c = th.build_chord(root, intervals.split(","))
+        shapes = []
+        if c["symbol"]:
+            known = catalog.get_chord(c["symbol"])
+            shapes = [known["frets"]] if known else []
+            found = th.voicings(c["symbol"], "triad" if len(c["tones"]) == 3 else "drop2", 0, 12)
+            shapes += [v["frets"] for v in found if v["frets"] not in shapes and v["strings"] in ("123", "234", "1234", "2345")]
+        return dict(c, shapes=shapes[:6])
+    except th.TheoryError as e:
+        fail(400, "theory", str(e))
+
+
+@router.get("/api/theory/caged")
+def theory_caged(root: str = "C", quality: str = "maj"):
+    from .. import theory as th
+
+    if quality not in th.GRIPS:
+        fail(400, "theory", "CAGED shapes are major or minor")
+    try:
+        return th.caged_map(root, quality)
+    except th.TheoryError as e:
+        fail(400, "theory", str(e))
+
+
 def _lesson_flow(lid: str, exs: list[dict], p: dict) -> dict:
     """Where you are in the lesson's five steps, and understanding vs playing kept apart.
     discover: you opened it · understand: its quizzes · guided: what you play with help on screen ·
@@ -514,7 +559,7 @@ def api_course():
                                 can_vary=catalog.variation(e) is not None,
                                 varied=p["variations"].get(key, -1) >= e.get("min", 80), **_exercise_extras(e)))
             ls.append(dict(x, exercises=exs, chords=catalog.lesson_chords(x), figures=[_figure(f) for f in x.get("figures", [])],
-                           done=x["id"] in p["lessons"], pinned=p["tutorials"].get(x["id"]),
+                           done=x["id"] in p["lessons"], playground=catalog.playground_of(x["id"]), pinned=p["tutorials"].get(x["id"]),
                            tested_out=x["id"] in p["tested_out"], **_lesson_flow(x["id"], exs, p)))
         return dict(lvl, lessons=ls)
 
