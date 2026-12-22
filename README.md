@@ -54,9 +54,9 @@ retakes them in both themes.
 ## Features
 
 **Play**
-- **Live practice** with a scrolling tablature, input meter and tuning readout.
-  - *Wait mode*: waits until you play each note or chord right.
-  - *Tempo mode*: metronome with count-in; judges both note and timing.
+- **Live practice** with a tablature that shows the rhythm: bar lines, the beats to count and how long each note rings. **Hear how it goes** plays it first; click a bar, or drag over several, to practice only those. While you play, only the tab and Stop stay on screen; at the end your mistakes stay marked on it, with the score and one thing to do next.
+  - *At my pace* (`--mode wait`): waits until you play each note or chord right.
+  - *With the metronome* (`--mode tempo`): count-in, and it judges both note and timing.
 - **Speed trainer**: loop a section; the tempo goes up after every clean pass and down after a bad one.
 - **Chord charts**: chords per bar, played with a metronome. Filler strums don't count as mistakes, and a capo is handled for you (tab and chord names stay relative to the capo). Write your own in a simple text format.
 - **Legato detection**: hammer-ons, pull-offs and slides are caught even without a pick attack.
@@ -275,7 +275,7 @@ guitarr gui                              # and start practicing
 
 | Section | What it does |
 |---|---|
-| **Home** | Level, XP, streak (this week at a glance), next lesson, weakest bars and recent activity |
+| **Home** | The one thing to do now, the rest of today's practice, how you're doing; more progress folded below |
 | **Course** | Levels → lessons → exercises passed by playing; theory, tips, chord diagrams and tutorials |
 | **Chords** | Dictionary by family; hear each string, **Check** by ear, or check your **Posture** with the camera |
 | **Camera** | Calibrate the neck with 4 clicks, form the chord, get per-finger feedback |
@@ -284,7 +284,7 @@ guitarr gui                              # and start practicing
 | **Charts** | Built-in exercises and your own charts, with a live-preview editor |
 | **Setlists** | Songs and charts in order, with tuning changes flagged; teacher assignments |
 | **Amp & effects** | The tone rig: pedals, amps, cabinets, presets, the looper |
-| **Tools** | Metronome, chord-change minute, fretboard explorer, neck game, listen slower |
+| **Tools** | Grouped by what they improve: metronome, chord-change minute, fretboard explorer, neck game, listen slower |
 | **Tuner** | Uses the same input and pitch detection as practice |
 | **Analyze a take** | Transcription + alignment + piano roll; plays back your recording |
 | **History** | Progress chart, weakest bars, session list |

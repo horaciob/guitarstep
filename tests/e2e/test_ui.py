@@ -502,7 +502,9 @@ def test_phone_layout_and_install_manifest(page, server_url):
     page.locator("#nav a[data-route=plan]").click()
     expect(page).to_have_url(re.compile("#/plan"))
     expect(page.locator("#nav")).to_be_hidden()
-    expect(page.locator("#tabbar a[data-route=plan]")).to_have_class(re.compile("active"))
+    page.locator("#tabbar a[data-route=course]").click()
+    expect(page.locator("#tabbar a[data-route=course]")).to_have_class(re.compile("active"))
+    expect(page.locator(".lesson").first).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     m = json.load(urllib.request.urlopen(server_url + "/static/manifest.json"))
     assert m["display"] == "standalone" and {"192x192", "512x512"} <= {i["sizes"] for i in m["icons"]}
@@ -584,8 +586,10 @@ def test_lesson_steps_glossary_guidance_and_review_link(app_page):
 def test_level_recap_and_test_out_entry(app_page):
     onboarded(app_page)
     go(app_page, "course")
+    expect(app_page.locator(".lv-fold[open]")).to_have_count(1)             # only the level you're in is unfolded
     from guitarr import catalog
     number = next(lv["number"] for lv in catalog.course()["levels"] if lv["id"] == "n8")   # levels get inserted
+    app_page.locator(".lv-fold", has_text=f"Level {number} recap").locator(".level-head").click()
     expect(app_page.locator(".lesson", has_text=f"Level {number} recap")).to_be_visible()
     go(app_page, "lesson/recap-n8")
     expect(app_page.locator(".exercise").first).to_contain_text("Half steps, whole steps and two names")
@@ -738,6 +742,7 @@ def test_rig_new_pedals_how_it_works_stack_and_recipes(app_page):
     app_page.locator("#capForm button[type=submit]").click()
     expect(app_page.locator("#capErr")).to_contain_text("both recordings")
     go(app_page, "chart/01-em-am")
+    app_page.locator(".sec-row .sec-more summary").first.click()
     sel = app_page.locator(".sec-row [data-preset]").first
     sel.select_option("factory:blues_crunch")
     expect(app_page.locator(".sec-row .recipe-chain").first).to_contain_text("Tweed")
@@ -850,7 +855,7 @@ def test_chart_practice_shows_bars_and_what_each_mode_expects(app_page):
     hint = app_page.locator("#laneHint")
     app_page.locator('#pMode button[data-mode="wait"]').click()
     expect(hint).to_contain_text("one bar of 4 beats")
-    expect(hint).to_contain_text("choose Tempo")
+    expect(hint).to_contain_text("choose With the metronome")
     app_page.locator('#pMode button[data-mode="tempo"]').click()
     expect(hint).to_contain_text("↓ ↓ ↓ ↓")
     app_page.locator("#pChartClear").click()
@@ -906,6 +911,7 @@ def test_latency_status_and_take_timing_verdict(app_page):
     expect(box).to_contain_text("Correction applied: -13 ms")
     expect(box).to_contain_text("it includes your own habit")
     expect(box).to_contain_text("two clocks")
+    app_page.locator("#latHow > summary").click()
     expect(app_page.locator("#cLoop")).to_be_visible()
     verdict = {"code": "steady_system", "params": {"ms": 140, "signed_ms": -140, "spread": 22, "n": 8, "dir": "early", "measured": "play"}}
     _fake_listener(app_page, {"award": {"passed": False, "need": 80}, "summary": {"score": 60, "timing_verdict": verdict}})
@@ -929,6 +935,7 @@ def test_cable_measurement_guide(app_page):
         "tendency_ms": None, "warnings": []})))
     go(app_page, "settings")
     help_ = app_page.locator("#cableHelp")
+    app_page.locator("#latHow > summary").click()
     help_.locator("summary").click()
     expect(help_.locator(".cable-diagram svg")).to_be_visible()
     expect(help_).to_contain_text("direct monitoring off")
@@ -1567,3 +1574,59 @@ def test_a_link_opens_its_song_even_after_a_chart(app_page):
     expect(app_page.locator("#pSong")).to_have_value("demo-reference.mid")
     expect(app_page.locator("#nowWhere")).to_contain_text("2")
     assert app_page.evaluate("[document.querySelector('#pStart').value, document.querySelector('#pEnd').value]") == ["2", "3"]
+
+
+def test_home_starts_with_one_step(app_page):
+    """Home says what to do now: one big step, and ticking it moves on to the next one."""
+    onboarded(app_page)
+    go(app_page, "home")
+    step = app_page.locator(".next-step")
+    expect(step).to_have_count(1)
+    expect(step).to_contain_text("Start here")
+    expect(step.get_by_role("heading")).to_have_text("Tune up")
+    app_page.locator("[data-tick=tune]").click()
+    expect(step.get_by_role("heading")).not_to_have_text("Tune up")
+    expect(app_page.locator(".today-steps li.now")).to_have_count(1)
+
+
+def test_practice_choose_bars_hear_and_finish(app_page):
+    """Drag over the bars to practice only those, hear them, play them with only the tab on screen, and end with a next step."""
+    onboarded(app_page)
+    go(app_page, "practice")
+    app_page.locator("#demoBtn").click()
+    bars = app_page.locator("#barStrip button")
+    expect(bars).to_have_count(5)
+    bars.nth(1).drag_to(bars.nth(2))
+    expect(app_page.locator("#nowWhere")).to_contain_text("bars 2–3")
+    expect(app_page.locator("#barHint")).to_contain_text("bars 2 to 3")
+    app_page.locator("#barAll").click()
+    expect(app_page.locator("#nowWhere")).to_contain_text("bars 1–5")
+    bars.nth(0).focus()
+    app_page.keyboard.press("ArrowRight")
+    app_page.keyboard.press("Enter")
+    expect(app_page.locator("#nowWhere")).to_contain_text("bars 2–2")
+    app_page.locator("#barAll").click()
+    expect(app_page.locator("#nowWhere")).to_contain_text("bars 1–5")
+
+    app_page.locator("#pListen").click()                                      # headless: no sound comes out
+    expect(app_page.locator("#pListen")).to_contain_text("Stop listening")
+    expect(app_page.locator("#tabCanvas")).to_have_attribute("aria-label", re.compile(r"[2-9] of 33"))
+    app_page.locator("#pListen").click()
+    expect(app_page.locator("#pListen")).to_contain_text("Hear how it goes")
+
+    expect(app_page.locator("#pModeHint")).to_contain_text("waits for you")
+    app_page.locator('#pMode [data-mode="tempo"]').click()
+    expect(app_page.locator("#pModeHint")).to_contain_text("keeps moving")
+    app_page.locator("#pClick").uncheck()                                     # and no metronome through the speakers
+    app_page.locator("#pStartBtn").click()                                    # the demo take, with planted mistakes
+    expect(app_page.locator("body")).to_have_class(re.compile("is-live"))
+    expect(app_page.locator("#barPick")).to_be_hidden()
+    expect(app_page.locator("#nav")).to_be_hidden()
+    report = app_page.locator("#liveReport")
+    expect(report.locator(".verdict")).to_be_visible(timeout=30000)
+    expect(app_page.locator("body")).not_to_have_class(re.compile("is-live"))
+    expect(app_page.locator("#barStrip .bad").first).to_contain_text("✗")     # a number, not only a color
+    expect(report.locator(".r-more .summary")).to_be_hidden()
+    report.locator("[data-practice]").first.click()                           # the hard bars, slowly
+    expect(app_page.locator("#pSpeedVal")).to_have_text("70%")
+    expect(app_page.locator("#barStrip .on").first).to_be_visible()

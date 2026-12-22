@@ -96,20 +96,19 @@ export async function mount(el, { segs, params = {} }) {
     <div class="gl-head lesson-head" style="margin-top:12px"><div><small class="muted">${esc(t("lesson.meta", { n: levelNo, level: levelName, min: ls.minutes }))}</small>
       <h1>${esc(lt("title", ls.title))} ${ls.done ? `<span class="pill ok">${esc(t(ls.tested_out ? "lesson.tested_out" : "lesson.complete"))}</span>` : ""}</h1></div>
       ${!ls.done && !ls.recap ? `<button class="btn" id="testOut">${esc(t("lesson.testout_button"))}</button>` : ""}</div>
-    ${stepperHtml(ls.flow)}
-    ${ls.tone && factory(ls.tone) ? `<p class="small lesson-tone" id="lessonTone"></p>` : ""}
     <div class="first-action">
-      <button class="btn primary xl" id="exContinueTop">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button>
+      <button class="btn primary xl" id="exContinue">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button>
       ${metersHtml(ls)}
     </div>
+    ${stepperHtml(ls.flow)}
+    ${ls.tone && factory(ls.tone) ? `<p class="small lesson-tone" id="lessonTone"></p>` : ""}
     <div class="lesson-layout">
       <div class="stack">
         <div class="panel"><div class="ex-panel-head"><h2>${esc(t("lesson.idea"))}</h2>${speakButton('data-speak-idea')}</div><ul class="theory" id="ideaText">${theory.map(x => `<li>${linkTerms(x, terms, used)}</li>`).join("")}</ul>
           ${(ls.figures || []).map((f, i) => `<figure class="lesson-figure" data-fig="${i}"><div class="fig-box"></div>
             ${captions[i] ? `<figcaption class="muted small">${esc(captions[i])}</figcaption>` : ""}</figure>`).join("")}
           ${tips.length ? `<h3>${esc(t("lesson.tips"))}</h3><ul class="theory" id="tipsText">${tips.map(x => `<li>${linkTerms(x, terms, used)}</li>`).join("")}</ul>` : ""}</div>
-        <div class="panel"><div class="ex-panel-head"><h2>${esc(t("lesson.exercises"))}</h2>
-            <button class="btn primary" id="exContinue">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button></div>
+        <div class="panel"><div class="ex-panel-head"><h2>${esc(t("lesson.exercises"))}</h2></div>
           <p class="muted small">${t("lesson.exercises_hint_html")}</p>
           <div class="exercises">${ls.exercises.map(ex => `
             <div class="exercise${ex.passed ? " passed" : ""}" data-id="${esc(ex.id)}">
@@ -117,7 +116,7 @@ export async function mount(el, { segs, params = {} }) {
                 <div><b>${esc(exTitle(ex))}</b><small class="muted">${esc(exerciseTarget(ex))} · ${esc(t("lesson.pass_with", { min: ex.min }))}${ex.best != null ? ` · ${esc(t("lesson.your_best", { best: Math.round(ex.best) }))}` : ""}</small></div>
                 ${exTheory(ex) ? `<button class="btn small ex-theory-btn" data-act="theory" aria-expanded="false" title="${esc(t("lesson.theory_btn"))}" aria-label="${esc(t("lesson.theory_btn"))}">📖</button>` : ""}
                 ${hearable(ex) ? `<button class="btn small" data-act="hear" title="${esc(t(ex.kind === "chart" ? "lesson.demo_hint" : "lesson.hear_hint"))}" aria-label="${esc(t(ex.kind === "chart" ? "lesson.demo_hint" : "lesson.hear_hint"))}">♪</button>` : ""}
-                <button class="btn small primary" data-act="go">${esc(t(ex.how === "answer" ? "lesson.start_answer" : "lesson.listen"))}</button></div>
+                <button class="btn small${ex === upNext ? " primary" : ""}" data-act="go">${esc(t(ex.how === "answer" ? "lesson.start_answer" : "lesson.listen"))}</button></div>
               ${exTheory(ex) ? `<p class="ex-theory" hidden>${speakButton()}<b>${esc(t("lesson.theory_short"))}:</b> <span class="ex-theory-text">${linkTerms(exTheory(ex), terms, used)}</span></p>` : ""}
               <div class="ex-chips"><span class="how-chip">${esc(t(`flow.${ex.stage}`))}</span>
                 ${ex.how === "answer" ? `<span class="how-chip">${esc(t("lesson.how_answer"))}</span>` : ""}
@@ -137,8 +136,8 @@ export async function mount(el, { segs, params = {} }) {
                 : ls.pinned ? `<p><a href="${esc(ls.pinned)}" target="_blank" rel="noopener">${esc(t("lesson.pinned_link"))} ↗</a></p>` : ""}
           <p class="muted small">${esc(t("lesson.find_video"))}</p>
           <ul class="tutorias">${tutorials.map(q => `<li><a href="${youtubeSearch(q)}" target="_blank" rel="noopener">▶ ${esc(q)}</a></li>`).join("")}</ul>
-          <label class="field"><span>${esc(t("lesson.pin_label"))}</span>
-            <div class="row"><input type="text" id="pin" placeholder="https://www.youtube.com/watch?v=…" value="${esc(ls.pinned || "")}"><button class="btn small" id="pinBtn">${esc(t("lesson.pin"))}</button></div></label>
+          <details><summary>${esc(t("lesson.pin_more"))}</summary><label class="field"><span>${esc(t("lesson.pin_label"))}</span>
+            <div class="row"><input type="text" id="pin" placeholder="https://www.youtube.com/watch?v=…" value="${esc(ls.pinned || "")}"><button class="btn small" id="pinBtn">${esc(t("lesson.pin"))}</button></div></label></details>
         </div>
         ${next ? `<a class="callout" href="#/lesson/${encodeURIComponent(next.id)}"><span>${t("lesson.next_html", { title: esc(tc(`lessons.${next.id}.title`, next.title)), interpolation: { escapeValue: false } })}</span><span>→</span></a>` : ""}
       </div>
@@ -238,7 +237,6 @@ export async function mount(el, { segs, params = {} }) {
     else if (e.key === "Enter" && !next.hidden) { e.preventDefault(); next.click(); }
   });
   $("#exContinue", el).onclick = () => openFocus(el, segs, ls, upNext || ls.exercises[0], chordData, exTitle);
-  $("#exContinueTop", el).onclick = () => openFocus(el, segs, ls, upNext || ls.exercises[0], chordData, exTitle);
 }
 
 /** Chart exercises: plays the chart at the exercise's speed while the views (guide, metronome) follow it. */

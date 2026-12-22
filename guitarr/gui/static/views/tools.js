@@ -11,19 +11,22 @@ import { earTrainer, metronome, randomBox, rhythmTest, stopAll, strumLibrary, wa
 
 let drill = null, countdownTimer = null, slow = null;
 
+const TOOLS = [["daily", ["metronome", "warmup", "drill"]], ["rhythm", ["strums", "rhythm", "slow"]], ["ear", ["ear", "neck", "fretboard", "finder"]],
+  ["free", ["improv", "random"]]];
+const toolName = k => t(`tools.${["rhythm", "strums", "ear", "random", "warmup", "slow", "improv", "neck"].includes(k) ? `${k}_tab` : k}`);
+
 export async function mount(el, { params }) {
-  const tab = params.tab || "metronome";
+  const tab = TOOLS.some(([, ks]) => ks.includes(params.tab)) ? params.tab : null;
+  if (!tab) {                                         // no tool chosen: what each one is for
+    el.innerHTML = `<div class="gl-head"><h1>${esc(t("tools.title"))}</h1><p class="muted">${esc(t("tools.subtitle"))}</p></div>
+      ${TOOLS.map(([group, ks]) => `<h2 class="sub">${esc(t(`tools.g_${group}`))}</h2><div class="tool-grid">${ks.map(k =>
+        `<a class="panel tool-card" href="#/tools?tab=${k}"><b>${esc(toolName(k))}</b><span class="muted small">${esc(t(`tools.d_${k}`))}</span></a>`).join("")}</div>`).join("")}`;
+    return;
+  }
   el.innerHTML = `
-    <div class="gl-head"><h1>${esc(t("tools.title"))}</h1></div>
-    <div class="seg tabs" id="tabs">
-      ${["metronome", "warmup", "rhythm", "strums", "drill", "ear", "improv", "neck", "random", "slow", "fretboard", "finder"].map(k =>
-        `<button data-tab="${k}">${esc(t(`tools.${k === "rhythm" ? "rhythm_tab" : k === "strums" ? "strums_tab" : k === "ear" ? "ear_tab" : k === "random" ? "random_tab" : k === "warmup" ? "warmup_tab" : k === "slow" ? "slow_tab" : k === "improv" ? "improv_tab" : k === "neck" ? "neck_tab" : k}`))}</button>`).join("")}
-    </div>
+    <a class="btn small" href="#/tools">← ${esc(t("tools.title"))}</a>
+    <div class="gl-head" style="margin-top:12px"><h1>${esc(toolName(tab))}</h1><p class="muted">${esc(t(`tools.d_${tab}`))}</p></div>
     <div id="tool"></div>`;
-  $$("#tabs button", el).forEach(b => {
-    b.classList.toggle("active", b.dataset.tab === tab);
-    b.onclick = () => { location.hash = `#/tools?tab=${b.dataset.tab}`; };
-  });
   const box = $("#tool", el);
   if (tab === "drill") await chordChangeMinute(box, (params.pair || "").split("-"));
   else if (tab === "fretboard") await fretboard(box);

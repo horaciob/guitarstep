@@ -48,6 +48,7 @@ function parse() {
 
 // Phone layout: the menu is a drop-down from the top bar (closed again on every navigation).
 function setMenu(open) {
+  if (open) $("#navMore").open = true;                 // the drop-down menu shows everything
   document.body.classList.toggle("nav-open", open);
   $("#navToggle").setAttribute("aria-expanded", String(open));
   $("#navToggle span").innerHTML = icon(open ? "close" : "menu", 22);
@@ -60,6 +61,8 @@ async function route() {
   setMenu(false);
   const my = ++seq;
   $$("[data-route]").forEach(a => a.classList.toggle("active", a.dataset.route === (NAV_OF[name] || name)));
+  const dock = document.body.classList.contains("nav-dock");
+  $("#navMore").open = !dock && !!$("#navMore a.active");      // where you are is always in sight
   document.body.classList.toggle("is-setup", name === "setup");
   document.body.classList.toggle("is-stage", name === "stage");
   if (current && current.unmount) { try { current.unmount(); } catch (e) { console.error(e); } }
@@ -93,6 +96,7 @@ async function route() {
 const DOCK_KEY = "guitarr.nav.dock";
 function setDock(on) {
   document.body.classList.toggle("nav-dock", on);
+  if (on) $("#navMore").open = false;
   $("#dockToggle").setAttribute("aria-pressed", String(on));
   try { localStorage.setItem(DOCK_KEY, on ? "1" : "0"); } catch { /* a convenience only */ }
 }

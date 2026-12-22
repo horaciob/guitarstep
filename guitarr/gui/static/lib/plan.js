@@ -35,6 +35,6 @@ export function weekStrip(days) {
     const blank = d.state === "future" || d.state === "before";
     const value = blank ? "–" : fmtHM(d.minutes);
     const title = blank ? `${label} ${fmtDay(d.date)}` : `${label} ${fmtDay(d.date)} · ${fmtHM(d.minutes)} / ${fmtHM(d.goal)} · ${statusText(d.status)}`;
-    return `<div class="d7 ${d.state} ${d.status || ""}" title="${esc(title)}"><small>${esc(label)}</small><b>${value}</b></div>`;
+    return `<div class="d7 ${d.state} ${d.state === "today" && d.status !== "met" ? "" : d.status || ""}" title="${esc(title)}"><small>${esc(label)}</small><b>${value}</b></div>`;
   }).join("")}</div>`;
 }

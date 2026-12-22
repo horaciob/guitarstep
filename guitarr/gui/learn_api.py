@@ -490,7 +490,8 @@ def _lesson_flow(lid: str, exs: list[dict], p: dict) -> dict:
         understand=all(e["passed"] for e in answer) if answer else seen,
         guided=all(e["passed"] for e in guided) if guided else all(e["passed"] for e in played),
         independent=all((e["guidance"] or 0) >= 1 for e in fade) if fade else all(e["passed"] for e in played),
-        apply=(all(e["passed"] for e in apply) if apply else True) and (any(e["varied"] for e in vary) if vary else True),
+        # nothing to apply in this lesson: the step is done when everything else is
+        apply=(all(e["passed"] for e in (apply or exs))) and (any(e["varied"] for e in vary) if vary else True),
     )
     return dict(flow=[dict(step=s, done=steps[s]) for s in catalog.STAGES],
                 understood=dict(done=sum(e["passed"] for e in answer), total=len(answer)),

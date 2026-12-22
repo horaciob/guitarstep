@@ -32,6 +32,7 @@ def test_tempo_mode_simulated(demo_dir):
     assert s["extras"] <= 1                    # the planted extra note (and no false ones)
     assert len(r["passes"]) == 1
     assert {"bar", "notes", "errors", "timing"} <= set(r["bars"][0])
+    assert sum(b["notes"] for b in r["bars"]) == 33                        # one pass: every note counted once
 
 
 def test_wait_mode_simulated(demo_dir):

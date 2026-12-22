@@ -18,9 +18,9 @@ export async function mount(el, { params = {} }) {
       <button class="btn primary" type="submit">${esc(t("setlists.create"))}</button>
       <p class="field-error" id="newErr" hidden></p>
     </form>
-    <div class="panel assign-import"><label class="field"><span>${esc(t("assign.import"))}</span>
-      <input type="file" id="assignFile" accept=".json,application/json" aria-describedby="assignErr"></label>
-      <p class="muted small">${esc(t("assign.import_hint"))}</p><p class="field-error" id="assignErr" hidden></p></div>
+    <details class="panel assign-import"${lists.length ? "" : " open"}><summary>${esc(t("assign.have_one"))}</summary>
+      <label class="btn file-btn"><span>${esc(t("assign.import"))}</span><input type="file" id="assignFile" accept=".json,application/json" aria-describedby="assignErr"></label>
+      <p class="muted small">${esc(t("assign.import_hint"))}</p><p class="field-error" id="assignErr" hidden></p></details>
     <div class="setlist-cards">${lists.map(s => `
       <a class="panel setlist-card${open && open.id === s.id ? " on" : ""}" href="#/setlists?id=${esc(s.id)}">
         <b>${esc(s.name)}</b><small class="muted">${esc(t("setlists.n_items", { count: s.items.length }))}${s.warnings.length ? ` · ⚠ ${esc(t("setlists.n_retunes", { count: s.warnings.length }))}` : ""}</small></a>`).join("")}</div>

@@ -3,7 +3,8 @@
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
 import { inputSocket, isService, sourceName, startLive, stopInput } from "./lib/browser-input.js";
-import { $, $$, api, esc, instrument, noteName, NOTE_NAMES, progressChanged, stringRow, toast } from "./lib/ui.js";
+import { $, $$, api, audioCtx, esc, instrument, noteName, pluck, progressChanged, toast } from "./lib/ui.js";
+import { drawLane, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
 import { loadSettings, refreshDevicePill, stopTest } from "./settings.js";
@@ -36,6 +37,8 @@ export const LISTENER_ROUTES = VIEWS;
 
 export function hideListenerViews() {
   $$(".gl-view").forEach(v => (v.hidden = true));
+  document.body.classList.remove("is-live");
+  stopHearing();
   stopTuner();
   stopTest();
 }
@@ -45,6 +48,8 @@ export function showListenerView(view, params = {}) {
   if (view === "history") loadHistory();
   if (view === "settings") loadSettings();
   if (view === "analyze") loadTakes();
+  if (view !== "practice") stopHearing();
+  document.body.classList.toggle("is-live", view === "practice" && App.live);
   if (view !== "tuner") stopTuner();
   if (view !== "settings") stopTest();
   if (view === "practice" && (params.chart || params.song || params.demo)) openPractice(params);
@@ -74,7 +79,8 @@ function show(view) {
 }
 
 // ------------------------------------------------------------------ songs (shared)
-export const App = { songs: [], takes: [], preview: null, lane: null, snap: null, k: 0, kSmooth: 0, live: false, mode: "wait" };
+export const App = { songs: [], takes: [], preview: null, lane: null, snap: null, layout: null, k: 0, x: 0, live: false, mode: "wait",
+                     errorsAt: new Map() };      // errorsAt: bar → mistakes of the last session
 
 async function loadSongs(select) {
   App.songs = await api("/api/songs");
@@ -215,7 +221,7 @@ $("#pChartClear").addEventListener("click", () => {
   leaveChart();
   history.replaceState(null, "", "#/practice");
   if (App.songs.length) onSongChange("p");
-  else { App.lane = null; drawTab(); }
+  else { App.lane = App.layout = App.preview = null; renderBars(); drawTab(); }
   showEmptyPractice();
 });
 
@@ -250,8 +256,8 @@ function groupEvents(notes) {
   for (const n of notes) {
     const last = evs[evs.length - 1];
     if (last && n.s - last.time <= 0.035) {
-      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.tab.push([n.string, n.fret]); }
-    } else evs.push({ time: n.s, pitches: [n.p], tab: [[n.string, n.fret]], status: "pending", name: n.label });
+      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.tab.push([n.string, n.fret]); last.ends.push(n.e); }
+    } else evs.push({ time: n.s, pitches: [n.p], tab: [[n.string, n.fret]], ends: [n.e], status: "pending", name: n.label });
   }
   return evs.map((e, i) => ({ ...e, i, label: e.name || [...e.pitches].sort((a, b) => a - b).map(noteName).join("+") }));
 }
@@ -265,28 +271,47 @@ async function loadPreview() {
   try {
     const pv = await api("/api/preview", { json: body });
     if (my !== previewSeq || App.live) return;          // something else was picked, or you started
+    stopHearing();
+    const what = body.chart ? `chart:${body.chart}` : body.song;
+    if (App.what !== what) { App.what = what; App.errorsAt.clear(); $("#liveReport").hidden = true; }
     App.preview = pv;
     App.lane = groupEvents(pv.notes);
-    App.k = App.kSmooth = 0;
+    App.layout = App.lane.length ? laneLayout(pv, App.lane) : null;
+    App.k = 0;
     App.snap = null;
+    App.x = targetX();
+    renderBars();
     laneHint();
-    $("#nowNote").firstChild.textContent = App.lane.length ? App.lane[0].label : "—";
-    const name = App.chart ? $("#pChartTitle").textContent : pv.name;
-    $("#nowWhere").textContent = [name + (pv.track ? " · " + pv.track : ""),
-      t("practice.bars_range", { from: pv.first_bar, to: pv.last_bar }),
-      t(App.chart ? "practice.n_chords" : "practice.n_notes", { count: App.lane.length }), `♩=${pv.bpm}`].join(" · ");
+    showWhat();
     drawTab();
   } catch (e) { toast(e.message); }
+}
+
+/** Above the tab, when nothing is playing: the first note and what the piece is. */
+function showWhat() {
+  const pv = App.preview;
+  $("#nowNote").firstChild.textContent = App.lane.length ? App.lane[0].label : "—";
+  const name = App.chart ? $("#pChartTitle").textContent : pv.name;
+  $("#nowWhere").textContent = [name + (pv.track ? " · " + pv.track : ""),
+    t("practice.bars_range", { from: pv.first_bar, to: pv.last_bar }),
+    t(App.chart ? "practice.n_chords" : "practice.n_notes", { count: App.lane.length }), `♩=${pv.bpm}`].join(" · ");
+  $("#lastMsg").textContent = $("#chips").innerHTML = "";
+  $("#speedBadge").hidden = true;
 }
 
 // ------------------------------------------------------------------ mode / options
 function setMode(m) {
   App.mode = m;
-  $$("#pMode button").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  $$("#pMode button").forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === m);
+    b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+  });
+  $("#pModeHint").textContent = t(`practice.${m}_hint`);
   $("#tempoOpts").hidden = m !== "tempo";
   laneHint();
 }
 $$("#pMode button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+setMode(App.mode);
 $("#pSpeed").addEventListener("input", () => ($("#pSpeedVal").textContent = $("#pSpeed").value + "%"));
 $("#pTrainer").addEventListener("change", () => {
   $("#trainerOpts").hidden = !$("#pTrainer").checked;
@@ -340,12 +365,17 @@ function setLive(on) {
   const b = $("#pStartBtn");
   b.textContent = on ? t("practice.stop") : t("practice.start");
   b.className = "btn big " + (on ? "danger" : "primary");
-  $$("#practiceForm input, #practiceForm select, #practiceForm .seg button").forEach(el => (el.disabled = on));
+  $$(".p-opts input, .p-opts select, .p-opts button").forEach(el => (el.disabled = on));
+  $("#pListen").disabled = on;
+  document.body.classList.toggle("is-live", on && !$("#view-practice").hidden);      // only the tab and Stop stay on screen
+  if (on) window.scrollTo(0, 0);
+  drawTab();
   $("#devicePill").classList.toggle("live", on);
 }
 
 $("#pStartBtn").addEventListener("click", async () => {
   if (starting) return;
+  stopHearing();
   if (App.live) {
     try { const r = await api("/api/live/stop", { method: "POST" }); if (r.report) onReport(r.report); } catch (e) { toast(e.message); }
     setLive(false);
@@ -360,6 +390,8 @@ $("#pStartBtn").addEventListener("click", async () => {
   if (!body.song && !body.chart) return toast(t("practice.pick_song_first"));
   try {
     $("#liveReport").hidden = true;
+    clearMarks();
+    App.k = 0;
     $("#log").innerHTML = "";
     starting = true;
     early = [];
@@ -390,9 +422,8 @@ function msgClass(m) {
 
 function onState(s) {
   App.snap = s;
+  markLane(s);
   if (!s.running) { if (s.done && App.live) setLive(false); return; }
-  App.lane = s.lane;
-  App.k = s.k;
   const cur = s.lane.find(e => e.current) || s.lane[s.lane.length - 1];
   $("#nowNote").firstChild.textContent = cur ? cur.label : "✓";
   $("#nowWhere").textContent = t("practice.position", { bar: s.bar, beat: s.beat.toFixed(2), k: Math.min(s.k + 1, s.total), total: s.total });
@@ -433,6 +464,15 @@ function onState(s) {
   renderPasses(s.passes);
 }
 
+/** What the server says happened to each note, kept on the tab (also after the session ends). */
+function markLane(s) {
+  if (s.k < App.k) clearMarks();                      // a new pass: a clean tab
+  App.k = s.k;
+  if (!App.lane || App.lane.length !== s.total) return;
+  for (const e of s.lane) Object.assign(App.lane[e.i], { status: e.status, dt: e.dt });
+}
+function clearMarks() { (App.lane || []).forEach(e => { e.status = "pending"; e.dt = null; }); }
+
 function renderPasses(passes) {
   $("#passesPanel").hidden = !passes.length;
   $("#passes").innerHTML = passes.slice(-24).map((p, i, shown) => {
@@ -449,6 +489,12 @@ function onReport(r) {
     if (r.award.xp) toast(t("practice.xp_practice", { xp: r.award.xp }), true);
     progressChanged();
   }
+  if (App.preview) showWhat();
+  App.k = 0;                                          // the tab from its first note, with what happened marked on it
+  App.x = targetX();
+  drawTab();
+  App.errorsAt = new Map((r.bars || []).map(b => [b.bar, b.errors]));
+  renderBars();
   const el = $("#liveReport");
   el.hidden = false;
   el.innerHTML = renderReport(r);
@@ -460,24 +506,6 @@ function onReport(r) {
 
 // ------------------------------------------------------------------ tab drawing
 const cv = $("#tabCanvas");
-
-/** Charts: where each column sits in its bar, so "Em | Em" reads as two bars of 4 beats, not two loose chords.
- *  → Map(event index → { bar, first (starts the bar), from (beat it starts on), n (beats it lasts), start (beats from
- *  the start of the section) }), or null for songs. */
-function chartBeats(lane) {
-  const pv = App.preview;
-  if (!App.chart || !pv || !pv.downbeats || !pv.bpm || !lane) return null;
-  const db = pv.downbeats, beat = 60 / pv.bpm, out = new Map();
-  lane.forEach((e, j) => {
-    let b = 0;
-    while (b + 1 < db.length && db[b + 1] <= e.time + 0.02) b++;
-    const barEnd = db[b + 1] ?? e.time + (App.chart.beats_per_bar || 4) * beat;
-    const nxt = lane[j + 1] && lane[j + 1].time < barEnd - 0.02 ? lane[j + 1].time : barEnd;
-    out.set(e.i, { bar: pv.first_bar + b, first: Math.abs(e.time - db[b]) < 0.02, from: Math.round((e.time - db[b]) / beat),
-                   n: Math.max(1, Math.round((nxt - e.time) / beat)), start: Math.round((e.time - db[0]) / beat) });
-  });
-  return out;
-}
 
 /** The chart's strum pattern as arrows, one group per beat: "D.DU.UDU" → "↓ ↓↑ ·↑ ↓↑". */
 function strumArrows(pattern) {
@@ -497,101 +525,149 @@ function laneHint() {
   const n = App.chart.beats_per_bar || 4, strum = strumArrows(App.chart.strum) || Array(n).fill("↓").join(" ");
   el.textContent = t(App.mode === "tempo" ? "practice.chart_hint_tempo" : "practice.chart_hint_wait", { n, strum });
 }
-function drawTab() {
-  const lane = App.lane;
-  const dpr = window.devicePixelRatio || 1;
-  const W = cv.clientWidth, H = cv.clientHeight;
-  if (!W) return;
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  const g = cv.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-  const tun = (App.preview && App.preview.tuning) || instrument.strings;
-  const strings = tun.length, top = 46, gap = strings > 6 ? 22 : 26;
-  const colors = STATUS_COLOR();
-  g.strokeStyle = css("--gl-string");
-  g.lineWidth = 1;
-  g.font = "600 11px ui-monospace, Menlo, monospace";
-  g.fillStyle = css("--muted");
-  for (let s = 0; s < strings; s++) {
-    const y = top + stringRow(s + 1, strings) * gap;
-    g.beginPath(); g.moveTo(34, y); g.lineTo(W - 8, y); g.stroke();
-    g.fillText(NOTE_NAMES[tun[s] % 12] || "", 10, y + 4);
-  }
-  describeTab(lane);
-  if (!lane || !lane.length) {
-    g.fillStyle = css("--muted");
-    g.font = "14px system-ui";
-    g.textAlign = "center";
-    g.fillText(t("practice.tab_placeholder"), W / 2, top + 2.5 * gap + 5);
-    g.textAlign = "left";
-    return;
-  }
-  const beats = chartBeats(lane);
-  const spacing = beats ? Math.max(72, Math.min(110, W / 9)) : Math.max(46, Math.min(80, W / 14));   // a bar needs room for its beats
-  const nowBeat = App.snap && App.snap.running && App.snap.mode === "tempo" && App.snap.pos != null ? Math.floor(App.snap.pos) : null;
-  const cx = Math.min(W * 0.28, 260);
-  g.fillStyle = alpha(css("--gl-accent"), "22");
-  g.fillRect(cx - spacing / 2 + 4, top - 30, spacing - 8, (strings - 1) * gap + 52);
-  g.textAlign = "center";
-  for (const e of lane) {
-    const x = cx + (e.i - App.kSmooth) * spacing;
-    if (x < 20 || x > W + spacing) continue;
-    const col = e.current ? css("--gl-accent") : colors[e.status] || colors.pending;
-    const tab = (e.tab || []).filter(tb => tb && tb[0]);
-    if (tab.length) {
-      for (const [s, f] of tab) {
-        const y = top + stringRow(s, strings) * gap;
-        const txt = String(f);
-        g.font = (e.current ? "800 " : "700 ") + "15px ui-monospace, Menlo, monospace";
-        const w = Math.max(18, g.measureText(txt).width + 10);
-        g.fillStyle = css("--gl-panel");
-        g.fillRect(x - w / 2, y - 9, w, 18);
-        g.fillStyle = col;
-        g.fillText(txt, x, y + 5);
-      }
-    } else {
-      g.fillStyle = col;
-      g.font = "700 13px system-ui";
-      g.fillText(e.label, x, top + 2.5 * gap + 5);
-    }
-    g.font = "11px system-ui";
-    g.fillStyle = e.current ? css("--text") : css("--muted");
-    g.fillText(e.label.length > 9 ? e.label.slice(0, 8) + "…" : e.label, x, top + (strings - 1) * gap + 24);
-    const bi = beats && beats.get(e.i);
-    if (bi) {
-      if (bi.first) {                                          // bar line and bar number
-        const bx = x - spacing / 2;
-        g.strokeStyle = css("--muted"); g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(bx, top - 4); g.lineTo(bx, top + (strings - 1) * gap + 4); g.stroke();
-        g.strokeStyle = css("--gl-string"); g.lineWidth = 1;
-        g.font = "10px system-ui"; g.fillStyle = css("--muted"); g.textAlign = "left";
-        g.fillText(t("practice.bar_short", { n: bi.bar }), bx + 3, top - 32);
-        g.textAlign = "center";
-      }
-      const step = Math.min(12, (spacing - 8) / bi.n);         // the beats this chord lasts: 1 2 3 4
-      for (let k = 0; k < bi.n; k++) {
-        const on = nowBeat != null && nowBeat === bi.start + k;
-        g.font = on ? "800 12px system-ui" : "10px system-ui";
-        g.fillStyle = on ? css("--gl-accent") : css("--muted");
-        g.fillText(String(bi.from + k + 1), x - (bi.n - 1) * step / 2 + k * step, top + (strings - 1) * gap + 40);
-      }
-    }
-    if (e.status !== "pending") {
-      g.fillStyle = col;
-      g.font = "700 13px system-ui";
-      const extra = e.dt != null && Math.abs(e.dt) >= 15 ? ` ${signed(e.dt)}` : "";
-      g.fillText((ICON[e.status] || "") + extra, x, top - 16);
-    }
-  }
-  g.textAlign = "left";
+
+/** What belongs on the playhead: the beat of the metronome, or the note you're on. */
+function targetX() {
+  if (!App.layout) return 0;
+  if (hearing) return App.layout.xAt(hearing.time);
+  const s = App.snap;
+  if (App.live && s && s.running && s.mode === "tempo" && s.pos != null) return App.layout.xAt(App.layout.timeAt(Math.max(0, s.pos)));
+  return App.layout.xAt(App.lane[Math.min(Math.max(0, App.k), App.lane.length - 1)].time);
 }
+
+function drawTab() {
+  const s = App.snap, active = App.live || !!hearing;
+  const beat = hearing ? App.layout.beatAt(hearing.time) : App.live && s && s.running && s.mode === "tempo" ? s.pos : null;
+  drawLane(cv, {
+    layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, big: App.live, icons: ICON,
+    beat: beat == null || beat < -0.05 ? null : Math.floor(beat + 0.05),
+    tuning: (App.preview && App.preview.tuning) || instrument.strings,
+    colors: { ...STATUS_COLOR(), text: css("--text"), muted: css("--muted"), panel: css("--gl-panel"), string: css("--gl-string"),
+              accent: css("--gl-accent"), ink: css("--gl-accent-ink") },
+    text: { bar: n => t("practice.bar_short", { n }), empty: t("practice.tab_placeholder") },
+  });
+  describeTab(App.lane);
+}
+
+// drag the tab sideways to look ahead (when nothing is playing)
+let dragX = null;
+cv.addEventListener("pointerdown", e => { if (!App.live && !hearing && App.layout) { dragX = e.clientX; cv.setPointerCapture(e.pointerId); } });
+cv.addEventListener("pointermove", e => {
+  if (dragX == null) return;
+  App.x = Math.max(0, Math.min(App.layout.xAt(App.lane[App.lane.length - 1].time), App.x - (e.clientX - dragX)));
+  dragX = e.clientX;
+  drawTab();
+});
+for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, () => { dragX = null; });
+
+// ------------------------------------------------------------------ hear it first
+let hearing = null;       // { time (in the song), raf }
+function stopHearing() {
+  if (!hearing) return;
+  cancelAnimationFrame(hearing.raf);
+  hearing = null;
+  App.k = 0;
+  App.x = targetX();
+  $("#pListen").textContent = t("practice.listen");
+  drawTab();
+}
+function startHearing() {
+  if (App.live || starting || !App.layout) return;
+  const ac = audioCtx(), lane = App.lane, speed = App.mode === "tempo" ? $("#pSpeed").value / 100 : 1;
+  const from = App.preview.beats[0], start = ac.currentTime + 0.3, end = Math.max(...lane.flatMap(e => e.ends));
+  let next = 0;
+  hearing = { time: from, raf: 0 };
+  $("#pListen").textContent = t("practice.listen_stop");
+  const tick = () => {
+    const now = from + (ac.currentTime - start) * speed;
+    for (; next < lane.length && lane[next].time < now + 0.2 * speed; next++) {
+      const ps = [...lane[next].pitches].sort((a, b) => a - b), when = Math.max(0, (lane[next].time - now) / speed);
+      ps.forEach((p, j) => pluck(p, when + j * 0.015, ps.length > 2 ? 0.18 : 0.32));
+    }
+    if (now > end + 0.3) return stopHearing();
+    hearing.time = Math.max(from, now);
+    while (App.k + 1 < lane.length && lane[App.k + 1].time <= now + 0.03) App.k++;
+    App.x = targetX();
+    drawTab();
+    hearing.raf = requestAnimationFrame(tick);
+  };
+  App.k = 0;
+  if (cv.getBoundingClientRect().top < 60) cv.closest(".tabpanel").scrollIntoView({ behavior: "smooth" });     // on a phone the tab is above the button
+  tick();
+}
+$("#pListen").addEventListener("click", () => hearing ? stopHearing() : startHearing());
+
+// ------------------------------------------------------------------ pick the bars to practice
+const strip = $("#barStrip");
+function pickedBars() {
+  const all = App.preview.song_bars;
+  return [+$("#pStart").value || all[0], +$("#pEnd").value || all[1]];
+}
+function renderBars() {
+  const pv = App.preview, box = $("#barPick");
+  box.hidden = !pv || !pv.song_bars || pv.song_bars[0] === pv.song_bars[1];
+  if (box.hidden) { strip.innerHTML = ""; return; }
+  const [first, last] = pv.song_bars, [a, z] = pickedBars(), all = a <= first && z >= last;
+  const focused = document.activeElement && document.activeElement.parentElement === strip ? document.activeElement.dataset.bar : null;
+  strip.innerHTML = Array.from({ length: last - first + 1 }, (_, i) => {
+    const n = first + i, bad = App.errorsAt.get(n), on = !all && n >= a && n <= z;
+    const label = t("practice.bar_n", { n }) + (bad ? `, ${t("practice.bar_mistakes", { count: bad })}` : "");
+    return `<button type="button" data-bar="${n}" class="${on ? "on" : ""}${bad ? " bad" : App.errorsAt.has(n) ? " good" : ""}" aria-pressed="${on}" aria-label="${esc(label)}"
+      title="${esc(label)}" tabindex="${n === Math.max(first, a) ? 0 : -1}">${n}${bad ? `<small>✗${bad}</small>` : App.errorsAt.has(n) ? "<small>✓</small>" : ""}</button>`;
+  }).join("");
+  $("#barAll").hidden = all;
+  $("#barHint").textContent = all ? t("practice.bars_hint") : a === z ? t("practice.bars_one", { n: a }) : t("practice.bars_some", { from: a, to: z });
+  if (focused) { const b = $(`[data-bar="${focused}"]`, strip); if (b) { $$("button", strip).forEach(x => (x.tabIndex = -1)); b.tabIndex = 0; b.focus(); } }
+}
+function setBars(a, z) {
+  if (App.live) return;
+  $("#pStart").value = a ?? "";
+  $("#pEnd").value = z ?? "";
+  renderBars();
+  loadPreview();
+}
+$("#barAll").addEventListener("click", () => setBars(null, null));
+let anchor = null, reach = null;
+const barUnder = e => { const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("#barStrip [data-bar]"); return b ? +b.dataset.bar : null; };
+const chooseBars = (a, z) => {
+  const [p, q] = pickedBars();
+  if (a === z && p === a && q === a) setBars(null, null);           // the same bar again: back to the whole song
+  else setBars(Math.min(a, z), Math.max(a, z));
+};
+strip.addEventListener("pointerdown", e => {
+  if (App.live) return;
+  anchor = reach = barUnder(e);
+  if (anchor != null) strip.setPointerCapture(e.pointerId);
+});
+strip.addEventListener("pointermove", e => {
+  if (anchor == null) return;
+  const n = barUnder(e);
+  if (n == null || n === reach) return;
+  reach = n;
+  $$("[data-bar]", strip).forEach(b => b.classList.toggle("on", +b.dataset.bar >= Math.min(anchor, reach) && +b.dataset.bar <= Math.max(anchor, reach)));
+});
+strip.addEventListener("pointerup", () => { if (anchor != null) chooseBars(anchor, reach); anchor = null; });
+strip.addEventListener("pointercancel", () => { if (anchor != null) { anchor = null; renderBars(); } });
+strip.addEventListener("click", e => {                                // Enter or Space on a bar (Shift: up to here)
+  const b = e.target.closest("[data-bar]");
+  if (e.detail || !b || App.live) return;
+  const n = +b.dataset.bar, [a] = pickedBars();
+  if (e.shiftKey) setBars(Math.min(a, n), Math.max(a, n)); else chooseBars(n, n);
+});
+strip.addEventListener("keydown", e => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], cur = e.target.closest("[data-bar]");
+  if (!step || !cur) return;
+  const b = $(`[data-bar="${+cur.dataset.bar + step}"]`, strip);
+  if (!b) return;
+  e.preventDefault();
+  cur.tabIndex = -1; b.tabIndex = 0; b.focus();
+});
 
 /** The canvas is a picture: tell screen readers what it shows (the note or chord to play now). */
 function describeTab(lane) {
   let label = t("practice.tab_placeholder");
   if (lane && lane.length) {
-    const e = lane.find(x => x.current) || lane[Math.min(Math.round(App.k), lane.length - 1)];
+    const e = lane[Math.min(App.k, lane.length - 1)];
     const where = (e.tab || []).filter(tb => tb && tb[0]).map(([s, f]) => t("practice.string_fret", { s, f })).join(", ");
     label = t("practice.tab_now", { label: e.label, where: where || "—", k: e.i + 1, total: lane.length });
   }
@@ -599,20 +675,29 @@ function describeTab(lane) {
 }
 
 function animate() {
-  const d = App.k - App.kSmooth;
-  if (Math.abs(d) > 0.001) { App.kSmooth += d * 0.25; drawTab(); }
+  if (App.live && App.layout) {
+    const d = targetX() - App.x;
+    if (Math.abs(d) > 0.3) { App.x += d * 0.25; drawTab(); }
+  }
   requestAnimationFrame(animate);
 }
-window.addEventListener("resize", () => { drawTab(); drawRoll(); });
+window.addEventListener("resize", () => drawRoll());
+new ResizeObserver(() => drawTab()).observe(cv);          // the window, the menu or the playing layout changed its width
 
 // ------------------------------------------------------------------ reports (shared)
 function stat(v, l, cls = "") { return `<div class="stat ${cls}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`; }
 
 function renderReport(r) {
-  const s = r.summary;
-  let html = `<h2>${esc(t("report.title"))}</h2><div class="summary">`;
-  if (r.kind === "live") {
-    if (!s.judged) return html + `</div><p class="muted">${esc(t("report.nothing_played"))}</p>`;
+  const s = r.summary, live = r.kind === "live";
+  if (live && !s.judged) return `<h2>${esc(t("report.v_none"))}</h2><p class="muted">${esc(t("report.nothing_played"))}</p>
+    <p class="row left"><a class="btn small" href="#/signal">${esc(t("report.check_signal"))}</a></p>`;
+  const rated = (r.bars || []).map(b => ({ ...b, rate: b.notes ? (b.errors + 0.5 * b.timing) / b.notes : 0 }));
+  const worst = rated.filter(b => b.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 2)
+    .filter((b, _, two) => Math.abs(b.bar - two[0].bar) < 4);          // far apart: only the worst one
+  const a = Math.min(...worst.map(w => w.bar)), z = Math.max(...worst.map(w => w.bar));
+  let html = live ? liveVerdict(r, worst, a, z) + `<details class="r-more"><summary>${esc(t("report.more"))}</summary>` : `<h2>${esc(t("report.title"))}</h2>`;
+  html += `<div class="summary">`;
+  if (live) {
     html += stat(s.score != null ? Math.round(s.score) : "—", t("report.score"), s.score >= 85 ? "good" : s.score >= 60 ? "warn" : "bad");
     html += stat(`${s.first_try}/${s.judged}`, t("report.first_try", { pct: fmtPct(s.first_try_pct) }));
     if (r.mode === "wait") html += stat(s.fixed, t("report.fixed"), s.fixed ? "warn" : "");
@@ -652,10 +737,7 @@ function renderReport(r) {
       const col = rate === 0 ? css("--gl-ok") : rate < 0.25 ? css("--gl-warn") : css("--gl-err");
       return `<div data-bar="${b.bar}" title="${esc(t("report.bar_tooltip", { bar: b.bar, errors: b.errors, timing: b.timing }))}" style="background:${alpha(col, rate === 0 ? "33" : "88")};color:var(--text)">${b.bar}</div>`;
     }).join("") + `</div>`;
-    const worst = [...r.bars].map(b => ({ ...b, rate: b.notes ? (b.errors + 0.5 * b.timing) / b.notes : 0 }))
-      .filter(b => b.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 2);
-    if (worst.length) {
-      const a = Math.min(...worst.map(w => w.bar)), z = Math.max(...worst.map(w => w.bar));
+    if (worst.length && !live) {
       html += `<div class="callout" style="margin-top:12px"><span>${t("report.weakest_html", { bars: worst.map(w => w.bar).join(" & ") })}</span>
         <button class="btn primary small" data-practice="${a}-${z}">${esc(t("report.practice_bars", { from: a, to: z }))}</button></div>`;
     }
@@ -669,7 +751,21 @@ function renderReport(r) {
     html += `<div class="callout" style="margin-top:14px"><span>${esc(t("report.take_saved"))}</span>${song ? `<button class="btn small" data-analyze="${esc(name)}">${esc(t("report.analyze_take"))}</button>` : ""}</div>
       ${takePlayer(name, r.take_info)}`;
   }
-  return html;
+  return html + (live ? "</details>" : "");
+}
+
+/** The end of a session: how it went in a sentence, and the one thing to do next. */
+function liveVerdict(r, worst, a, z) {
+  const s = r.summary, score = s.score == null ? null : Math.round(s.score);
+  const level = score == null ? "slow" : score >= 85 ? "great" : score >= 60 ? "close" : "slow";
+  const tip = worst.length ? t(a === z ? "report.next_bar" : "report.next_bars", { from: a, to: z })
+    : r.mode === "wait" ? t("report.next_tempo") : t("report.next_none");
+  return `<div class="verdict v-${level}">
+    <div class="v-score"><b>${score == null ? "—" : `${score}%`}</b><small class="muted">${esc(t("report.v_hits", { ok: s.first_try, total: s.judged }))}</small></div>
+    <div><h2>${esc(t(`report.v_${level}`))}</h2><p>${esc(tip)}</p>
+      <div class="row left wrap">${worst.length ? `<button class="btn primary" data-practice="${a}-${z}">${esc(t(a === z ? "report.do_bar" : "report.do_bars", { from: a, to: z }))}</button>` : ""}
+        ${!worst.length && r.mode === "wait" ? `<button class="btn primary" data-to-tempo>${esc(t("report.do_tempo"))}</button>` : ""}
+        <button class="btn" data-again>${esc(t("report.again"))}</button></div></div></div>`;
 }
 
 function refOf(r) {
@@ -683,6 +779,9 @@ function bindReport(el, r) {
     const [a, z] = p.dataset.practice.split("-");
     practiceBars(refOf(r), +a, +z);
   };
+  const again = $("[data-again]", el), toTempo = $("[data-to-tempo]", el);
+  if (again) again.onclick = () => $("#pStartBtn").click();
+  if (toTempo) toTempo.onclick = () => { setMode("tempo"); $("#pStartBtn").click(); };
   const an = $("[data-analyze]", el);
   if (an) an.onclick = async () => {
     show("analyze");
@@ -718,6 +817,7 @@ async function practiceBars(song, a, z) {
   $("#pSpeed").value = 70; $("#pSpeedVal").textContent = "70%";
   $("#pTrainer").checked = true; $("#trainerOpts").hidden = false; $("#pLoop").checked = true;
   await loadPreview();
+  window.scrollTo(0, 0);
   toast(t("practice.bars_ready", { from: a, to: z }), true);
 }
 
@@ -899,6 +999,7 @@ async function loadHistory() {
   const el = $("#hSongs");
   let songs;
   try { songs = await api("/api/history"); } catch (e) { el.innerHTML = `<p class="field-error">${esc(e.message)}</p>`; return; }
+  $("#hDetail").hidden = !songs.length;
   if (!songs.length) {          // nothing yet: where sessions come from, one click away
     el.innerHTML = `<p class="muted">${esc(t("history.empty"))}</p>
       <div class="row left"><a class="btn small primary" href="#/practice">${esc(t("history.go_practice"))}</a>

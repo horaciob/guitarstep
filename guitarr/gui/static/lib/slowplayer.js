@@ -10,7 +10,7 @@ const fmt = s => s == null ? "—" : `${Math.floor(s / 60)}:${String(Math.floor(
 export function slowPlayer(box, { src = "", allowFile = true } = {}) {
   let a = null, b = null, raf = 0, objectUrl = "";
   box.innerHTML = `
-    ${allowFile ? `<label class="field"><span>${esc(t("slow.open"))}</span><input type="file" accept="audio/*" id="slowFile"></label>
+    ${allowFile ? `<label class="btn file-btn"><span>${esc(t("slow.open"))}</span><input type="file" accept="audio/*" id="slowFile"></label>
       <p class="muted small">${esc(t("slow.local"))}</p>` : ""}
     <audio id="slowAudio" controls preload="metadata"${src ? ` src="${esc(src)}"` : ""}></audio>
     <div class="row left wrap slow-controls">

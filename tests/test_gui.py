@@ -21,6 +21,7 @@ def test_demo_preview_analyze_history():
     pv = c.post("/api/preview", json=dict(song=d["song"], start_bar=2, end_bar=3)).json()
     assert pv["first_bar"] == 2 and pv["last_bar"] == 3 and len(pv["notes"]) == 16
     assert all(n["string"] and n["fret"] is not None for n in pv["notes"])
+    assert pv["song_bars"] == [1, 5] and len(pv["beats"]) == 9              # the whole song's bars; two bars of 4 beats and the end
     r = c.post("/api/analyze", data=dict(options=json.dumps(dict(song=d["song"], take=d["take"]))))
     assert r.status_code == 200, r.text
     res = r.json()

@@ -7,6 +7,8 @@ export async function mount(el) {
   const all = r.levels.flatMap(l => l.lessons);
   const done = all.filter(l => l.done).length;
   const title = (ls, lv) => ls.recap ? t("lesson.recap_title", { n: lv.badge || lv.number, level: tc(`levels.${lv.id}.title`, lv.title) }) : tc(`lessons.${ls.id}.title`, ls.title);
+  const levels = [...r.levels, ...(r.optional || [])];
+  const here = r.next && levels.find(lv => lv.lessons.some(ls => ls.id === r.next.id)) || levels[0];     // the level you're in: open
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t("course.title"))}</h1>
       <p class="muted">${esc(t("course.subtitle", { done, total: all.length }))}</p></div>
@@ -14,14 +16,14 @@ export async function mount(el) {
               : `<div class="callout"><span>${esc(t("course.finished"))}</span></div>`}
     <p class="placement-line small">${r.start_level ? `${esc(t("placement.starting_at", { level: levelName(r, r.start_level) }))}
       <button class="link-btn" id="plReset">${esc(t("placement.reset"))}</button> · ` : ""}<button class="link-btn" id="plOpen">${esc(t(r.start_level ? "placement.again" : "placement.open"))}</button></p>
-    ${[...r.levels, ...(r.optional || [])].map((lv, k) => {
+    ${levels.map((lv, k) => {
       const n = lv.lessons.length, d = lv.lessons.filter(l => l.done).length, full = d === n;
       const first = k === r.levels.length;                 // the optional courses start here
       return `${first ? `<div class="gl-head optional-head"><h2>${esc(t("course.optional_title"))}</h2><p class="muted">${esc(t("course.optional_hint"))}</p></div>` : ""}
       <section class="level${full ? " complete" : ""}${lv.track ? " optional" : ""}">
-        <div class="level-head"><h2><span class="lvl-num">${full ? "✓" : esc(String(lv.badge || lv.number))}</span> ${esc(tc(`levels.${lv.id}.title`, lv.title))}</h2>
+        <details class="lv-fold"${lv === here ? " open" : ""}><summary class="level-head"><h2><span class="lvl-num">${full ? "✓" : esc(String(lv.badge || lv.number))}</span> ${esc(tc(`levels.${lv.id}.title`, lv.title))}</h2>
           <span class="lvl-prog"><span class="small">${esc(t(full ? "course.level_done" : "course.level_progress", { done: d, total: n }))}</span>
-            <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${d}" aria-label="${esc(t("course.level_progress", { done: d, total: n }))}"><i style="width:${Math.round(100 * d / n)}%"></i></span></span></div>
+            <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${d}" aria-label="${esc(t("course.level_progress", { done: d, total: n }))}"><i style="width:${Math.round(100 * d / n)}%"></i></span></span></summary>
         <p class="muted">${esc(tc(`levels.${lv.id}.subtitle`, lv.subtitle))}</p>
         <div class="lessons">
           ${lv.lessons.map(ls => {
@@ -40,7 +42,7 @@ export async function mount(el) {
               </div>
             </details>`;
           }).join("")}
-        </div>
+        </div></details>
       </section>`;
     }).join("")}`;
   $("#plOpen", el).onclick = () => placementDialog(el);

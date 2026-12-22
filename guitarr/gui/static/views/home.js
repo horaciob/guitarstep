@@ -30,22 +30,34 @@ function stepTitle(s) {
   }
 }
 
+/** The one thing to do now, big and explained; the rest of today comes after it. */
+function nextHtml(r) {
+  const k = r.steps.findIndex(s => !s.done), s = r.steps[k];
+  if (!s) return `<section class="panel next-step all-done"><div><h2>🎉 ${esc(t("today.all_done"))}</h2>
+    <p class="muted">${esc(t("today.all_done_hint"))}</p></div><a class="btn big" href="#/practice">${esc(t("today.play_freely"))}</a></section>`;
+  return `<section class="panel next-step" aria-labelledby="nextTitle"><div>
+      <small class="muted">${esc(t(k ? "today.next_label" : "today.first_label", { k: k + 1, n: r.steps.length }))} · ${s.minutes} min</small>
+      <h2 id="nextTitle">${esc(stepTitle(s))}</h2><p>${esc(t(`today.how_${s.kind}`))}</p></div>
+    <a class="btn primary big" href="${esc(s.route)}">${esc(t(`today.start_${s.kind}`, { defaultValue: t("today.start") }))}</a></section>`;
+}
+
 function todayHtml(r) {
   const fmt = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
   const budgets = r.budgets || [15, 30, 60, 120];
-  return `<div class="row-between"><h2>${esc(t("today.title"))}</h2>
+  const now = r.steps.find(s => !s.done);
+  return `${nextHtml(r)}<div class="panel"><div class="row-between"><h2>${esc(t("today.title"))}</h2>
       <span class="muted small">${esc(t("today.summary", { done: r.done, total: r.steps.length, minutes: fmt(r.minutes), goal: fmt(r.goal) }))}</span></div>
-    <div class="budget-row"><span class="small muted">${esc(t("today.budget"))}</span>
-      <div class="seg mini" role="group" aria-label="${esc(t("today.budget"))}">${[null, ...budgets].map(b =>
-        `<button data-budget="${b ?? ""}" class="${(r.budget ?? null) === b ? "active" : ""}" aria-pressed="${(r.budget ?? null) === b}">${esc(b ? t("today.budget_n", { n: b }) : t("today.budget_auto"))}</button>`).join("")}</div></div>
-    <ol class="today-steps">${r.steps.map(s => `<li class="${s.done ? "done" : ""}">
+    <ol class="today-steps">${r.steps.map(s => `<li class="${s.done ? "done" : s === now ? "now" : ""}"${s === now ? ' aria-current="step"' : ""}>
       <span class="tick" aria-hidden="true">${s.done ? "✓" : ""}</span>
       <span class="what"><b>${esc(stepTitle(s))}</b><small class="muted"><span class="why-chip">${esc(t(`today.why_${s.kind}`))}</span> · ${s.minutes} min</small></span>
       ${s.kind === "queued" ? `<button class="ib" data-unqueue="${esc(s.params.ref)}" data-section="${esc(s.params.section)}" aria-label="${esc(t("today.unqueue"))}" title="${esc(t("today.unqueue"))}">✕</button>` : ""}
       ${s.kind === "tune" ? `<button class="btn small${s.done ? "" : " ghost"}" data-tick="${esc(s.id)}" aria-pressed="${s.done}">${esc(t(s.done ? "today.ticked" : "today.tick"))}</button>` : ""}
-      <a class="btn small${s.done ? "" : " primary"}" href="${esc(s.route)}">${esc(t(s.done ? "today.again" : "today.go"))}</a></li>`).join("")}</ol>
+      <a class="btn small${s.done ? " ghost" : ""}" href="${esc(s.route)}">${esc(t(s.done ? "today.again" : "today.go"))}</a></li>`).join("")}</ol>
+    <div class="budget-row"><span class="small muted">${esc(t("today.budget"))}</span>
+      <div class="seg mini" role="group" aria-label="${esc(t("today.budget"))}">${[null, ...budgets].map(b =>
+        `<button data-budget="${b ?? ""}" class="${(r.budget ?? null) === b ? "active" : ""}" aria-pressed="${(r.budget ?? null) === b}">${esc(b ? t("today.budget_n", { n: b }) : t("today.budget_auto"))}</button>`).join("")}</div></div>
     ${r.steps.some(x => x.kind === "queued") ? `<p class="row left"><button class="btn small ghost" id="clearQueue">${esc(t("today.clear_queue"))}</button></p>` : ""}
-    ${r.done === r.steps.length ? `<p class="note ok">🎉 ${esc(t("today.all_done"))}</p>` : ""}`;
+    </div>`;
 }
 
 function bindToday(el) {
@@ -94,7 +106,21 @@ export async function mount(el) {
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t(p.practiced_today ? "home.title_done" : "home.title"))}</h1>
       <p class="muted">${esc(p.streak ? t("home.streak_line", { count: p.streak }) : t("home.no_streak"))}</p></div>
-    ${today ? `<div class="panel today-plan" id="todayPlan">${todayHtml(today)}</div>` : ""}
+    ${today ? `<div class="today-plan" id="todayPlan">${todayHtml(today)}</div>` : ""}
+        ${course.next && !(today && today.steps.some(x => x.kind === "lesson")) ? `<a class="callout" href="#/lesson/${encodeURIComponent(course.next.id)}"><span>${t("home.next_lesson_html", { title: esc(tc(`lessons.${course.next.id}.title`, course.next.title)), interpolation: { escapeValue: false } })}</span><span class="btn small primary">${esc(t("home.go"))}</span></a>` : ""}
+        ${weak ? `<a class="callout" href="#/history"><span>${t("home.weak_html", { song: esc(weak.h.reference.name || weak.h.id), bars: weak.bars.join(" & "), interpolation: { escapeValue: false } })}</span><span class="btn small">${esc(t("home.see"))}</span></a>` : ""}
+        ${facts.length ? `<div class="panel weak-facts"><h2>${esc(t("weak.title"))}</h2><p class="muted small">${esc(t("weak.intro"))}</p>
+          <ul>${facts.map(f => `<li><span><b>${esc(say(f.label))}</b> <small class="muted">· ${esc(f.lesson === "__tools__" ? t("weak.from_tools")
+            : tc(`exercises.${f.lesson}/${f.exercise}`, f.title || f.exercise))} · ${esc(t("weak.misses", { count: f.misses }))}</small></span>
+            <a class="btn small" href="${esc(f.route)}">${esc(t("weak.practice"))}</a></li>`).join("")}</ul></div>` : ""}
+    <h2 class="sub">${esc(t("home.other_title"))}</h2>
+        <div class="home-quick">
+          <a class="panel" href="#/charts"><b>♫ ${esc(t("home.q_chart"))}</b><span class="muted small">${esc(t("home.q_chart_hint"))}</span></a>
+          <a class="panel" href="#/tools?tab=drill"><b>⏱ ${esc(t("home.q_drill"))}</b><span class="muted small">${esc(t("home.q_drill_hint"))}</span></a>
+          <a class="panel" href="#/chords"><b>▦ ${esc(t("home.q_chords"))}</b><span class="muted small">${esc(t("home.q_chords_hint"))}</span></a>
+          <a class="panel" href="#/tuner"><b>◎ ${esc(t("home.q_tune"))}</b><span class="muted small">${esc(t("home.q_tune_hint"))}</span></a>
+        </div>
+    <h2 class="sub">${esc(t("home.progress_title"))}</h2>
     <div class="dash">
       <div class="panel level-card">
         <small class="muted">${esc(t("level.label", { n: lv.level }))}</small><h2>${esc(t(`level.title_${lv.level}`))}</h2>
@@ -115,34 +141,22 @@ export async function mount(el) {
         <div class="muted small">${esc(t("home.mastered", { chords: Object.keys(p.chords).length, records: Object.keys(p.drills).length }))}</div>
       </div>
     </div>
-    <div class="dash two">
-      <div class="stack">
-        ${course.next ? `<a class="callout" href="#/lesson/${encodeURIComponent(course.next.id)}"><span>${t("home.next_lesson_html", { title: esc(tc(`lessons.${course.next.id}.title`, course.next.title)), interpolation: { escapeValue: false } })}</span><span class="btn small primary">${esc(t("home.go"))}</span></a>` : ""}
-        ${facts.length ? `<div class="panel weak-facts"><h2>${esc(t("weak.title"))}</h2><p class="muted small">${esc(t("weak.intro"))}</p>
-          <ul>${facts.map(f => `<li><span><b>${esc(say(f.label))}</b> <small class="muted">· ${esc(f.lesson === "__tools__" ? t("weak.from_tools")
-            : tc(`exercises.${f.lesson}/${f.exercise}`, f.title || f.exercise))} · ${esc(t("weak.misses", { count: f.misses }))}</small></span>
-            <a class="btn small" href="${esc(f.route)}">${esc(t("weak.practice"))}</a></li>`).join("")}</ul></div>` : ""}
-        ${weak ? `<a class="callout" href="#/history"><span>${t("home.weak_html", { song: esc(weak.h.reference.name || weak.h.id), bars: weak.bars.join(" & "), interpolation: { escapeValue: false } })}</span><span class="btn small">${esc(t("home.see"))}</span></a>` : ""}
-        <div class="home-quick">
-          <a class="panel" href="#/charts"><b>♫ ${esc(t("home.q_chart"))}</b><span class="muted small">${esc(t("home.q_chart_hint"))}</span></a>
-          <a class="panel" href="#/tools?tab=drill"><b>⏱ ${esc(t("home.q_drill"))}</b><span class="muted small">${esc(t("home.q_drill_hint"))}</span></a>
-          <a class="panel" href="#/chords"><b>▦ ${esc(t("home.q_chords"))}</b><span class="muted small">${esc(t("home.q_chords_hint"))}</span></a>
-          <a class="panel" href="#/tuner"><b>◎ ${esc(t("home.q_tune"))}</b><span class="muted small">${esc(t("home.q_tune_hint"))}</span></a>
-        </div>
-      </div>
-      <div class="stack">
+    <details class="home-more"><summary>${esc(t("home.more"))}</summary>
+      <div class="dash two"><div class="stack">
       ${weekly ? `<div class="panel weekly-card"><h2>${esc(t("weekly.title"))}</h2><p class="muted small">${esc(t("weekly.hint", { xp: weekly.bonus }))}</p>
         <ul class="weekly-list">${weekly.challenges.map(c => `<li class="${c.done ? "done" : ""}">
           <span>${c.done ? "✓ " : ""}${esc(t(`weekly.c_${c.id}`, { count: c.need }))}</span><b>${c.n}/${c.need}</b>
           <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.need}" aria-valuenow="${c.n}" aria-label="${esc(t(`weekly.c_${c.id}`, { count: c.need }))}"><i style="width:${Math.round(100 * c.n / c.need)}%"></i></span></li>`).join("")}</ul></div>` : ""}
-      ${skills ? `<div class="panel skills-card"><h2>${esc(t("skills.title"))}</h2>${radarSvg(skills)}
-        <ul class="skills-list">${skills.map(s => `<li><span>${esc(t(`skills.${s.area}`))}</span><b>${s.value}%</b>
-          <small class="muted">${esc(skillDetail(s))}</small></li>`).join("")}</ul></div>` : ""}
       <div class="panel"><h2>${esc(t("home.latest"))}</h2>
         ${p.events.length ? `<ul class="events">${p.events.slice(0, 8).map(e => `<li><span>${esc(eventText(e))}</span><span class="muted small">${e.xp ? `+${e.xp} XP · ` : ""}${esc(ago(e.at))}</span></li>`).join("")}</ul>`
           : `<p class="muted">${t("home.nothing_yet_html")}</p>`}
+      </div>
+      </div><div class="stack">
+      ${skills ? `<div class="panel skills-card"><h2>${esc(t("skills.title"))}</h2>${radarSvg(skills)}
+        <ul class="skills-list">${skills.map(s => `<li><span>${esc(t(`skills.${s.area}`))}</span><b>${s.value}%</b>
+          <small class="muted">${esc(skillDetail(s))}</small></li>`).join("")}</ul></div>` : ""}
       </div></div>
-    </div>`;
+    </details>`;
   bindToday(el);
 }
 

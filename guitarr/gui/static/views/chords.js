@@ -8,7 +8,7 @@ let task = null;
 
 export async function mount(el, { params }) {
   const data = await api("/api/chords");
-  let group = params.group || "all", q = "";
+  let group = params.group || (params.chord ? "all" : "first"), q = "";
   const focus = params.chord && data.chords.find(c => c.id === params.chord);   // deep link: #/chords?chord=G
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t("chords.title"))}</h1>
@@ -20,12 +20,13 @@ export async function mount(el, { params }) {
       <a class="btn" href="#/camera">${icon("camera", 16)} ${esc(t("chords.camera_link"))}</a>
     </div>
     <div class="chord-grid" id="grid"></div>`;
-  const groups = [{ id: "all", name: t("chords.all") }, ...data.groups.map(g => ({ id: g.id, name: tc(`groups.${g.id}`, g.name) }))];
+  const first = c => c.level != null && +c.level <= 2;                    // what the first two levels teach
+  const groups = [{ id: "first", name: t("chords.first") }, { id: "all", name: t("chords.all") }, ...data.groups.map(g => ({ id: g.id, name: tc(`groups.${g.id}`, g.name) }))];
   $("#groups", el).innerHTML = groups.map(g => `<button data-g="${g.id}">${esc(g.name)}</button>`).join("");
 
   const render = () => {
-    $$("#groups button", el).forEach(b => b.classList.toggle("active", b.dataset.g === group));
-    const list = data.chords.filter(c => (group === "all" || c.groups.includes(group)) &&
+    $$("#groups button", el).forEach(b => b.classList.toggle("active", b.dataset.g === (q ? "all" : group)));
+    const list = data.chords.filter(c => (q || group === "all" || (group === "first" ? first(c) : c.groups.includes(group))) &&
       (!q || (c.id + " " + c.name + " " + tc(`chords.${c.id}.name`, c.name) + " " + c.groups.join(" ")).toLowerCase().includes(q)));
     $("#grid", el).innerHTML = list.map(c => {
       const m = data.mastered[c.id] || {};

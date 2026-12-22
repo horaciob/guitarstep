@@ -997,8 +997,12 @@ def preview(body: dict):
     g = ref.grid
     last_bar = g.bar_index(max(n.start for n in ref.notes))
     first_bar = g.bar_index(ref.notes[0].start)
+    whole = ref.all_notes or ref.notes
+    beat0, beat1 = round(g.beat_pos(g.bar_time(first_bar))), round(g.beat_pos(g.bar_time(last_bar + 1)))
     return dict(
         name=ref.name, track=ref.track, tuning=ref.tuning, first_bar=first_bar, last_bar=last_bar,
+        song_bars=[g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
+        beats=[round(g.beat_time(k), 3) for k in range(beat0, beat1 + 1)],
         notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, string=n.string, fret=n.fret, label=n.label)
                for n in ref.notes],
         downbeats=[round(g.bar_time(b), 3) for b in range(first_bar, last_bar + 2)],

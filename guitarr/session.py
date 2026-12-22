@@ -316,8 +316,10 @@ class LiveSession:
                                    dt_ms=round(e.dt * 1000)))
         # bars: accumulated over every pass
         bars: dict[int, dict] = {}
+        # the pass you were in; one that finished on its own is in the history already
+        cut_short = not getattr(f, "finished", False) and any(e.status != "pending" for e in evs)
         all_passes = list(f.history) + ([[dict(time=e.time, status=e.status, errors=e.errors, dt=e.dt)
-                                          for e in evs]] if any(e.status != "pending" for e in evs) else [])
+                                          for e in evs]] if cut_short else [])
         for p in all_passes:
             for e in p:
                 if e["status"] == "pending":

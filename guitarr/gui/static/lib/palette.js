@@ -8,7 +8,7 @@ const PAGES = ["home", "plan", "course", "chords", "practice", "charts", "setlis
 const TOOLS = ["metronome", "warmup", "rhythm", "strums", "drill", "ear", "improv", "neck", "random", "slow", "fretboard", "finder"];
 const TOOL_KEY = { rhythm: "rhythm_tab", strums: "strums_tab", ear: "ear_tab", random: "random_tab", warmup: "warmup_tab", slow: "slow_tab", improv: "improv_tab", neck: "neck_tab" };
 const MAX = 40;
-let items = null, dlg = null, sel = 0, shown = [];
+let items = null, stale = false, dlg = null, sel = 0, shown = [];
 
 async function load() {
   const [course, chords, charts, songs, presets] = await Promise.all([
@@ -80,9 +80,13 @@ export async function openPalette() {
   $("#palList", dlg).innerHTML = "";
   dlg.showModal();
   input.focus();
-  items = items || await load();                  // what you type meanwhile is kept and searched once it's loaded
+  if (!items || stale) {                         // what you type meanwhile is kept and searched once it's loaded
+    items = null;
+    stale = false;
+    items = await load();
+  }
   render();
 }
 
 /** The data (lessons, charts, songs) may change: load it again next time. */
-export function stalePalette() { items = null; }
+export function stalePalette() { stale = true; }           // not emptied: the box may already be open

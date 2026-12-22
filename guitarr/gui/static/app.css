@@ -90,8 +90,8 @@ a { color: inherit; }
 
 /* ---------- practice stage */
 .gl .stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.gl .hud { display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center; }
-.gl .now-note { font-size: 54px; font-weight: 800; letter-spacing: -.03em; line-height: 1; min-width: 150px; }
+.gl .hud { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 24px; align-items: center; padding: 14px 16px 0; }
+.gl .now-note { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; min-width: 150px; }
 .gl .now-note small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-top: 6px; }
 .gl .hud-mid { min-width: 0; }
 .gl .lastmsg { font-size: 18px; font-weight: 600; min-height: 27px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -673,6 +673,7 @@ body.is-setup #main { margin: 0 auto; max-width: 760px; padding-top: 48px; }
 /* ---------- phone layout: top bar + drop-down menu + bottom tab bar */
 .nav-toggle, .tabbar { display: none; }
 @media (max-width: 900px) {
+  .shell { grid-template-rows: auto 1fr; }                    /* a short page never stretches the top bar */
   .rail { position: sticky; top: 0; z-index: 40; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px; }
   .rail .logo { padding: 4px 0; margin-right: auto; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--gl-panel-2); color: var(--text); cursor: pointer; order: 3; }
@@ -1176,16 +1177,21 @@ body.is-stage #main { max-width: none; padding: 12px 18px; }
 .gl table.sources th, .gl table.sources td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .gl .src-env { border-color: var(--gl-warn); color: var(--gl-warn); } .gl .src-saved { border-color: var(--gl-ok); color: var(--gl-ok); }
 .keys-dialog p { line-height: 2; }
-.dock-toggle, .rail-account button { align-self: flex-start; background: var(--gl-panel-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.rail-account button { align-self: flex-start; background: var(--gl-panel-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.dock-toggle { cursor: pointer; }
 .dock-toggle[aria-pressed="true"] { border-color: var(--gl-accent); }
 /* bottom dock on desktop: the rail becomes a floating bar of icons */
 @media (min-width: 901px) {
   body.nav-dock .shell { grid-template-columns: 1fr; }
   body.nav-dock .rail { position: fixed; top: auto; bottom: 14px; left: 50%; transform: translateX(-50%); height: auto; width: auto; z-index: 20;
     flex-direction: row; align-items: center; padding: 6px 10px; border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--e-hw); }
-  body.nav-dock .rail .logo, body.nav-dock .rail .rail-group, body.nav-dock .rail-foot > :not(.dock-toggle) { display: none; }
+  body.nav-dock .rail .logo, body.nav-dock .rail .rail-group, body.nav-dock .rail-foot > :not(.dock-row), body.nav-dock .rail-foot .gl-device { display: none; }
   body.nav-dock #nav { flex-direction: row; gap: 2px; }
-  body.nav-dock #nav a { padding: 8px; } body.nav-dock #nav a span:not(.ico) { display: none; }
+  body.nav-dock #nav > a, body.nav-dock .nav-more > summary { padding: 8px; }
+  body.nav-dock #nav > a span:not(.ico), body.nav-dock .nav-more > summary span:not(.ico) { display: none; }
+  body.nav-dock .rail { overflow: visible; }
+  body.nav-dock .nav-more { position: relative; }
+  body.nav-dock .nav-more-list { position: absolute; bottom: calc(100% + 14px); right: 0; min-width: 220px; padding: 8px; background: var(--gl-panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--e-hw); }
   body.nav-dock .rail-foot { margin: 0 0 0 6px; padding: 0; flex-direction: row; }
   body.nav-dock #main { padding-bottom: 90px; }
 }
@@ -1395,3 +1401,109 @@ dialog.palette li.on small { color: inherit; }
 .shared-takes audio { width: 100%; max-width: 420px; }
 .take-comments { list-style: none; margin: 0; padding-left: 10px; border-left: 2px solid var(--border); }
 .comment-form .field input[name=bar] { width: 6em; }
+
+/* ---------- a calmer app for someone starting out: one clear next step, the rest within reach */
+.nav-more > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--muted); font-weight: 500; cursor: pointer; list-style: none; }
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary .ico { width: 18px; text-align: center; }
+.nav-more > summary:hover { color: var(--text); background: var(--gl-panel-2); }
+.nav-more-list { display: flex; flex-direction: column; gap: 2px; }
+.nav-more[open] > .nav-more-list { padding-left: 8px; }
+@media (max-width: 900px) { .nav-more > summary { padding: 10px 12px; } }
+
+/* home: the step to do now */
+.gl .today-plan > .panel + .panel { margin-top: 14px; }
+.gl .next-step { display: flex; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 24px; border: 2px solid var(--gl-accent); }
+.gl .next-step h2 { font-size: clamp(20px, 2.6vw, 26px); font-weight: 800; letter-spacing: -.01em; margin: 4px 0 6px; }
+.gl .next-step p { margin: 0; max-width: 62ch; font-size: 15px; }
+.gl .next-step .btn.big { width: auto; flex: none; padding: 14px 28px; text-decoration: none; }
+.gl .next-step.all-done { border-color: var(--gl-ok); }
+.gl .today-steps li.now { border-color: var(--gl-accent); }
+.gl .today-steps .btn { text-decoration: none; }
+.gl .today-plan .budget-row { margin: 14px 0 0; }
+.gl .home-quick { margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.gl .home-more { margin: 14px 0; } .gl .home-more > summary { font-size: 14px; padding: 10px 0; }
+.gl .home-more .stack > .panel { margin-top: 0; margin-bottom: 14px; }
+@media (max-width: 700px) {
+  .gl .next-step { flex-direction: column; align-items: stretch; padding: 18px; }
+  .gl .next-step .btn.big { width: 100%; }
+  .gl .today-steps .what b, .gl .today-steps .what small { white-space: normal; }
+}
+
+/* practice: the tab first, one row of buttons, the options after */
+.gl .practice .p-pick .field { margin: 0; }
+.gl .practice .p-pick .field + .field { margin-top: 12px; }
+.gl .practice .p-pick .gl-chart { margin: 0; flex-wrap: wrap; }
+.gl .practice .p-pick .lesson-tone { margin: 10px 0 0; }
+.gl .p-song { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gl .p-song select { flex: 1 1 220px; width: auto; min-width: 0; }
+.gl .p-song .btn { min-height: 34px; text-decoration: none; }
+.gl .practice .tabpanel { padding: 0; }
+.gl .practice #tabCanvas { touch-action: pan-y; }
+.gl .tab-help { margin: 0 16px 10px; } .gl .tab-help ul { margin: 4px 0 6px; padding-left: 18px; }
+.gl .bar-pick { border-top: 1px solid var(--border); padding: 12px 16px 14px; }
+.gl .bar-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.gl .bar-strip button { min-width: 36px; height: 34px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--gl-panel-2); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gl .bar-strip button:hover { border-color: var(--muted); }
+.gl .bar-strip button small { margin-left: 4px; font-size: 11px; }
+.gl .bar-strip button.bad small { color: var(--gl-err); } .gl .bar-strip button.good small { color: var(--gl-ok); }
+.gl .bar-strip button.on { background: var(--gl-accent); color: var(--gl-accent-ink); border-color: transparent; }
+.gl .bar-strip button.on small { color: inherit; }
+.gl .transport { display: flex; flex-direction: column; gap: 10px; }
+.gl .transport .start-dock { position: static; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
+.gl .p-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; margin-top: 8px; }
+.gl .p-modes .seg { margin-bottom: 6px; }
+.gl .p-modes .check:first-child { margin-top: 0; }
+.gl .p-range { align-items: end; }
+body:not(.is-live) .gl .practice .meters { display: none; }
+.gl .p-log > summary { font-size: 13px; padding: 0; } .gl .p-log .log { margin-top: 8px; }
+.gl details.panel { border-top: 1px solid var(--border); margin-top: 0; }
+@media (max-width: 700px) {
+  .gl .p-modes, .gl .transport .start-dock { grid-template-columns: 1fr; }
+  .gl .transport .start-dock #pStartBtn { order: -1; min-height: 52px; }
+  .gl .p-song select { flex-basis: 100%; }
+  .gl .p-range { flex-direction: column; align-items: stretch; gap: 0; }
+}
+/* while you play, only the tab, how it's going and Stop */
+body.is-live .rail, body.is-live .tabbar { display: none; }
+body.is-live .shell { grid-template-columns: 1fr; }
+body.is-live #main { margin: 0 auto; }
+body.is-live #view-practice .gl-head, body.is-live .p-pick, body.is-live .bar-pick, body.is-live .tab-help, body.is-live .practice .lane-hint,
+body.is-live .p-modes, body.is-live #pMore, body.is-live #pListen, body.is-live .p-log { display: none; }
+body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
+
+/* the end of a session */
+.gl .verdict { display: flex; align-items: center; gap: 16px 28px; flex-wrap: wrap; }
+.gl .verdict > div:last-child { flex: 1 1 280px; }
+.gl .verdict h2 { font-size: 22px; font-weight: 800; margin: 0 0 4px; } .gl .verdict p { margin: 0 0 12px; font-size: 15px; max-width: 62ch; }
+.gl .v-score { text-align: center; min-width: 120px; } .gl .v-score b { display: block; font-size: 46px; line-height: 1.1; font-weight: 850; letter-spacing: -.03em; }
+.gl .v-great .v-score b { color: var(--gl-ok); } .gl .v-close .v-score b { color: var(--gl-warn); }
+.gl .r-more { margin-top: 16px; } .gl .r-more .summary { margin-top: 10px; }
+
+/* course levels fold; lists of tools; small "more" menus */
+.gl .lv-fold { border: 0; margin: 0; padding: 0; }
+.gl .lv-fold > summary { color: var(--text); padding: 8px 0; font-size: 14px; list-style: none; }
+.gl .lv-fold > summary::-webkit-details-marker { display: none; }
+.gl .lv-fold > summary h2::after { content: "▸"; color: var(--muted); font-size: 14px; } .gl .lv-fold[open] > summary h2::after { content: "▾"; }
+.gl .level { margin: 6px 0; } .gl .lv-fold[open] { padding-bottom: 14px; }
+.gl .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.gl .tool-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; } .gl .tool-card b { font-size: 15px; }
+.gl .tool-card:hover { border-color: var(--gl-accent); }
+.gl .card-more, .gl .sec-more { border: 0; margin: 0; padding: 0; } .gl .card-more .row { margin-top: 6px; }
+.gl .song-card .row > .card-more[open] { flex-basis: 100%; }
+.gl .sec-more[open] { flex-basis: 100%; }
+.gl .song-tone { margin: 12px 0; } .gl .song-tone select { min-width: 0; max-width: 100%; }
+.gl #sState { overflow-wrap: anywhere; }
+.gl h2.sub { padding-left: 0; }
+.gl .seg.mini button { white-space: nowrap; }
+.gl .budget-row .seg.mini button { padding: 4px 10px; }
+.gl #pListen { color: var(--text); }
+.gl #newForm > .field { flex: 1 1 220px; margin: 0; } .gl #newForm > .btn { flex: none; align-self: end; }
+.gl .assign-import { margin-top: 14px; } .gl .assign-import .btn { margin-top: 6px; }
+.gl .song-tone select { flex: 0 1 320px; }
+.gl #newForm input { width: 100%; }
+.gl .tabpanel { scroll-margin-top: 70px; }
+.gl #latHow > summary { font-size: 14px; font-weight: 600; color: var(--text); }
+.gl .lesson-head + .first-action { margin-bottom: 14px; }
+@media (max-width: 700px) { .gl .song-tone { display: flex; } .gl .song-tone select { flex: 1 1 100%; width: 100%; } }
+@media (min-width: 901px) { body.nav-dock .gl-toast { bottom: 90px; } }

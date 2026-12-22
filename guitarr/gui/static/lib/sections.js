@@ -26,15 +26,17 @@ export async function renderSections(box, { base, practice, queue, onChange = nu
         <div class="sec-name"><b>${esc(name(s))}</b><small class="muted">${esc(s.to ? t("sections.bars", { from: s.from, to: s.to }) : t("sections.whole"))}</small></div>
         <div class="seg mini sec-states" role="group" aria-label="${esc(t("sections.state_of", { name: name(s) }))}">${r.states.map(st =>
           `<button data-st="${st}" class="st-${st}${st === s.state ? " active" : ""}" aria-pressed="${st === s.state}">${esc(t(`sections.${st}`))}</button>`).join("")}</div>
-        <label class="field-inline small">${esc(t("sections.target"))}
-          <input type="number" min="20" max="300" step="1" value="${s.bpm ?? ""}" placeholder="—" data-bpm aria-label="${esc(t("sections.target_of", { name: name(s) }))}"></label>
         <a class="btn small" href="${esc(practice)}${s.to ? `&from=${s.from}&to=${s.to}` : ""}">${esc(t("flow.loop_it"))}</a>
         ${queue ? `<button class="btn small" data-queue aria-label="${esc(t("sections.queue_of", { name: name(s) }))}">＋ ${esc(t("sections.queue"))}</button>` : ""}
+        <details class="sec-more"${s.bpm || s.preset ? " open" : ""}><summary>${esc(t("sections.more"))}</summary><div class="row left wrap">
+        <label class="field-inline small">${esc(t("sections.target"))}
+          <input type="number" min="20" max="300" step="1" value="${s.bpm ?? ""}" placeholder="—" data-bpm aria-label="${esc(t("sections.target_of", { name: name(s) }))}"></label>
         <label class="field-inline small">${esc(t("rig.recipe"))}
           <select data-preset aria-label="${esc(t("rig.recipe"))} · ${esc(name(s))}"><option value="">${esc(t("rig.recipe_none"))}</option>
             <optgroup label="${esc(t("rig.factory"))}">${Object.keys(FACTORY).map(id => `<option value="factory:${id}"${s.preset === `factory:${id}` ? " selected" : ""}>${esc(t(`rig.preset.${id}`))}</option>`).join("")}</optgroup>
             ${user.length ? `<optgroup label="${esc(t("rig.mine"))}">${user.map(u => `<option value="user:${esc(u.id)}"${s.preset === `user:${u.id}` ? " selected" : ""}>${esc(u.name)}</option>`).join("")}</optgroup>` : ""}</select></label>
         ${s.preset && presetState(s.preset) ? `<button class="btn small" data-load>${esc(t("rig.recipe_load"))}</button><small class="muted recipe-chain">${esc(chainText(presetState(s.preset)))}</small>` : ""}
+        </div></details>
         <small class="err" data-err hidden></small>
       </div>`).join("")}</div>`;
   onChange && onChange(r.mastery);

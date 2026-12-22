@@ -171,15 +171,16 @@ export async function mount(el) {
       <div class="chart" hidden></div>
       <div class="row">
         <a class="btn small primary" href="#/practice?chart=${encodeURIComponent(c.id)}">${esc(t("charts.play"))}</a>
+        <details class="card-more"><summary>${esc(t("charts.more"))}</summary><div class="row">
         <button class="btn small" data-act="view">${esc(t("charts.view"))}</button>
         <a class="btn small" href="#/chart/${encodeURIComponent(c.id)}">${esc(t(c.mine ? "charts.edit" : "charts.duplicate"))}</a>
-        <a class="btn small ghost" href="#/stage?chart=${encodeURIComponent(c.id)}">${esc(t("stage.open"))}</a>
+        <a class="btn small ghost" href="#/stage?chart=${encodeURIComponent(c.id)}">${esc(t("stage.open"))}</a></div></details>
       </div>
     </article>`;
   el.innerHTML = `
     <div class="gl-head"><h1>${esc(t("charts.title"))}</h1>
       <p class="muted">${esc(t("charts.subtitle"))}</p></div>
-    <div class="row left" style="margin-bottom:16px"><a class="btn primary" href="#/chart/new">${esc(t("charts.new"))}</a></div>
+    <div class="row left" style="margin-bottom:16px"><a class="btn" href="#/chart/new">${esc(t("charts.new"))}</a></div>
     ${mine.length ? `<h2 class="sub">${esc(t("charts.mine"))}</h2><div class="card-grid">${mine.map(card).join("")}</div>` : ""}
     <h2 class="sub">${esc(t("charts.builtin"))}</h2><div class="card-grid">${builtin.map(card).join("")}</div>`;
   $$(".song-card", el).forEach(c => {

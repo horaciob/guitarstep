@@ -30,7 +30,7 @@ export async function mount(el, { segs }) {
         <select id="addTo"><option value="">—</option>${lists.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label>`
         : `<a class="btn ghost" href="#/setlists">${esc(t("setlists.create_first"))}</a>`}
     </div>
-    <label class="field-inline small song-tone">${esc(t("song.tone"))} <select id="songTone">${await toneOptions(f.tone || "")}</select></label>
+    <label class="field-inline small wrap song-tone">${esc(t("song.tone"))} <select id="songTone">${await toneOptions(f.tone || "")}</select></label>
     <section class="panel sec-progress" id="secProgress" aria-labelledby="secTitle"></section>
     <section class="panel" aria-labelledby="slowTitle"><h2 id="slowTitle">${esc(t("slow.title"))}</h2>
       ${AUDIO.test(name) ? `<p class="muted small">${esc(t("song.slow_hint"))}</p>` : ""}<div id="slowBox"></div>
