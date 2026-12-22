@@ -1798,6 +1798,5 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) 
         from .. import private_songs
         private_songs.clear()               # nothing handed over before a restart is kept
         atexit.register(private_songs.clear)
-    else:
         jobs.start_threads()                  # GUITARR_WORKERS (1); 0 when `guitarr worker` runs apart
     uvicorn.run(app, host=host, port=port, log_level="warning")

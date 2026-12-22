@@ -98,6 +98,7 @@ function setDock(on) {
 }
 try { setDock(localStorage.getItem(DOCK_KEY) === "1"); } catch { setDock(false); }
 $("#dockToggle").onclick = () => setDock(!document.body.classList.contains("nav-dock"));
+$("#dockToggle").disabled = false;      // off in the HTML: a click before this line would be lost
 
 // "?" shows the keyboard shortcuts, anywhere
 const KEY_GROUPS = ["global", "exercise", "quiz", "stage", "metronome", "rig"];

@@ -344,3 +344,20 @@ def test_an_assignment_with_a_name_in_any_alphabet_downloads():
     sid = s.get("id") or c.get("/api/setlists").json()[0]["id"]
     assert c.get(f"/api/setlists/{sid}/assignment").status_code == 200
     assert c.post("/api/assignments", json=dict(guitarr_assignment=1, name="x", items=["bad"])).status_code == 400
+
+
+@pytest.mark.parametrize("web", [False, True])
+def test_only_the_web_service_starts_job_workers(web, monkeypatch):
+    import uvicorn
+
+    from guitarr.db import migrate
+    from guitarr.gui import server
+    started = []
+    monkeypatch.setattr(server.common, "ALLOWED_HOSTS", server.common.ALLOWED_HOSTS)      # serve() sets it
+    monkeypatch.setattr(server, "service", lambda: web)
+    monkeypatch.setattr(migrate, "pending", lambda url: [])
+    monkeypatch.setattr(server.jobs, "start_threads", lambda: started.append("jobs"))
+    monkeypatch.setattr(server.reminder, "start_loop", lambda: started.append("reminder"))
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    server.serve(open_browser=False)
+    assert started == (["jobs"] if web else ["reminder"])
