@@ -1884,7 +1884,7 @@
    "save_mine": "Guardar como mío",
    "fine_levels": "Ajuste fino de niveles",
    "fine_hint": "Entrada: con cuánta fuerza entra tu guitarra. Nivel: empareja este sonido con los demás.",
-   "chain_hint": "Tu guitarra pasa por estas partes, en este orden. Tocá una para cambiarla.",
+   "chain_hint": "Tu guitarra pasa por estas partes, en este orden. Tocá una para ir a ella.",
    "chain_none": "Ninguno prendido",
    "chain_off": "apagado",
    "chain_fx_one": "{{count}} prendido",

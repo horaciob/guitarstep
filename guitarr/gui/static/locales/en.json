@@ -1884,7 +1884,7 @@
    "save_mine": "Save as mine",
    "fine_levels": "Fine-tune the levels",
    "fine_hint": "Input: how hard your guitar hits the rig. Level: evens this sound out with the others.",
-   "chain_hint": "Your guitar goes through these parts in this order. Pick one to change it.",
+   "chain_hint": "Your guitar goes through these parts in this order. Pick one to go to it.",
    "chain_none": "None on",
    "chain_off": "off",
    "chain_fx_one": "{{count}} on",

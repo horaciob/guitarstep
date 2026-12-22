@@ -32,7 +32,7 @@ function show(id, part) {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   if (tab === "sounds") renderShape();                        // the same knobs live in two tabs: draw them as they are now
-  if (tab === "gear") { renderAmp(); renderBoard("post"); showPart(part); }
+  if (tab === "gear") { renderAmp(); renderBoard("pedals"); renderBoard("post"); showPart(part); }
   history.replaceState(null, "", `#/rig${tab === "sounds" ? "" : `/${tab}`}${tab === "gear" && part ? `/${part}` : ""}`);
 }
 
@@ -137,7 +137,8 @@ export function unmount() {
 }
 
 function renderAll() {
-  renderBar(); renderShape(); renderQuick(); renderSource(); renderGear(); renderTools(); renderCapture(); renderLooper();
+  renderBar(); renderQuick(); renderSource(); renderGear(); renderTools(); renderCapture(); renderLooper();
+  if (tab !== "gear") renderShape();                          // last: a pedal's knob that moves by itself is the one you see
 }
 
 // ------------------------------------------------------------------ top bar: power, presets, levels

@@ -135,6 +135,11 @@ def test_rig_tabs_simple_knobs_and_the_chain(app_page):
     go(app_page, "rig")                            # the rig stays off: nothing is played
     app_page.locator('#rigQuick .quick[data-id="classic_rock"]').click()
     expect(app_page.locator("#shapeName")).to_have_text("Classic rock")
+    expect(app_page.locator("#shapeAmp.skin-crunch .amp-logo")).to_be_visible()        # your sound, drawn: amp and pedals
+    stomp = app_page.locator("#shapeBoard .pedal.stomp").first
+    was = stomp.locator(".stomp-led small").inner_text()
+    stomp.locator(".footswitch").click()
+    expect(stomp.locator(".stomp-led small")).to_have_text("OFF" if was == "ON" else "ON")
     knob = app_page.locator('#shapeKnobs .knob[aria-label="Distortion"]')
     knob.focus()
     app_page.keyboard.press("End")                 # the simple knob is the amp's gain
@@ -148,10 +153,11 @@ def test_rig_tabs_simple_knobs_and_the_chain(app_page):
     expect(app_page).to_have_url(re.compile("#/rig/gear"))
     expect(app_page.locator('#ampKnobs .knob[aria-label="Gain"]')).to_have_attribute("aria-valuenow", "10")
     rig_tab(app_page, "gear", "cab")
-    expect(app_page.locator("#sec-cab")).to_be_visible()
-    expect(app_page.locator("#sec-amp")).to_be_hidden()
+    expect(app_page.locator("#sec-cab")).to_be_in_viewport()
+    for part in ["guitar", "pedals", "amp", "cab", "post"]:      # everything is drawn, nothing hidden
+        expect(app_page.locator(f"#sec-{part}")).to_be_visible()
     app_page.reload()                              # the address keeps the tab and the part
-    expect(app_page.locator("#sec-cab")).to_be_visible()
+    expect(app_page.locator("#sec-cab")).to_be_in_viewport()
     app_page.get_by_role("heading", name="Amp & effects").click()
     app_page.keyboard.press("/")                   # from any tab, to the search
     expect(app_page.locator("#presetSearch")).to_be_focused()
@@ -1214,10 +1220,8 @@ def test_rig_delay_follows_the_tempo(app_page):
         return [delayMs({ time: 300 }), delayMs({ sync: 'e_dot', bpm: 120 }), delayMs({ sync: 'q', bpm: 90 }), delayMs({ sync: 'e', bpm: 100 })]; }""")
     assert [round(x) for x in ms] == [300, 375, 667, 300]
     app_page.locator('#artistSounds .quick[data-id="the_edge"]').click()      # power stays off: no sound
-    delay = app_page.locator(".pedal.stomp", has=app_page.locator(".stomp-plate", has_text="Delay"))
+    delay = app_page.locator("#shapeBoard .pedal.stomp", has=app_page.locator(".stomp-plate", has_text="Delay"))
     expect(delay.locator('.seg button[data-o="e_dot"]')).to_have_class(re.compile("active"))
-    where = "pedals" if app_page.locator("#sec-pedals .stomp-plate", has_text="Delay").count() else "post"
-    rig_tab(app_page, "gear", where)
     tap = delay.locator(".tap-tempo")
     for _ in range(4):
         tap.click()

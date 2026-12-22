@@ -8,6 +8,7 @@ import { ARTIST_INFO, ARTIST_STYLE, ARTIST_STYLES, ARTISTS, FACTORY, factory, ma
 import { fold, matcher, rank, startsWord, suggest } from "../../lib/search.js";
 import { knob } from "../../lib/rig/knob.js";
 import { ampThumb, page, presetName, root } from "./shared.js";
+import { CHICKEN_AMPS, pedal } from "./gear.js";
 import { endCompare } from "./tools.js";
 
 // ------------------------------------------------------------------ shape it: five knobs, whatever the rig behind them
@@ -17,17 +18,28 @@ const roomOf = () => { const all = rig.state.post.filter(e => e.type === "reverb
 export function renderShape() {
   const box = root && $("#rigShape", root);
   if (!box) return;
-  const a = rig.state.amp;
-  box.innerHTML = `<div class="shape-now">${ampThumb(a.type)}<div><small class="muted">${esc(t("rig.shape_now"))}</small><h2 id="shapeName">${esc(presetName())}</h2>
-        <small class="muted">${esc(t(`rig.amp_${a.type}`))}</small></div></div>
-      ${a.on ? `<div class="knobs" id="shapeKnobs"></div>` : `<p class="muted small">${esc(t("rig.shape_amp_off"))}</p>`}
-      <div class="shape-acts"><button class="btn small" id="shapeSave">${esc(t("rig.save_mine"))}</button>
-        <button class="btn small ghost" id="shapeGear">${esc(t("rig.shape_gear"))}</button></div>`;
+  const a = rig.state.amp, { pedals, post } = rig.state;
+  box.innerHTML = `<div class="shape-head"><div class="shape-now"><small class="muted">${esc(t("rig.shape_now"))}</small><h2 id="shapeName">${esc(presetName())}</h2></div>
+        <div class="shape-acts"><button class="btn small" id="shapeSave">${esc(t("rig.save_mine"))}</button>
+        <button class="btn small ghost" id="shapeGear">${esc(t("rig.shape_gear"))}</button></div></div>
+      <div class="amp skin-${a.type}${a.on ? " on" : ""}" id="shapeAmp">
+        <div class="amp-handle" aria-hidden="true"></div>
+        <div class="amp-front"><span class="amp-logo">${esc(t(`rig.amp_${a.type}`))}</span></div>
+        <div class="amp-panel"><span class="amp-jewel" aria-hidden="true"></span><small class="amp-state">${esc(t(a.on ? "rig.led_on" : "rig.led_off"))}</small>
+          ${a.on ? `<div class="knobs" id="shapeKnobs"></div>` : `<p class="small">${esc(t("rig.shape_amp_off"))}</p>`}</div></div>
+      ${pedals.length + post.length ? `<div class="board shape-board" id="shapeBoard"></div>` : ""}`;
+  const board = $("#shapeBoard", box);
+  for (const where of ["pedals", "post"]) for (const e of rig.state[where]) {
+    const el = pedal(e, where);
+    el.draggable = false;                                      // moving them around is for the Gear tab
+    board.append(el);
+  }
   $("#shapeSave", box).onclick = savePreset;
   $("#shapeGear", box).onclick = () => page.show("gear");
   const knobs = $("#shapeKnobs", box);
   if (!knobs) return;
-  const add = (id, value, def, onInput) => knobs.append(knob({ label: t(`rig.shape_${id}`), min: 0, max: 10, step: 0.1, value, def, size: 58, format: v => (+v).toFixed(1), onInput }));
+  const add = (id, value, def, onInput) => knobs.append(knob({ label: t(`rig.shape_${id}`), min: 0, max: 10, step: 0.1, value, def, size: 58, format: v => (+v).toFixed(1), onInput,
+    skin: CHICKEN_AMPS.has(a.type) ? "chicken" : "pedal" }));
   for (const id of ["gain", "bass", "mid", "treble"]) add(id, a.params[id], (AMPS[a.type].defaults || {})[id] ?? 5, v => rig.setAmpParam(id, v));
   const room = roomOf(), mix = room && room.on ? room.params.mix : 0;
   add("room", mix, mix, v => {

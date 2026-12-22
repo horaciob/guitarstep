@@ -1,4 +1,4 @@
-// The Gear tab of the tone rig: the chain from the guitar to the last effect, one part at a time.
+// The Gear tab of the tone rig: the chain from the guitar to the last effect, each part drawn in order.
 import { t } from "../../lib/i18n.js";
 import { $, $$, esc, toast } from "../../lib/ui.js";
 import { icon } from "../../lib/icons.js";
@@ -9,13 +9,16 @@ import { knob } from "../../lib/rig/knob.js";
 import { clipPlot, comparePlots, isDrive, stackCurve } from "../../lib/rig/visuals.js";
 import { ampThumb, fmt, knobsByTarget, page, paramLabel, root } from "./shared.js";
 
-// ------------------------------------------------------------------ the chain: pick a part to work on it
+// ------------------------------------------------------------------ the chain: pick a part to go to it
 export const PARTS = ["guitar", "pedals", "amp", "cab", "post"];
 let part = "amp";
 
+/** Marks a part of the chain and brings it into view (they are all drawn, one below the other). */
 export function showPart(id) {
-  if (PARTS.includes(id)) part = id;
-  for (const p of PARTS) $(`#sec-${p}`, root).hidden = p !== part;
+  if (PARTS.includes(id)) {
+    part = id;
+    $(`#sec-${id}`, root).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
   renderFlow();
 }
 
@@ -96,7 +99,7 @@ function inkFor(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.25 ? "#16181d" : "#f4f1ea";
 }
 
-function pedal(e, where) {
+export function pedal(e, where) {
   const def = EFFECTS[e.type], list = rig.state[where], i = list.indexOf(e);
   const el = document.createElement("div");
   el.className = "pedal stomp" + (e.on ? " on" : "");
@@ -234,7 +237,7 @@ export function renderAmp() {
   drawStack(sec);
 }
 // amps whose panel uses pointer ("chicken-head") knobs; the rest use round caps
-const CHICKEN_AMPS = new Set(["tweed", "chime", "crunch", "lead"]);
+export const CHICKEN_AMPS = new Set(["tweed", "chime", "crunch", "lead"]);
 const defaultsOf = type => Object.fromEntries(AMP_KNOBS.map(p => [p.id, (AMPS[type].defaults || {})[p.id] ?? p.def]));
 
 // ------------------------------------------------------------------ cabinet and microphone
