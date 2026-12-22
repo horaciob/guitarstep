@@ -587,7 +587,14 @@
    "style_blues": "Blues",
    "style_blues_about": "Shuffle, bends con destino, licks y una historia en tres vueltas.",
    "style_jazz": "Jazz",
-   "style_jazz_about": "Voicings, ii–V–I, walking bass y líneas de bebop. Conviene llegar con Armar acordes y Armonía hechos."
+   "style_jazz_about": "Voicings, ii–V–I, walking bass y líneas de bebop. Conviene llegar con Armar acordes y Armonía hechos.",
+   "difficulty_1": "Inicial",
+   "difficulty_2": "Media",
+   "difficulty_3": "Difícil",
+   "difficulty_range": "{{from}} a {{to}}",
+   "difficulty_1_about": "Acordes abiertos, quintas y ritmos simples.",
+   "difficulty_2_about": "Ya cambiás de acorde sin frenar. Aparecen semicorcheas, cejillas, bends y púa alternada.",
+   "difficulty_3_about": "Velocidad, compases complejos o bastante armonía."
   },
   "lesson": {
    "theory_btn": "La teoría detrás de este ejercicio",

@@ -31,6 +31,9 @@ def test_optional_courses_follow_the_main_one():
     assert {lv["track"] for lv in optional} == {"blues", "jazz", "metal", "flamenco", "rock", "tango", "funk", "bossa", "country", "fingerstyle"}
     assert all(lv.get("track") and lv.get("badge") and lv["lessons"] for lv in optional)
     assert len({lv["badge"] for lv in optional}) == len(optional)
+    assert all(lv["difficulty"] in (1, 2, 3) for lv in optional)
+    for a, b in zip(optional, optional[1:]):
+        assert a["track"] != b["track"] or a["difficulty"] <= b["difficulty"], b["id"]        # a style never gets easier
     assert len({lv["id"] for lv in main + optional}) == len(main + optional)
     assert min(lv["number"] for lv in optional) > len(main)          # their charts sit above every main level
     assert not {ls["id"] for ls in catalog.lessons()} & {ls["id"] for lv in optional for ls in lv["lessons"]}

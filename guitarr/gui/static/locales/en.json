@@ -587,7 +587,14 @@
    "style_blues": "Blues",
    "style_blues_about": "The shuffle, bends with a target, licks and a story in three choruses.",
    "style_jazz": "Jazz",
-   "style_jazz_about": "Voicings, ii–V–I, walking bass and bebop lines. Best after Building chords and Harmony."
+   "style_jazz_about": "Voicings, ii–V–I, walking bass and bebop lines. Best after Building chords and Harmony.",
+   "difficulty_1": "Beginner",
+   "difficulty_2": "Medium",
+   "difficulty_3": "Hard",
+   "difficulty_range": "{{from}} to {{to}}",
+   "difficulty_1_about": "Open chords, power chords and simple rhythms.",
+   "difficulty_2_about": "You already change chords without stopping. Sixteenths, barres, bends and alternate picking show up.",
+   "difficulty_3_about": "Speed, complex rhythms or plenty of harmony."
   },
   "lesson": {
    "theory_btn": "The theory behind this exercise",

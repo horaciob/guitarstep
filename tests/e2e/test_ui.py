@@ -996,10 +996,13 @@ def test_exercise_theory_and_the_optional_metal_course(app_page):
     expect(app_page.locator("section.level.optional")).to_have_count(0)
     app_page.locator(".play-tabs").get_by_role("link", name="Styles").click()
     expect(app_page.locator(".style-grid .tool-card")).to_have_count(10)
+    expect(app_page.locator(".style-grid .tool-card").first).to_contain_text("Beginner")       # easiest first
+    expect(app_page.locator('.style-grid a[href="#/course/metal"]')).to_contain_text("Medium to Hard")
     app_page.locator('.style-grid a[href="#/course/metal"]').click()
     expect(app_page.get_by_role("heading", name="Metal", exact=True)).to_be_visible()
     expect(levels).to_have_count(3)                             # only this style's levels, the first one open
     expect(levels.first.locator(".lvl-num")).to_have_text("M1")
+    expect(levels.nth(2).locator(".difficulty")).to_contain_text("Hard")
     expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/metal-chug")
     go(app_page, "lesson/metal-chug")
     expect(app_page.locator(".lesson-head small")).to_contain_text("M1")

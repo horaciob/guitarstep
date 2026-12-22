@@ -29,14 +29,20 @@ export async function mount(el, { segs = [] } = {}) {
   if (reset) reset.onclick = async () => { try { await saveLevel({ reset: true }); mount(el); } catch (e) { toast(e.message); } };
 }
 
-/** The styles, one card each: what it is, how long and how far you are. */
+/** Difficulty of an optional level, 1 to 3: dots and the word (a range when a style gets harder). */
+const difficulty = (lo, hi = lo) => `<span class="pill difficulty"><span aria-hidden="true">${"●".repeat(hi)}${"○".repeat(3 - hi)}</span> ${esc(
+  lo === hi ? t(`course.difficulty_${lo}`) : t("course.difficulty_range", { from: t(`course.difficulty_${lo}`), to: t(`course.difficulty_${hi}`) }))}</span>`;
+
+/** The styles, one card each, easiest first: what it is, how hard, how long and how far you are. */
 function stylesPage(el, r) {
-  const tracks = [...new Set(r.optional.map(lv => lv.track))];
+  const range = tr => { const ds = r.optional.filter(lv => lv.track === tr).map(lv => lv.difficulty); return [Math.min(...ds), Math.max(...ds)]; };
+  const tracks = [...new Set(r.optional.map(lv => lv.track))].sort((a, b) => range(a)[0] - range(b)[0] || range(a)[1] - range(b)[1]);
   el.innerHTML = `<div class="gl-head"><h1>${esc(t("course.optional_title"))}</h1><p class="muted">${esc(t("course.optional_hint"))}</p></div>
     ${tabs("styles")}
+    <ul class="difficulty-key small">${[1, 2, 3].map(n => `<li>${difficulty(n)} <span class="muted">${esc(t(`course.difficulty_${n}_about`))}</span></li>`).join("")}</ul>
     <div class="tool-grid style-grid">${tracks.map(tr => {
       const lvs = r.optional.filter(lv => lv.track === tr), lessons = lvs.flatMap(lv => lv.lessons), d = lessons.filter(l => l.done).length;
-      return `<a class="panel tool-card" href="#/course/${tr}"><b>${esc(t(`course.style_${tr}`))}</b><span class="muted small">${esc(t(`course.style_${tr}_about`))}</span>
+      return `<a class="panel tool-card" href="#/course/${tr}"><b>${esc(t(`course.style_${tr}`))}</b>${difficulty(...range(tr))}<span class="muted small">${esc(t(`course.style_${tr}_about`))}</span>
         <span class="small style-progress">${esc(t("course.n_levels", { count: lvs.length }))} · ${esc(t(d === lessons.length ? "course.style_done" : "course.level_progress", { done: d, total: lessons.length }))}</span>
         <span class="bar" aria-hidden="true"><i style="width:${Math.round(100 * d / lessons.length)}%"></i></span></a>`;
     }).join("")}</div>`;
@@ -61,7 +67,7 @@ function levelsHtml(levels, here, nextId) {
       const n = lv.lessons.length, d = lv.lessons.filter(l => l.done).length, full = d === n;
       return `<section class="level${full ? " complete" : ""}${lv.track ? " optional" : ""}">
         <details class="lv-fold"${lv === here ? " open" : ""}><summary class="level-head"><h2><span class="lvl-num">${full ? "✓" : esc(String(lv.badge || lv.number))}</span> ${esc(tc(`levels.${lv.id}.title`, lv.title))}</h2>
-          <span class="lvl-prog"><span class="small">${esc(t(full ? "course.level_done" : "course.level_progress", { done: d, total: n }))}</span>
+          <span class="lvl-prog">${lv.difficulty ? difficulty(lv.difficulty) : ""}<span class="small">${esc(t(full ? "course.level_done" : "course.level_progress", { done: d, total: n }))}</span>
             <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${d}" aria-label="${esc(t("course.level_progress", { done: d, total: n }))}"><i style="width:${Math.round(100 * d / n)}%"></i></span></span></summary>
         <p class="muted">${esc(tc(`levels.${lv.id}.subtitle`, lv.subtitle))}</p>
         <div class="lessons">

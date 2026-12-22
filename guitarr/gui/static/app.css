@@ -1536,3 +1536,5 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 .gl #play { display: grid; gap: 14px; } .gl #play > *, .gl .lesson-layout > *, .gl .lesson-layout .stack > * { min-width: 0; }
 .gl .row > .play-field > span { min-width: 0; } .gl .row-between > .play-field > span { min-width: 0; }
 .gl .style-grid .bar { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--border); overflow: hidden; } .gl .style-grid .bar i { display: block; height: 100%; background: var(--gl-accent); } .gl .style-progress { margin-top: auto; padding-top: 8px; }
+.gl .difficulty { align-self: flex-start; white-space: nowrap; color: var(--text); } .gl .difficulty > span { color: var(--gl-accent); letter-spacing: 1px; }
+.gl .difficulty-key { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
