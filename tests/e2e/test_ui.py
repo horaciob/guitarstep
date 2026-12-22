@@ -10,6 +10,13 @@ def go(page, route=""):
     page.goto(f"{page.base}/#/{route}")
 
 
+def rig_tab(page, tab, part=None):
+    """A tab of the tone rig ("sounds", "gear", "tools") and, in Gear, a part of the chain."""
+    page.locator(f'#rigTabs [data-tab="{tab}"]').click()
+    if part:
+        page.locator(f'#rigFlow [data-part="{part}"]').click()
+
+
 def onboarded(page):
     page.goto(page.base + "/static/index.html")      # same origin, to set storage before the app runs
     page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
@@ -71,14 +78,18 @@ def test_rig_hardware_look_quick_sounds_and_mic(app_page):
     go(app_page, "rig")                            # the rig stays off: nothing is played
     app_page.locator('#rigQuick .quick[data-id="sixties_fuzz"]').click()
     expect(app_page.locator('#rigQuick .quick[data-id="sixties_fuzz"]')).to_contain_text("active")
+    rig_tab(app_page, "gear", "amp")
     expect(app_page.locator("#sec-amp .amp")).to_have_class(re.compile("skin-chime"))
+    rig_tab(app_page, "gear", "pedals")
     fuzz = app_page.locator("#sec-pedals .pedal.stomp", has_text="Fuzz")
     expect(fuzz.locator(".stomp-led small")).to_have_text("ON")
     fuzz.locator(".footswitch").click()
     expect(fuzz.locator(".stomp-led small")).to_have_text("OFF")
     expect(fuzz).not_to_have_class(re.compile(r"\bon\b"))
+    rig_tab(app_page, "gear", "amp")
     app_page.locator('#ampTypes .pick[data-id="high_gain"]').click()
     expect(app_page.locator("#sec-amp .amp")).to_have_class(re.compile("skin-high_gain"))
+    rig_tab(app_page, "gear", "cab")
     app_page.locator('#cabTypes .pick[data-id="c4x12_closed"]').click()
     expect(app_page.locator("#sec-cab .speaker")).to_have_count(4)
     mic = app_page.locator("#sec-cab .cab-mic")
@@ -94,10 +105,12 @@ def test_rig_effects_and_presets(app_page):
     go(app_page, "rig")
     expect(app_page.get_by_role("heading", name="Amp & effects")).to_be_visible()
     before = app_page.locator("#sec-pedals .pedal[data-uid]").count()
+    rig_tab(app_page, "gear", "pedals")
     app_page.locator("[data-add=pedals]").click()
     app_page.locator("#fxDialog .pick[data-id=fuzz]").click()
     expect(app_page.locator("#sec-pedals .pedal[data-uid]")).to_have_count(before + 1)
 
+    rig_tab(app_page, "sounds")
     app_page.locator("#mySave").click()                       # "Save the current sound" card in My sounds
     app_page.locator("#presetName").fill("My test tone")
     app_page.locator("#saveForm button[type=submit]").click()
@@ -117,6 +130,33 @@ def test_rig_effects_and_presets(app_page):
     expect(app_page.locator("#mySounds .quick[data-user]")).to_have_count(0)
 
 
+def test_rig_tabs_simple_knobs_and_the_chain(app_page):
+    onboarded(app_page)
+    go(app_page, "rig")                            # the rig stays off: nothing is played
+    app_page.locator('#rigQuick .quick[data-id="classic_rock"]').click()
+    expect(app_page.locator("#shapeName")).to_have_text("Classic rock")
+    knob = app_page.locator('#shapeKnobs .knob[aria-label="Distortion"]')
+    knob.focus()
+    app_page.keyboard.press("End")                 # the simple knob is the amp's gain
+    expect(app_page.locator("#shapeName")).to_have_text("Classic rock *")
+    app_page.locator('#shapeKnobs .knob[aria-label="Room"]').focus()
+    app_page.keyboard.press("End")                 # ...and the room is a reverb, added if there was none
+    state = app_page.evaluate("import('/static/lib/rig/engine.js').then(m => m.rig.state)")
+    assert state["amp"]["params"]["gain"] == 10
+    assert [e["params"]["mix"] for e in state["post"] if e["type"] == "reverb" and e["on"]] == [10]
+    app_page.locator("#shapeGear").click()
+    expect(app_page).to_have_url(re.compile("#/rig/gear"))
+    expect(app_page.locator('#ampKnobs .knob[aria-label="Gain"]')).to_have_attribute("aria-valuenow", "10")
+    rig_tab(app_page, "gear", "cab")
+    expect(app_page.locator("#sec-cab")).to_be_visible()
+    expect(app_page.locator("#sec-amp")).to_be_hidden()
+    app_page.reload()                              # the address keeps the tab and the part
+    expect(app_page.locator("#sec-cab")).to_be_visible()
+    app_page.get_by_role("heading", name="Amp & effects").click()
+    app_page.keyboard.press("/")                   # from any tab, to the search
+    expect(app_page.locator("#presetSearch")).to_be_focused()
+
+
 def test_settings_and_language(app_page):
     onboarded(app_page)
     go(app_page, "settings")
@@ -128,7 +168,7 @@ def test_settings_and_language(app_page):
 
 def test_every_page_renders_without_errors(app_page):
     onboarded(app_page)
-    for route in ["home", "plan", "course", "lesson/" , "chords", "practice", "charts", "rig", "tuner",
+    for route in ["home", "plan", "course", "lesson/" , "chords", "practice", "charts", "rig", "rig/gear/pedals", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "analyze", "history", "settings", "camera"]:
         go(app_page, route)
         app_page.wait_for_timeout(250)
@@ -182,6 +222,7 @@ def test_rig_impulse_response_is_kept_on_the_server(app_page, tmp_path):
     expect(app_page.locator(".ir-list li.on")).to_contain_text("Room 4x12.wav")
     app_page.reload()                                       # still there after a reload
     expect(app_page.locator(".ir-list li.on")).to_contain_text("Room 4x12.wav")
+    rig_tab(app_page, "gear", "cab")
     app_page.locator("[data-ir-del]").click()
     expect(app_page.locator(".ir-list li")).to_have_count(0)
 
@@ -266,6 +307,7 @@ def test_rig_records_a_wav_with_the_effects(app_page):
     }""")
     assert info["riff"] == "RIFF" and info["wave"] == "WAVE"
     assert 1.0 < info["seconds"] < 2.5 and info["peak"] > 100       # it's not silence
+    rig_tab(app_page, "tools")
     expect(app_page.locator("#recDl")).to_be_visible()
 
 
@@ -521,7 +563,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
     axe = axe_mod.Axe()
     problems = []
-    for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "tuner",
+    for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "rig/gear", "rig/gear/guitar", "rig/gear/pedals", "rig/gear/cab", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
                   "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
@@ -729,6 +771,7 @@ def test_song_page_from_a_guitar_pro_file(app_page):
 def test_rig_new_pedals_how_it_works_stack_and_recipes(app_page):
     onboarded(app_page)
     go(app_page, "rig")                                                       # the rig stays off: nothing plays
+    rig_tab(app_page, "gear", "pedals")
     app_page.locator("[data-add=pedals]").click()
     for name in ["Optical compressor", "Mid-hump drive", "Octave-up fuzz", "Envelope filter", "Rotary speaker", "Ring modulator"]:
         expect(app_page.locator("#fxDialog .pick", has_text=name)).to_be_visible()
@@ -738,8 +781,11 @@ def test_rig_new_pedals_how_it_works_stack_and_recipes(app_page):
     expect(app_page.locator("#fxDialog")).to_contain_text("asymmetric")
     expect(app_page.locator("#fxDialog .clip-plot")).to_have_count(4)          # this pedal + soft/hard/asym
     app_page.keyboard.press("Escape")
+    rig_tab(app_page, "gear", "amp")
     app_page.locator(".stack-box summary").click()
     expect(app_page.locator("#stackCurve svg.stack-curve path")).to_be_visible()
+    rig_tab(app_page, "tools")
+    app_page.locator("#rigMore > summary").click()
     app_page.locator("#capForm button[type=submit]").click()
     expect(app_page.locator("#capErr")).to_contain_text("both recordings")
     go(app_page, "chart/01-em-am")
@@ -1018,6 +1064,10 @@ def test_rig_artist_tones(app_page):
     go(app_page, "rig")
     row = app_page.locator("#artistSounds .quick:not([hidden])")
     expect(row).to_have_count(375)
+    shown = app_page.locator("#artistSounds .quick-wrap:not(.extra)")
+    expect(shown).to_have_count(12)                                              # a few to start with
+    app_page.locator("#artistMore").click()
+    expect(shown).to_have_count(375)
     app_page.locator('.artist-styles button[data-style="acoustic"]').click()     # filter by style
     expect(row).to_have_count(11)
     app_page.locator('.artist-styles button[data-style="world"]').click()
@@ -1166,6 +1216,8 @@ def test_rig_delay_follows_the_tempo(app_page):
     app_page.locator('#artistSounds .quick[data-id="the_edge"]').click()      # power stays off: no sound
     delay = app_page.locator(".pedal.stomp", has=app_page.locator(".stomp-plate", has_text="Delay"))
     expect(delay.locator('.seg button[data-o="e_dot"]')).to_have_class(re.compile("active"))
+    where = "pedals" if app_page.locator("#sec-pedals .stomp-plate", has_text="Delay").count() else "post"
+    rig_tab(app_page, "gear", where)
     tap = delay.locator(".tap-tempo")
     for _ in range(4):
         tap.click()
@@ -1203,6 +1255,7 @@ def test_looper_can_wait_for_the_first_note(app_page):
     onboarded(app_page)
     go(app_page, "rig")
     auto = app_page.locator("#lpAuto")
+    rig_tab(app_page, "tools")
     expect(auto).not_to_be_checked()
     auto.check()
     app_page.reload()
@@ -1390,9 +1443,12 @@ def test_rig_compare_a_and_b(app_page):
     onboarded(app_page)
     go(app_page, "rig")                            # the rig stays off: nothing is played
     app_page.locator('#rigQuick .quick[data-id="sixties_fuzz"]').click()
+    rig_tab(app_page, "tools")
     app_page.locator("#abA").click()
     expect(app_page.locator("#abInfo")).to_contain_text("A: ")
+    rig_tab(app_page, "sounds")
     app_page.locator('#rigQuick .quick[data-id="jazz_box"]').click()
+    rig_tab(app_page, "tools")
     app_page.locator("#abB").click()
     expect(app_page.locator("#abSwap")).to_be_enabled()
     app_page.locator("#abSwap").click()
@@ -1487,6 +1543,8 @@ def test_rig_tone_match_reads_a_recording(app_page, tmp_path):
     go(app_page, "rig")                            # the rig stays off: nothing is played
     app_page.locator("#mFile").set_input_files(str(wav))
     expect(app_page.locator("#mMsg")).to_contain_text("ref.wav", timeout=15000)
+    rig_tab(app_page, "tools")
+    app_page.locator("#rigMore > summary").click()
     cells = app_page.locator(".match-table tr").nth(1).locator("td")
     assert float(cells.first.inner_text()) > float(cells.last.inner_text()) + 20             # 100 Hz far above 6.4 kHz
     expect(app_page.locator("#mMine")).to_be_disabled()

@@ -534,7 +534,7 @@ body.is-setup #main { margin: 0 auto; max-width: 760px; padding-top: 48px; }
 .gl .looper { display: flex; flex-direction: column; gap: 10px; }
 .gl .lp-bar { height: 10px; border-radius: 99px; background: var(--gl-panel-2); border: 1px solid var(--border); overflow: hidden; }
 .gl .lp-bar i { display: block; height: 100%; width: 0; background: var(--gl-ok); }
-.gl .lp-bar i.recording, .gl .lp-bar i.overdubbing { background: var(--gl-err); }
+.gl .lp-bar i.lp-recording, .gl .lp-bar i.lp-overdubbing { background: var(--gl-err); }
 .gl .btn.lp-rec { color: var(--gl-err); }
 .gl .btn.lp-rec.live { background: var(--gl-err); color: #fff; border-color: transparent; }
 
@@ -1539,3 +1539,46 @@ body.is-live .gl .transport .start-dock { grid-template-columns: 1fr; }
 .gl .difficulty { align-self: flex-start; white-space: nowrap; color: var(--text); } .gl .difficulty > span { color: var(--gl-accent); letter-spacing: 1px; }
 .gl .difficulty-key { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
 .gl .p-sound { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; } .gl .p-sound select { width: auto; max-width: 100%; }
+
+/* ---- tone rig: frame, tabs, simple knobs and the chain ---- */
+.gl .rig-bar { gap: 12px 18px; padding: 12px 16px; }
+.gl .rig-preset { flex-wrap: wrap; } .gl .rig-preset > label { flex-basis: 100%; margin-bottom: -4px; }
+.gl .rig-preset select { flex: 1 1 160px; }
+.gl .rig-levels[hidden] { display: none; }
+.gl .rig-idle { flex: 1 1 200px; max-width: 300px; margin: 0; }
+.gl .power { min-height: 48px; } .gl .power:not(.on) { background: var(--gl-accent); color: var(--gl-accent-ink); border-color: transparent; }
+.gl .power.on .i { color: var(--gl-ok); }
+.gl .rig-source { padding-top: 12px; padding-bottom: 12px; align-items: center; } .gl .rig-source > .seg, .gl .rig-source > .field, .gl .rig-source > .btn { margin-bottom: 0; }
+.gl .rig-fine { border: 0; margin: 0 0 0 auto; padding: 0; } .gl .rig-fine[open] { flex-basis: 100%; }
+.gl #ampTypes { margin-bottom: 26px; } .gl #cabTypes { margin-bottom: 16px; } .gl .rig-fine summary, .gl .rig-more > summary { cursor: pointer; } .gl .rig-more > summary { font-weight: 700; }
+.gl .rig-more > summary small { font-weight: 400; margin-left: 6px; }
+.gl .rig-shape { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-bottom: 14px; }
+.gl .shape-now { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; min-width: 0; } .gl .shape-now h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.gl .shape-now .amp-thumb { flex: none; margin: 0; }
+.gl .rig-shape .knobs { margin: 0; } .gl .shape-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gl #rigQuick .quick-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); overflow: visible; }
+.gl .quick-wrap.extra { display: none; } .gl #artistMore { margin-top: 4px; } .gl #artistMore[hidden] { display: none; }
+.gl .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; margin: 8px 0 18px; }
+.gl .chain { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 12px 8px; text-align: center; border: 1px solid var(--border); border-radius: 12px; background: var(--gl-panel); color: var(--text); cursor: pointer; }
+.gl .chain:not(:last-child)::after { content: "›"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 20px; }
+.gl .chain:hover { border-color: var(--muted); } .gl .chain.cur { border-color: var(--gl-accent); box-shadow: inset 0 0 0 1px var(--gl-accent); }
+.gl .chain-pic { height: 36px; display: grid; place-items: center; } .gl .chain-pic .amp-thumb { margin: 0; }
+.gl .chain small, .gl .chain em { color: var(--muted); font-size: 11px; font-style: normal; } .gl .chain b { font-size: 13px; max-width: 100%; overflow-wrap: anywhere; }
+.gl .chain.off .chain-pic { opacity: .45; }
+.gl .rig-sec[hidden] { display: none; }
+.gl .pedal-choices .seg.mini { flex-wrap: wrap; } .gl .pedal-choices .seg.mini button { flex: 1 0 auto; }
+.gl .rig-tools { align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); } .gl .rig-more .rig-tools { margin-top: 14px; }
+.gl .rig-tools .panel { margin: 0; } .gl .rig-col { display: grid; gap: 18px; }
+.gl .rig-tools h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); text-transform: none; letter-spacing: 0; } .gl .rig-tools h2 .i { color: var(--gl-accent); }
+.gl .rig-tools .rec-row { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 6px; }
+.gl .file-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; min-width: 0; } .gl .file-pick small { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .gl .flow { grid-template-columns: 1fr; gap: 6px; }
+  .gl .chain { display: grid; grid-template-columns: 60px 1fr auto; column-gap: 10px; text-align: left; padding: 8px 12px; justify-items: start; }
+  .gl .chain-pic { grid-row: 1 / 3; justify-self: center; } .gl .chain b { grid-column: 2; } .gl .chain em { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  .gl .chain:not(:last-child)::after { content: none; }
+  .gl .rig-sec .pick-grid { grid-template-columns: 1fr 1fr; }
+  .gl .rig-shape .knobs { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; } .gl .rig-shape .knob { min-width: 0; padding: 0; } .gl .rig-shape .knob-l { letter-spacing: 0; font-size: 9.5px; }
+  .gl .amp-state { left: 54px; }
+  .gl #rigQuick .quick-row { grid-template-columns: 1fr 1fr; }
+}
