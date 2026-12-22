@@ -3,7 +3,8 @@
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
 import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
 import { inputSocket, isService, sourceName, startLive, stopInput } from "./lib/browser-input.js";
-import { $, $$, api, audioCtx, esc, instrument, noteName, pluck, progressChanged, toast } from "./lib/ui.js";
+import { $, $$, api, audioCtx, esc, instrument, noteName, progressChanged, toast } from "./lib/ui.js";
+import { SongGuitar, soundOf } from "./lib/song-guitar.js";
 import { drawLane, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
@@ -256,8 +257,8 @@ function groupEvents(notes) {
   for (const n of notes) {
     const last = evs[evs.length - 1];
     if (last && n.s - last.time <= 0.035) {
-      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.tab.push([n.string, n.fret]); last.ends.push(n.e); }
-    } else evs.push({ time: n.s, pitches: [n.p], tab: [[n.string, n.fret]], ends: [n.e], status: "pending", name: n.label });
+      if (!last.pitches.includes(n.p)) { last.pitches.push(n.p); last.starts.push(n.s); last.rings.push(n.r); last.vels.push(n.v); last.tab.push([n.string, n.fret]); last.ends.push(n.e); }
+    } else evs.push({ time: n.s, pitches: [n.p], starts: [n.s], rings: [n.r], vels: [n.v], tab: [[n.string, n.fret]], ends: [n.e], status: "pending", name: n.label });
   }
   return evs.map((e, i) => ({ ...e, i, label: e.name || [...e.pitches].sort((a, b) => a - b).map(noteName).join("+") }));
 }
@@ -282,6 +283,7 @@ async function loadPreview() {
     App.x = targetX();
     renderBars();
     laneHint();
+    soundHint();
     showWhat();
     drawTab();
   } catch (e) { toast(e.message); }
@@ -303,6 +305,7 @@ function showWhat() {
 window.addEventListener("guitarr:wording", () => {       // the two hints written from here
   $("#pModeHint").textContent = t(`practice.${App.mode}_hint`);
   if (App.preview) renderBars();
+  soundHint();
 });
 function setMode(m) {
   App.mode = m;
@@ -565,10 +568,25 @@ cv.addEventListener("pointermove", e => {
 for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, () => { dragX = null; });
 
 // ------------------------------------------------------------------ hear it first
-let hearing = null;       // { time (in the song), raf }
+let hearing = null;       // { time (in the song), raf, guitar }
+/** The guitar you chose for listening, or "auto": the one the file gives the track. */
+function chosenSound() {
+  const id = $("#pSound").value;
+  return id === "auto" ? soundOf(App.preview && App.preview.program) : id;
+}
+function soundHint() {
+  $("#pSound option[value=auto]").textContent = t("practice.sound_auto", { sound: t(`practice.sound_${soundOf(App.preview && App.preview.program)}`) });
+}
+try { $("#pSound").value = localStorage.getItem("guitarr.songSound") || "auto"; } catch { /* private mode */ }
+if (!$("#pSound").value) $("#pSound").value = "auto";
+$("#pSound").addEventListener("change", () => {
+  try { localStorage.setItem("guitarr.songSound", $("#pSound").value); } catch { /* private mode */ }
+  if (hearing) { hearing.guitar.stop(); hearing.guitar = new SongGuitar(chosenSound()); }      // goes on with the new one
+});
 function stopHearing() {
   if (!hearing) return;
   cancelAnimationFrame(hearing.raf);
+  hearing.guitar.stop();
   hearing = null;
   App.k = 0;
   App.x = targetX();
@@ -580,13 +598,16 @@ function startHearing() {
   const ac = audioCtx(), lane = App.lane, speed = App.mode === "tempo" ? $("#pSpeed").value / 100 : 1;
   const from = App.preview.beats[0], start = ac.currentTime + 0.3, end = Math.max(...lane.flatMap(e => e.ends));
   let next = 0;
-  hearing = { time: from, raf: 0 };
+  hearing = { time: from, raf: 0, guitar: new SongGuitar(chosenSound()) };
   $("#pListen").textContent = t("practice.listen_stop");
   const tick = () => {
     const now = from + (ac.currentTime - start) * speed;
     for (; next < lane.length && lane[next].time < now + 0.2 * speed; next++) {
-      const ps = [...lane[next].pitches].sort((a, b) => a - b), when = Math.max(0, (lane[next].time - now) / speed);
-      ps.forEach((p, j) => pluck(p, when + j * 0.015, ps.length > 2 ? 0.18 : 0.32));
+      const ev = lane[next], low = [...ev.pitches].sort((a, b) => a - b), together = ev.starts.every(s => s === ev.time);
+      ev.pitches.forEach((p, j) => {                          // notes written at the same instant are strummed, a little apart
+        const at = start + (ev.starts[j] - from) / speed + (together && low.length > 2 ? low.indexOf(p) * 0.012 : 0);
+        hearing.guitar.note(p, Math.max(ac.currentTime, at), (ev.rings[j] - ev.starts[j]) / speed, ev.vels[j]);
+      });
     }
     if (now > end + 0.3) return stopHearing();
     hearing.time = Math.max(from, now);

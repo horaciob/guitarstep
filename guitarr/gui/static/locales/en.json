@@ -327,7 +327,14 @@
    "speed_label_s2": "tempo",
    "trainer_s2": "Tempo trainer: goes up when it goes well",
    "loop_s2": "Loop",
-   "your_tuning_s3": "Intonation (offset in cents)"
+   "your_tuning_s3": "Intonation (offset in cents)",
+   "sound": "Listen with",
+   "sound_auto": "As in the file: {{sound}}",
+   "sound_acoustic": "Acoustic guitar",
+   "sound_electro": "Electro-acoustic guitar",
+   "sound_classical": "Classical guitar",
+   "sound_clean": "Clean electric guitar",
+   "sound_distorted": "Distorted electric guitar"
   },
   "report": {
    "title": "Result",

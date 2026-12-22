@@ -169,7 +169,7 @@ function pluckBuffer(midi, dur = 1.6) {
   const key = midi + ":" + dur;
   if (bufCache.has(key)) return bufCache.get(key);
   const ac = audioCtx(), sr = ac.sampleRate, n = Math.floor(sr * dur);
-  const f = 440 * 2 ** ((midi - 69) / 12), P = Math.max(2, Math.round(sr / f - 0.5));
+  const f = 440 * 2 ** ((midi - 69) / 12), P = Math.max(2, Math.round(sr / f + 0.5));
   const out = new Float32Array(n), buf = new Float32Array(P);
   for (let i = 0; i < P; i++) buf[i] = Math.random() * 2 - 1;
   for (let i = 0; i < n; i++) {
@@ -187,6 +187,8 @@ function pluckBuffer(midi, dur = 1.6) {
 export function pluck(midi, when = 0, gain = 0.35) {
   const ac = audioCtx(), src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = pluckBuffer(midi);
+  const f = 440 * 2 ** ((midi - 69) / 12), P = Math.max(2, Math.round(ac.sampleRate / f + 0.5));
+  src.playbackRate.value = f * (P - 0.5) / ac.sampleRate;      // the string is a whole number of samples: this puts it in tune
   g.gain.value = gain;
   src.connect(g).connect(ac.destination);
   src.start(ac.currentTime + when);

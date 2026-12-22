@@ -253,6 +253,31 @@ def _midi_instruments(pm):
     return [i for i in pm.instruments if not i.is_drum and i.notes]
 
 
+def _pedal(inst) -> list[tuple[float, float]]:
+    """When the sustain pedal is down (controller 64), as (from, to) in seconds."""
+    out, down = [], None
+    for c in sorted((c for c in inst.control_changes if c.number == 64), key=lambda c: c.time):
+        if c.value >= 64 and down is None:
+            down = c.time
+        elif c.value < 64 and down is not None:
+            out.append((down, c.time))
+            down = None
+    return out + ([(down, float("inf"))] if down is not None else [])
+
+
+def ring_ends(ref: Reference) -> list[float]:
+    """When each note stops sounding: its end, or with the pedal down, when it's lifted or its string plays again.
+    Only for listening: what's graded keeps the written lengths."""
+    out, again = [0.0] * len(ref.notes), {}
+    for i in range(len(ref.notes) - 1, -1, -1):
+        n = ref.notes[i]
+        key = n.string or f"pitch {n.pitch}"
+        lifted = next((b for a, b in ref.pedal if a <= n.end < b), None)
+        out[i] = n.end if lifted is None else max(n.end, min(lifted, again.get(key, n.end + 6), n.end + 6))
+        again[key] = n.start
+    return out
+
+
 def string_groups(path: Path, pm=None) -> list[dict]:
     """Instruments written as tab with one MIDI channel per string (Songsterr's export): a named track opens each
     instrument and the unnamed tracks after it hold one string each, channel 0 being the highest string.
@@ -284,6 +309,9 @@ def string_groups(path: Path, pm=None) -> list[dict]:
             cur = dict(name=name, program=program, notes=[], channels=set())
             groups.append(cur)
             continue
+        if name and notes:                               # a named track with notes is an instrument, not a string of one
+            cur = None
+            continue
         if not notes or cur is None or 9 in chans or len(chans) != 1 or (chans & cur["channels"]):
             cur = None if notes else cur
             continue
@@ -301,13 +329,14 @@ def string_groups(path: Path, pm=None) -> list[dict]:
             tuning[c] = min(tuning[c], low)
         notes = sorted((Note(pm.tick_to_time(a), pm.tick_to_time(b), pitch, vel / 127, string=c + 1, fret=pitch - tuning[c])
                         for a, b, pitch, vel, c in g["notes"]), key=lambda n: (n.start, n.pitch))
-        out.append(dict(name=g["name"], tuning=tuning, notes=notes))
+        out.append(dict(name=g["name"], program=g["program"], tuning=tuning, notes=notes))
     return out
 
 
 def _pick(items, track: str | None, name_of, is_guitar, path: Path, log: Log):
     if track is not None:
-        sel = [x for k, x in enumerate(items) if track == str(k) or track.lower() in (name_of(x) or "").lower()]
+        sel = [x for k, x in enumerate(items) if track == str(k)] \
+            or [x for x in items if track.lower() in (name_of(x) or "").lower()]     # "1" is a number before a piece of a name
         if not sel:
             raise ReferenceError(f"Track '{track}' not found. List the tracks with: guitarr tracks {path}")
         return sel[0]
@@ -341,10 +370,12 @@ def load_midi(path: Path, track: str | None = None, log: Log = print) -> Referen
     bpb = sigs[-1].numerator if sigs else 4
     grid = Grid(beats, bpb, bar_starts)
     if tabbed:
-        return Reference(notes, grid, name=path.stem, path=str(path), track=g["name"], tuning=g["tuning"][:6])
+        return Reference(notes, grid, name=path.stem, path=str(path), track=g["name"], tuning=g["tuning"][:6],
+                         program=g["program"])
     tuning = config.instrument_tuning()
     assign_tab(notes, tuning)
-    return Reference(notes, grid, name=path.stem, path=str(path), track=inst.name or track, tuning=tuning)
+    return Reference(notes, grid, name=path.stem, path=str(path), track=inst.name or track, tuning=tuning, program=int(inst.program),
+                     pedal=_pedal(inst))
 
 
 # ---------------------------------------------------------------- Guitar Pro
@@ -422,7 +453,7 @@ def load_gp(path: Path, track: str | None = None, log: Log = print) -> Reference
     notes.sort(key=lambda n: (n.start, n.pitch))
     bpb = last.timeSignature.numerator if last is not None else 4
     grid = Grid(beats, bpb, bar_starts)
-    return Reference(notes, grid, name=song.title or path.stem, path=str(path), track=tr.name,
+    return Reference(notes, grid, name=song.title or path.stem, path=str(path), track=tr.name, program=int(tr.channel.instrument),
                      tuning=[t + capo for t in tuning])
 
 

@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from ..errors import CodedError
 from .. import __version__, accounts, backup, catalog, config, db, history, jobs, latency, plan, progress, quota, reminder, rig, routine, signalcheck
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
-from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference
+from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
 from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
@@ -1003,8 +1003,9 @@ def preview(body: dict):
         name=ref.name, track=ref.track, tuning=ref.tuning, first_bar=first_bar, last_bar=last_bar,
         song_bars=[g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
         beats=[round(g.beat_time(k), 3) for k in range(beat0, beat1 + 1)],
-        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, string=n.string, fret=n.fret, label=n.label)
-               for n in ref.notes],
+        program=ref.program,
+        notes=[dict(s=round(n.start, 3), e=round(n.end, 3), p=n.pitch, r=round(ring, 3), v=round(n.amp, 2), string=n.string, fret=n.fret, label=n.label)
+               for n, ring in zip(ref.notes, ring_ends(ref))],
         downbeats=[round(g.bar_time(b), 3) for b in range(first_bar, last_bar + 2)],
         bpm=round(60 / g.beat_len(ref.notes[0].start), 1),
     )

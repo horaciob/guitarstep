@@ -327,7 +327,14 @@
    "speed_label_s2": "tempo",
    "trainer_s2": "Entrenador de tempo: sube cuando sale bien",
    "loop_s2": "Repetir en loop",
-   "your_tuning_s3": "Entonación (desvío en cents)"
+   "your_tuning_s3": "Entonación (desvío en cents)",
+   "sound": "Escuchar con",
+   "sound_auto": "Como en el archivo: {{sound}}",
+   "sound_acoustic": "Guitarra acústica",
+   "sound_electro": "Guitarra electroacústica",
+   "sound_classical": "Guitarra clásica",
+   "sound_clean": "Eléctrica limpia",
+   "sound_distorted": "Eléctrica distorsionada"
   },
   "report": {
    "title": "Resultado",

@@ -1676,6 +1676,50 @@ def test_home_starts_with_one_step(app_page):
     expect(app_page.locator(".today-steps li.now")).to_have_count(1)
 
 
+def test_practice_choose_the_guitar_you_hear(app_page):
+    onboarded(app_page)
+    go(app_page, "practice")
+    app_page.locator("#demoBtn").click()
+    pick = app_page.locator("#pSound")
+    expect(pick.locator("option")).to_have_count(6)
+    expect(pick.locator("option").first).to_have_text("As in the file: Acoustic guitar")
+    app_page.locator("#pListen").click()                                      # headless: no sound comes out
+    pick.select_option("distorted")                                           # changes while it plays
+    expect(app_page.locator("#tabCanvas")).to_have_attribute("aria-label", re.compile(r"[2-9] of 33"))
+    expect(app_page.locator("#pListen")).to_contain_text("Stop listening")
+    app_page.locator("#pListen").click()
+    app_page.reload()
+    expect(pick).to_have_value("distorted")                                   # remembered
+
+
+def test_song_guitars_sound_right(app_page):
+    """The five guitars, rendered offline: in tune, about equally loud, never clipping, and each note stops when it ends."""
+    onboarded(app_page)
+    out = app_page.evaluate("""async () => {
+      const { SOUNDS, SongGuitar } = await import("/static/lib/song-guitar.js"), sr = 48000, res = {};
+      const render = async (id, notes, sec) => {
+        const c = new OfflineAudioContext(1, sr * sec, sr), g = new SongGuitar(id, c, c.destination);
+        notes.forEach(n => g.note(...n));
+        return (await c.startRendering()).getChannelData(0);
+      };
+      const db = (x, a, b) => { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return 10 * Math.log10(s / (b - a) + 1e-12); };
+      const at = (x, f) => { let re = 0, im = 0; for (let i = 0; i < sr; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / sr), p = 2 * Math.PI * f * i / sr; re += w * x[i + 9600] * Math.cos(p); im += w * x[i + 9600] * Math.sin(p); } return Math.hypot(re, im); };
+      for (const id of Object.keys(SOUNDS)) {
+        const strum = await render(id, [0, 1].flatMap(b => [40, 47, 52, 56, 59, 64].map((p, k) => [p, 0.05 + b + k * 0.012, 0.95, 0.8])), 2);
+        const high = await render(id, [[81, 0.05, 1.4, 0.8]], 2);
+        let cents = 0, best = 0;
+        for (let c = -40; c <= 40; c += 2) { const v = at(high, 880 * 2 ** (c / 1200)); if (v > best) { best = v; cents = c; } }
+        res[id] = { cents, loud: db(strum, 0, strum.length), peak: strum.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+                    tail: db(high, 1.8 * sr, 2 * sr) - db(high, 0.1 * sr, 0.3 * sr) };
+      }
+      return res;
+    }""")
+    assert set(out) == {"acoustic", "electro", "classical", "clean", "distorted"}
+    assert all(abs(r["cents"]) <= 4 and r["peak"] < 1 and r["tail"] < -30 for r in out.values()), out
+    loud = [r["loud"] for r in out.values()]
+    assert max(loud) - min(loud) < 4, out
+
+
 def test_practice_choose_bars_hear_and_finish(app_page):
     """Drag over the bars to practice only those, hear them, play them with only the tab on screen, and end with a next step."""
     onboarded(app_page)

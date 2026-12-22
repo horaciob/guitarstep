@@ -167,6 +167,8 @@ class Reference:
     tuning: list[int] = field(default_factory=lambda: list(STANDARD_TUNING))
     all_notes: list[Note] | None = None   # the whole song, when `notes` is a section
     capo: int = 0                          # charts with a capo: tab and names are relative to it
+    program: int | None = None             # the General MIDI instrument the file gives the track
+    pedal: list[tuple[float, float]] = field(default_factory=list)   # when a MIDI file holds the sustain pedal
 
     @property
     def end(self) -> float:
