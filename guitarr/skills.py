@@ -9,11 +9,11 @@ AREAS = {
     "chords":    ["n1", "n2", "n4", "n5"],
     "rhythm":    ["n3", "n16", "n17"],
     "technique": ["n21", "n22", "n23"],
-    "neck":      ["n8", "n18", "n19"],
+    "neck":      ["n24", "n8", "n18", "n19"],
     "scales":    ["n9", "n10"],
-    "harmony":   ["n11", "n12", "n20", "n13"],
+    "harmony":   ["n11", "n12", "n20"],
     "blues":     ["n6", "n7"],
-    "jazz":      ["n14", "n15"],
+    "jazz":      ["n13", "n14", "n15"],
     "ear":       [],
 }
 
@@ -21,7 +21,7 @@ AREAS = {
 def compute(p: dict) -> list[dict]:
     from . import catalog
 
-    levels = {lv["id"]: lv for lv in catalog.course()["levels"]}
+    levels = {lv["id"]: lv for lv in catalog.all_levels()}
     out = []
     for area, ids in AREAS.items():
         total = passed = 0

@@ -593,7 +593,7 @@ def test_level_recap_and_test_out_entry(app_page):
     app_page.locator(".lv-fold", has_text=f"Level {number} recap").locator(".level-head").click()
     expect(app_page.locator(".lesson", has_text=f"Level {number} recap")).to_be_visible()
     go(app_page, "lesson/recap-n8")
-    expect(app_page.locator(".exercise").first).to_contain_text("Half steps, whole steps and two names")
+    expect(app_page.locator(".exercise").first).to_contain_text("Name the interval by its frets")
     expect(app_page.locator("#testOut")).to_have_count(0)                   # a recap can't be skipped
     go(app_page, "lesson/intervals")
     app_page.locator("#testOut").click()
@@ -995,7 +995,7 @@ def test_exercise_theory_and_the_optional_metal_course(app_page):
     expect(levels.first).to_be_visible()
     expect(app_page.locator("section.level.optional")).to_have_count(0)
     app_page.locator(".play-tabs").get_by_role("link", name="Styles").click()
-    expect(app_page.locator(".style-grid .tool-card")).to_have_count(8)
+    expect(app_page.locator(".style-grid .tool-card")).to_have_count(10)
     app_page.locator('.style-grid a[href="#/course/metal"]').click()
     expect(app_page.get_by_role("heading", name="Metal", exact=True)).to_be_visible()
     expect(levels).to_have_count(3)                             # only this style's levels, the first one open
@@ -1279,13 +1279,13 @@ def test_placement_moves_where_the_course_continues(app_page):
     expect(dlg).to_contain_text("E minor chord")
     dlg.get_by_role("button", name="Yes, I can").click()
     dlg.get_by_role("button", name="Back").click()
-    expect(dlg).to_contain_text("Skill 1 of 11")
-    for _ in range(5):
+    expect(dlg).to_contain_text("Skill 1 of 12")
+    for _ in range(6):
         dlg.get_by_role("button", name="Yes, I can").click()
     dlg.get_by_role("button", name="Not yet").click()
-    expect(dlg).to_contain_text("Start at level 6")
+    expect(dlg).to_contain_text("Start at level 7")
     dlg.get_by_role("button", name="Go to the course").click()
-    expect(app_page.locator(".placement-line")).to_contain_text("You start at level 6")
+    expect(app_page.locator(".placement-line")).to_contain_text("You start at level 7")
     expect(app_page.locator("a.callout")).to_have_attribute("href", "#/lesson/barre")
     app_page.locator("#plReset").click()
     expect(app_page.locator(".placement-line")).not_to_contain_text("You start at")

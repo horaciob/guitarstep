@@ -28,7 +28,7 @@ def test_levels_and_ids():
 
 def test_optional_courses_follow_the_main_one():
     main, optional = catalog.course()["levels"], catalog.course()["optional"]
-    assert {lv["track"] for lv in optional} == {"metal", "flamenco", "rock", "tango", "funk", "bossa", "country", "fingerstyle"}
+    assert {lv["track"] for lv in optional} == {"blues", "jazz", "metal", "flamenco", "rock", "tango", "funk", "bossa", "country", "fingerstyle"}
     assert all(lv.get("track") and lv.get("badge") and lv["lessons"] for lv in optional)
     assert len({lv["badge"] for lv in optional}) == len(optional)
     assert len({lv["id"] for lv in main + optional}) == len(main + optional)
@@ -53,6 +53,21 @@ def test_every_built_in_chart_is_used_and_levelled_by_the_course():
         if not c.get("mine") and not c.get("error"):
             assert c["id"] in used, f"chart {c['id']} is in no lesson"
             assert c["level"] == used[c["id"]]
+
+
+def test_ideas_come_after_what_they_stand_on():
+    """(lesson, what it needs first): what no chord or tab mark can show."""
+    ids = [ls["id"] for _, ls in ordered_lessons()]
+    for later, first in [("moving-barres", "find-note"),            # you name a barre by its note on the 5th or 6th string
+                         ("alternate-picking", "sixteenths"), ("palm-mute", "power-chords"), ("interval-names", "name-the-note"),
+                         ("degree-map", "major-scale"), ("build-triads", "intervals"), ("triad-arpeggios", "build-triads"),
+                         ("seventh-arpeggios", "seventh-family"), ("sweep-picking", "triad-arpeggios"),
+                         ("caged-idea", "build-triads"), ("caged-scales", "pentatonic-relation"), ("diatonic-triads", "build-triads"),
+                         ("diatonic-triads", "major-scale"), ("functions", "diatonic-triads"), ("altered", "minor-colors"),
+                         ("altered", "extensions"), ("jazz-ii-v-i", "shells"), ("jazz-licks-bebop", "bebop")]:
+        assert ids.index(first) < ids.index(later), f"{later} needs {first}"
+    main = {ls["id"] for ls in catalog.lessons()}
+    assert not main & {"blues-shuffle", "shells", "jazz-ii-v-i", "swing-feel", "bebop", "altered"}      # those are styles
 
 
 def test_techniques_come_after_their_lesson():

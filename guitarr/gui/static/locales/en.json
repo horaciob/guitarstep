@@ -583,7 +583,11 @@
    "style_flamenco": "Flamenco",
    "style_flamenco_about": "Rasgueo, the 12-beat compás, falsetas and a full piece.",
    "style_bossa": "Bossa nova",
-   "style_bossa_about": "The bossa rhythm with seventh chords and a song."
+   "style_bossa_about": "The bossa rhythm with seventh chords and a song.",
+   "style_blues": "Blues",
+   "style_blues_about": "The shuffle, bends with a target, licks and a story in three choruses.",
+   "style_jazz": "Jazz",
+   "style_jazz_about": "Voicings, ii–V–I, walking bass and bebop lines. Best after Building chords and Harmony."
   },
   "lesson": {
    "theory_btn": "The theory behind this exercise",
@@ -3236,17 +3240,18 @@
    "skill_n2": "I play the open chords D, A, E, G and C and change between them in time.",
    "skill_n3": "I strum steady patterns with down and up strokes, in 4/4 and 3/4.",
    "skill_n16": "I can read simple rhythms: whole, half, quarter and eighth notes and their rests.",
-   "skill_n4": "I play seventh chords, power chords and the basic blues shape.",
-   "skill_n5": "I play barre chords (F, Bm) and the minor pentatonic scale.",
+   "skill_n4": "I play seventh chords, power chords, the basic blues and the minor pentatonic scale.",
+   "skill_n5": "I play barre chords (F, Bm) and move them along the neck.",
    "skill_n21": "I use alternate picking, palm muting, hammer-ons, pull-offs and bends.",
-   "skill_n23": "I fingerpick patterns (Travis picking) and play arpeggios.",
-   "skill_n6": "I play a blues shuffle, blues licks and a turnaround.",
-   "skill_n8": "I can find any note on the neck and name intervals.",
+   "skill_n23": "I fingerpick patterns, with an alternating bass (Travis picking).",
+   "skill_n8": "I can name the interval between two notes and find its shape on the neck.",
    "skill_n9": "I know the major scale, how keys work and several scale positions.",
    "result": "Start at level {{level}}. The next lesson suggested is there now.",
    "result_start": "Start from the beginning: level 1 is the right place.",
    "result_hint": "Nothing was marked as passed. To skip a lesson for real, open it and pass its check.",
-   "done": "Go to the course"
+   "done": "Go to the course",
+   "skill_n24": "I can find any note on the neck, sharps and flats included.",
+   "skill_n17": "I can read and play sixteenths, triplets and syncopation."
   },
   "skills": {
    "title": "Your skills",

@@ -24,7 +24,7 @@ def test_next_lesson_starts_at_the_level_then_wraps():
 def test_api_moves_the_suggested_lesson_without_passing_anything():
     c = TestClient(app)
     assert c.get("/api/course").json()["next"]["id"] == "strings"
-    r = c.post("/api/placement", json=dict(answers=[True, True, True, True, True, False])).json()
+    r = c.post("/api/placement", json=dict(answers=[True, True, True, True, True, True, False])).json()
     assert r["start_level"] == "n5"
     course = c.get("/api/course").json()
     assert course["next"]["id"] == "barre" and course["start_level"] == "n5"
@@ -34,6 +34,20 @@ def test_api_moves_the_suggested_lesson_without_passing_anything():
     assert c.post("/api/placement", json=dict(answers=[])).json()["detail"]["code"] == "bad_answers"
     assert c.post("/api/placement", json=dict(reset=True)).json()["start_level"] is None
     assert c.get("/api/course").json()["next"]["id"] == "strings"
+
+
+def test_who_started_in_a_level_that_is_now_a_style_keeps_going():
+    with progress._lock:
+        progress._write({**progress._empty(), "start_level": "n6"})
+    course = TestClient(app).get("/api/course").json()
+    assert course["start_level"] == "n7" and course["next"]["id"] == "november-rain"
+
+
+def test_placement_levels_follow_the_course():
+    ids = [lv["id"] for lv in catalog.course()["levels"]]
+    assert [x for x in ids if x in placement.LEVELS] == placement.LEVELS
+    ui = json.loads((catalog.DATA_DIR.parent / "gui/static/locales/en.json").read_text(encoding="utf-8"))["ui"]["placement"]
+    assert {k[6:] for k in ui if k.startswith("skill_")} == set(placement.LEVELS)
 
 
 def _finish(d, *levels):

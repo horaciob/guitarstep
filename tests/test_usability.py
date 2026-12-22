@@ -23,7 +23,7 @@ def test_next_step_suggestions():
     n = ns("major-scale", "g-position", dict(passed=True, score=90, need=80), p)
     assert n["code"] == "next_exercise" and n["params"]["exercise"] == "c-one-string"
     n = ns("major-scale", "g-position", dict(passed=True, score=90, need=80, lesson_done=True), p)
-    assert n == dict(code="next_lesson", params=dict(lesson="spelling", title="The major scale in all 12 keys"))
+    assert n == dict(code="next_lesson", params=dict(lesson="degree-map", title="Degrees: a map that moves with the key"))
     assert ns("major-scale", "g-position", dict(passed=True, variant=True), p)["code"] == "variant_done"
 
 

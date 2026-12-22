@@ -4,7 +4,7 @@ lesson still has its own check to skip it for real)."""
 from __future__ import annotations
 
 # the main levels a placement can skip, in course order (later levels are reached by playing)
-LEVELS = ["n1", "n2", "n3", "n16", "n4", "n5", "n21", "n23", "n6", "n8", "n9"]
+LEVELS = ["n1", "n2", "n3", "n16", "n4", "n24", "n5", "n17", "n21", "n23", "n8", "n9"]
 
 
 def start_from(answers: list[bool]) -> str | None:

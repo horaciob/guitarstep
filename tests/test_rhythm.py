@@ -82,7 +82,7 @@ def test_reading_rhythm_levels_sit_in_the_course():
     assert numbers == list(range(1, len(numbers) + 1))
     ids = [ls["id"] for ls in catalog.lessons()]
     assert ids.index("pulse") < ids.index("blues")
-    assert ids.index("sixteenths") > ids.index("degree-map")
+    assert ids.index("dictation-1") < ids.index("alternate-picking")      # it reads sixteenths
 
 
 def test_technique_marks_follow_the_bars_you_read():

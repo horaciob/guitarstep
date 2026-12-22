@@ -5,7 +5,7 @@ from guitarr import catalog, progress, skills
 def test_empty_progress_is_all_zero():
     s = skills.compute(progress.get())
     assert [x["area"] for x in s] == list(skills.AREAS) and all(x["value"] == 0 for x in s)
-    assert all(lid in {lv["id"] for lv in catalog.course()["levels"]} for ids in skills.AREAS.values() for lid in ids)
+    assert all(lid in {lv["id"] for lv in catalog.all_levels()} for ids in skills.AREAS.values() for lid in ids)
 
 
 def test_passed_exercises_and_tools_count():

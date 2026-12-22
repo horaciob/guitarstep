@@ -583,7 +583,11 @@
    "style_flamenco": "Flamenco",
    "style_flamenco_about": "Rasgueo, compás de 12 tiempos, falsetas y una pieza entera.",
    "style_bossa": "Bossa nova",
-   "style_bossa_about": "El ritmo de la bossa con acordes de séptima y una canción."
+   "style_bossa_about": "El ritmo de la bossa con acordes de séptima y una canción.",
+   "style_blues": "Blues",
+   "style_blues_about": "Shuffle, bends con destino, licks y una historia en tres vueltas.",
+   "style_jazz": "Jazz",
+   "style_jazz_about": "Voicings, ii–V–I, walking bass y líneas de bebop. Conviene llegar con Armar acordes y Armonía hechos."
   },
   "lesson": {
    "theory_btn": "La teoría detrás de este ejercicio",
@@ -3236,17 +3240,18 @@
    "skill_n2": "Toco los acordes abiertos Re, La, Mi, Sol y Do y cambio entre ellos a tiempo.",
    "skill_n3": "Rasgueo patrones parejos con golpes hacia abajo y hacia arriba, en 4/4 y 3/4.",
    "skill_n16": "Leo ritmos simples: redondas, blancas, negras, corcheas y sus silencios.",
-   "skill_n4": "Toco acordes de séptima, power chords y la figura básica del blues.",
-   "skill_n5": "Toco acordes con cejilla (Fa, Sim) y la escala pentatónica menor.",
+   "skill_n4": "Toco acordes de séptima, power chords, el blues básico y la escala pentatónica menor.",
+   "skill_n5": "Toco acordes con cejilla (Fa, Sim) y los muevo por el mástil.",
    "skill_n21": "Uso púa alternada, palm mute, hammer-ons, pull-offs y bends.",
-   "skill_n23": "Toco patrones de fingerpicking (Travis) y arpegios.",
-   "skill_n6": "Toco un shuffle de blues, licks de blues y un turnaround.",
-   "skill_n8": "Encuentro cualquier nota en el diapasón y nombro intervalos.",
+   "skill_n23": "Toco patrones de fingerpicking, con bajo alternado (Travis).",
+   "skill_n8": "Nombro el intervalo entre dos notas y encuentro su forma en el mástil.",
    "skill_n9": "Conozco la escala mayor, cómo funcionan las tonalidades y varias posiciones de escala.",
    "result": "Empezá en el nivel {{level}}. La próxima lección sugerida ahora está ahí.",
    "result_start": "Empezá desde el principio: el nivel 1 es el lugar indicado.",
    "result_hint": "No se marcó nada como aprobado. Para saltear una lección de verdad, abrila y pasá su prueba.",
-   "done": "Ir al curso"
+   "done": "Ir al curso",
+   "skill_n24": "Encuentro cualquier nota en el diapasón, con sostenidos y bemoles.",
+   "skill_n17": "Leo y toco semicorcheas, tresillos y síncopas."
   },
   "skills": {
    "title": "Tus habilidades",
@@ -3833,12 +3838,12 @@
     "subtitle": "Rasgueos, compases y la mano derecha."
    },
    "n4": {
-    "title": "Color",
-    "subtitle": "Blues, acordes de séptima y quintas."
+    "title": "Color y tu primera escala",
+    "subtitle": "El blues básico, acordes de séptima, quintas y la pentatónica."
    },
    "n5": {
-    "title": "Cejilla y melodía",
-    "subtitle": "F con cejilla, formas que se mueven, séptimas con cejilla y tu primera escala."
+    "title": "Acordes con cejilla",
+    "subtitle": "F con cejilla, formas que se mueven por el mástil y séptimas con cejilla."
    },
    "n6": {
     "title": "El blues",
@@ -3849,8 +3854,8 @@
     "subtitle": "Canciones reales: sus acordes, su forma, las técnicas que usan y el cifrado a tu ritmo."
    },
    "n8": {
-    "title": "Leer el mástil",
-    "subtitle": "Semitonos, intervalos de oído y por trastes, encontrar notas y pensar en grados."
+    "title": "Intervalos",
+    "subtitle": "La distancia entre dos notas: contada, nombrada, vista en el mástil y escuchada."
    },
    "n9": {
     "title": "Escalas",
@@ -3858,7 +3863,7 @@
    },
    "n10": {
     "title": "Colores de escala",
-    "subtitle": "Modos, escalas simétricas, bebop y alterada: los colores del rock y el jazz."
+    "subtitle": "Los modos, claros y oscuros, y las escalas simétricas."
    },
    "n11": {
     "title": "Armar acordes",
@@ -3869,7 +3874,7 @@
     "subtitle": "Los acordes que viven en una tonalidad, escritos con números romanos, en mayor y menor."
    },
    "n13": {
-    "title": "Voicings",
+    "title": "Acordes de jazz",
     "subtitle": "Shells, drop-2, drop-3, conducción de voces y notas guía: los acordes como los tocan los guitarristas de jazz."
    },
    "n14": {
@@ -3905,8 +3910,8 @@
     "subtitle": "Púa alternada y económica, palm mute, legato, bends y vibrato."
    },
    "n22": {
-    "title": "Técnica avanzada",
-    "subtitle": "Sweep de tríadas y tapping, una vez que conocés las formas de las que salen."
+    "title": "Arpegios y técnica avanzada",
+    "subtitle": "Arpegios de tríadas y séptimas por todo el mástil, y después sweep y tapping."
    },
    "m1": {
     "title": "Ritmo de metal",
@@ -3921,8 +3926,8 @@
     "subtitle": "Licks con nota pedal, armonías de dos guitarras, arpegios disminuidos y un tema completo."
    },
    "n23": {
-    "title": "Fingerpicking y arpegios",
-    "subtitle": "Patrones de dedos, bajo alternado, melodía sobre un bajo y arpegios de todos los tipos de acorde por el mástil."
+    "title": "Fingerpicking",
+    "subtitle": "Los dedos de la mano que toca, patrones, bajo alternado y melodía sobre un bajo."
    },
    "f1": {
     "title": "Ritmo flamenco",
@@ -3975,6 +3980,10 @@
    "p1": {
     "title": "Guitarra fingerstyle",
     "subtitle": "Un pulgar independiente, la melodía arriba y percusión en el cuerpo."
+   },
+   "n24": {
+    "title": "Las notas del mástil",
+    "subtitle": "Semitonos, sostenidos y bemoles, y encontrar cualquier nota: lo que hace falta para mover las cejillas."
    }
   },
   "lessons": {
@@ -4905,7 +4914,7 @@
      "Cada acorde es un dominante o parte de un ii–V, así que las formas shell que conocés cubren todo el tema."
     ],
     "tips": [
-     "Tocalo una vez solo con shells y otra con el estudio de la última lección del nivel siguiente."
+     "Tocalo una vez solo con shells y otra con su estudio del nivel siguiente."
     ],
     "tutorials": [
      "blues de jazz en Fa acordes guitarra",

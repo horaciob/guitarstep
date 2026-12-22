@@ -719,7 +719,7 @@ def track_lessons(lid: str) -> list[dict]:
 
 # the Theory page: three paths through the course's lessons, each with its playground
 THEORY_PATHS = {
-    "intervals": ["sharps-flats", "intervals", "interval-names", "interval-shapes", "interval-ear", "octave-shapes", "degree-map"],
+    "intervals": ["sharps-flats", "octave-shapes", "intervals", "interval-names", "interval-shapes", "interval-ear", "degree-map"],
     "chords": ["build-triads", "inside-open-chords", "four-triads", "triad-inversions", "sus-sixth", "seventh-family",
                "build-any-chord", "extensions", "diatonic-triads"],
     "caged": ["caged-idea", "e-shape", "a-shape", "d-shape", "c-shape", "g-shape", "caged-connect", "caged-progression",

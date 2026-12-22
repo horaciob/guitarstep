@@ -112,7 +112,8 @@ def test_lick_tab_errors(tab, err):
 
 def test_course_api_sends_lick_and_bend_steps():
     c = TestClient(app)
-    lessons = {ls["id"]: ls for lv in c.get("/api/course").json()["levels"] for ls in lv["lessons"]}
+    course = c.get("/api/course").json()
+    lessons = {ls["id"]: ls for lv in course["levels"] + course["optional"] for ls in lv["lessons"]}
     bends = {e["id"]: e for e in lessons["blues-bends"]["exercises"]}
     assert len(bends["bend-g7"]["steps"]) == 10 and bends["bend-g7"]["steps"][0]["pitch"] == 64
     turn = {e["id"]: e for e in lessons["blues-turnaround"]["exercises"]}

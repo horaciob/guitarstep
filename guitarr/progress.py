@@ -212,9 +212,15 @@ def path():
     return store.path("progress")
 
 
+# levels that left the main course (the blues is a style now): who started there goes on from the one after it
+MOVED_STARTS = {"n6": "n7"}
+
+
 def _read() -> dict:
     d = store.read("progress")
-    return {**_empty(), **(d if isinstance(d, dict) else {})}
+    d = {**_empty(), **(d if isinstance(d, dict) else {})}
+    d["start_level"] = MOVED_STARTS.get(d["start_level"], d["start_level"])
+    return d
 
 
 def _write(d: dict) -> None:
