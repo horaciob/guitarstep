@@ -10,7 +10,9 @@ import { barAt, instrumentName, marks, place, renderBand } from "./lib/band-pane
 import { drawLane, laneAt, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
+import { barPlayerHtml, bindBarPlayer, stopBarPlayer } from "./lib/bar-player.js";
 import { renderLoops } from "./lib/loops.js";
+import { renderSpots } from "./lib/spots.js";
 import { resumeHtml } from "./lib/resume.js";
 import { openTabEditor } from "./lib/tab-editor.js";
 import { loadSettings, refreshDevicePill, stopTest } from "./settings.js";
@@ -45,6 +47,7 @@ export function hideListenerViews() {
   $$(".gl-view").forEach(v => (v.hidden = true));
   document.body.classList.remove("is-live");
   stopHearing();
+  stopBarPlayer();
   stopTuner();
   stopTest();
 }
@@ -55,6 +58,7 @@ export function showListenerView(view, params = {}) {
   if (view === "settings") loadSettings();
   if (view === "analyze") loadTakes();
   if (view !== "practice") stopHearing();
+  stopBarPlayer();
   document.body.classList.toggle("is-live", view === "practice" && App.live);
   if (view !== "tuner") stopTuner();
   if (view !== "settings") stopTest();
@@ -196,7 +200,7 @@ async function loadTracks(prefix) {
     const tracks = await api(`/api/songs/${encodeURIComponent(song)}/tracks`);
     if ($(`#${prefix}Song`).value !== song || (prefix === "p" && App.chart)) return;     // you picked something else meanwhile
     if (tracks.length > 1) {
-      sel.innerHTML = tracks.map(tr => `<option value="${tr.index}">${tr.index}. ${esc(tr.name)} — ${esc(tr.kind)} (${tr.notes})</option>`).join("");
+      sel.innerHTML = tracks.map(tr => `<option value="${tr.index}" data-name="${esc(tr.name)}">${tr.index}. ${esc(tr.name)} — ${esc(tr.kind)} (${tr.notes})</option>`).join("");
       const g = tracks.find(tr => /guitar|strings/i.test(tr.kind));
       if (g) sel.value = g.index;
       wrap.hidden = false;
@@ -274,6 +278,10 @@ $("#pChartClear").addEventListener("click", () => {
 });
 
 function refBody(prefix) {
+  if (prefix === "p" && App.fix) return { ...pickedBody(prefix), fix: App.fix };
+  return pickedBody(prefix);
+}
+function pickedBody(prefix) {
   if (prefix === "p" && App.chart) {
     return { chart: App.chart.id, start_bar: $("#pStart").value || null, end_bar: $("#pEnd").value || null,
              transpose: $("#pTranspose").value || 0 };
@@ -314,6 +322,7 @@ let previewSeq = 0;
 async function loadPreview() {
   if (App.live) return;
   const my = ++previewSeq;
+  if (App.fix && App.fix.of !== `${$("#pTrack").value}|${App.chart ? App.chart.id : $("#pSong").value}|${$("#pStart").value}-${$("#pEnd").value}`) leaveFix();      // you picked something else
   const body = refBody("p");
   if (!body.song && !body.chart) return;
   if (band && !body.start_bar && !body.end_bar) body.until_bar = band.info.bars.length - 1;      // the part inside the whole song
@@ -332,7 +341,8 @@ async function loadPreview() {
     App.x = targetX();
     renderBars();
     showLoops();
-    $("#tabEditRow").hidden = !!body.chart || editing;
+    showSpots();
+    $("#tabEditRow").hidden = !!body.chart || editing || !!App.fix;
     if (editing && (body.chart || body.song !== editor?.song || (body.track || null) !== editor.track)) closeEditor();
     laneHint();
     soundHint();
@@ -341,7 +351,47 @@ async function loadPreview() {
   } catch (e) { toast(e.message); }
 }
 
+// ------------------------------------------------------------------ the passages you keep missing
+function showSpots() {
+  if (App.fix) return ($("#spots").hidden = true);
+  renderSpots($("#spots"), App.chart ? `chart:${App.chart.id}` : `song:${$("#pSong").value}`, startFix);
+}
+let beforeFix = null;                       // the options you had, to put them back
+async function startFix(s) {
+  if (App.live) return toast(t("errors.busy"));
+  closeEditor();
+  if (band) closeBand();
+  beforeFix = { mode: App.mode, speed: $("#pSpeed").value, trainer: $("#pTrainer").checked, loop: $("#pLoop").checked, max: $("#pMax").value };
+  if (!App.chart && s.track != null && !$("#pTrackWrap").hidden) {
+    const o = [...$("#pTrack").options].find(x => x.dataset.name === s.track || x.value === s.track);
+    if (o) $("#pTrack").value = o.value;
+  }
+  App.fix = { id: s.id, from: s.from, to: s.to, of: `${$("#pTrack").value}|${App.chart ? App.chart.id : $("#pSong").value}|${$("#pStart").value}-${$("#pEnd").value}` };
+  setMode("tempo");
+  $("#pSpeed").value = Math.round(s.speed * 100); $("#pSpeedVal").textContent = `${$("#pSpeed").value}%`;
+  $("#pMax").value = 100;
+  $("#pTrainer").checked = $("#pLoop").checked = true; $("#trainerOpts").hidden = false;
+  $("#liveReport").hidden = true;
+  const box = $("#fixOn");
+  box.hidden = false;
+  box.innerHTML = `<span>${esc(t("spots.on", { n: s.bar, pct: Math.round(s.speed * 100) }))}</span><button type="button" class="btn small" id="fixOff">${esc(t("spots.off"))}</button>`;
+  $("#fixOff").onclick = async () => { leaveFix(); await loadPreview(); };
+  await loadPreview();
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function leaveFix() {
+  if (!App.fix) return;
+  App.fix = null;
+  $("#fixOn").hidden = true;
+  setMode(beforeFix.mode);
+  $("#pSpeed").value = beforeFix.speed; $("#pSpeedVal").textContent = `${beforeFix.speed}%`;
+  $("#pTrainer").checked = beforeFix.trainer; $("#trainerOpts").hidden = !beforeFix.trainer;
+  $("#pLoop").checked = beforeFix.loop; $("#pMax").value = beforeFix.max;
+  if (!App.chart) loadBand($("#pSong").value);
+}
+
 function showLoops() {
+  if (App.fix) return ($("#loopList").hidden = true);
   const pv = App.preview, ref = App.chart ? `chart:${App.chart.id}` : `song:${$("#pSong").value}`;
   const track = () => App.chart || $("#pTrackWrap").hidden ? null : $("#pTrack").value;
   renderLoops($("#loopList"), { ref, track, range: () => { const [a, z] = pickedBars(); return pv.song_bars[0] === pv.song_bars[1] || (a <= pv.song_bars[0] && z >= pv.song_bars[1]) ? null : [a, z]; },
@@ -475,6 +525,7 @@ function setLive(on) {
 $("#pStartBtn").addEventListener("click", async () => {
   if (starting) return;
   stopHearing();
+  stopBarPlayer();
   if (App.live) {
     try { const r = await api("/api/live/stop", { method: "POST" }); if (r.report) onReport(r.report); } catch (e) { toast(e.message); }
     setLive(false);
@@ -573,6 +624,13 @@ function markLane(s) {
 }
 function clearMarks() { (App.lane || []).forEach(e => { e.status = "pending"; e.dt = null; }); }
 
+/** The notes of a bar as they should sound, from its start. */
+function rightBar(bar) {
+  const pv = App.preview, from = pv.downbeats[bar - pv.first_bar], to = pv.downbeats[bar - pv.first_bar + 1];
+  return { sound: chosenSound(), notes: App.lane.filter(e => e.time >= from - 0.02 && e.time < to - 0.02).flatMap(e => e.pitches.map((pitch, j) =>
+    ({ at: Math.max(0, e.starts[j] - from), len: e.rings[j] - e.starts[j], pitch, vel: e.vels[j] }))) };
+}
+
 function renderPasses(passes) {
   $("#passesPanel").hidden = !passes.length;
   $("#passes").innerHTML = passes.slice(-24).map((p, i, shown) => {
@@ -593,12 +651,14 @@ function onReport(r) {
   App.k = 0;                                          // the tab from its first note, with what happened marked on it
   App.x = targetX();
   drawTab();
-  App.errorsAt = new Map((r.bars || []).map(b => [b.bar, b.errors]));
+  if (!App.fix) App.errorsAt = new Map((r.bars || []).map(b => [b.bar, b.errors]));
   renderBars();
   const el = $("#liveReport");
   el.hidden = false;
   el.innerHTML = renderReport(r);
   bindReport(el, r);
+  bindBarPlayer(el, r, rightBar);
+  showSpots();
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   const head = el.querySelector("h2");            // the session ended: keyboard and screen reader land on its report
   if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
@@ -839,7 +899,7 @@ function pickedBars() {
 }
 function renderBars() {
   const pv = App.preview, box = $("#barPick");
-  box.hidden = !pv || !pv.song_bars || pv.song_bars[0] === pv.song_bars[1];
+  box.hidden = !pv || !!App.fix || !pv.song_bars || pv.song_bars[0] === pv.song_bars[1];
   if (box.hidden) { strip.innerHTML = ""; return; }
   const [first, last] = pv.song_bars, [a, z] = pickedBars(), all = a <= first && z >= last;
   const focused = document.activeElement && document.activeElement.parentElement === strip ? document.activeElement.dataset.bar : null;
@@ -995,6 +1055,12 @@ function renderReport(r) {
 /** The end of a session: how it went in a sentence, and the one thing to do next. */
 function liveVerdict(r, worst, a, z) {
   const s = r.summary, score = s.score == null ? null : Math.round(s.score);
+  if (r.fix) {                                // one passage on its own: how fast you can play it clean
+    const x = r.fix;
+    return `<div class="verdict v-${x.done ? "great" : "close"}"><div class="v-score"><b>${x.best_speed ? `${Math.round(100 * x.best_speed)}%` : "—"}</b><small class="muted">${esc(t("spots.best"))}</small></div>
+      <div><h2>${esc(t(x.done ? "spots.v_done" : x.record ? "spots.v_record" : "spots.v_more"))}</h2><p>${esc(t(x.done ? "spots.next_done" : "spots.next_more"))}</p>
+      <div class="row left wrap">${x.done ? "" : `<button class="btn primary" data-again>${esc(t("report.again"))}</button>`}<button class="btn${x.done ? " primary" : ""}" data-fix-off>${esc(t("spots.off"))}</button></div></div></div>${barPlayerHtml(r)}`;
+  }
   const level = score == null ? "slow" : score >= 85 ? "great" : score >= 60 ? "close" : "slow";
   const tip = worst.length ? t(a === z ? "report.next_bar" : "report.next_bars", { from: a, to: z })
     : r.mode === "wait" ? t("report.next_tempo") : t("report.next_none");
@@ -1003,7 +1069,7 @@ function liveVerdict(r, worst, a, z) {
     <div><h2>${esc(t(`report.v_${level}`))}</h2><p>${esc(tip)}</p>
       <div class="row left wrap">${worst.length ? `<button class="btn primary" data-practice="${a}-${z}">${esc(t(a === z ? "report.do_bar" : "report.do_bars", { from: a, to: z }))}</button>` : ""}
         ${!worst.length && r.mode === "wait" ? `<button class="btn primary" data-to-tempo>${esc(t("report.do_tempo"))}</button>` : ""}
-        <button class="btn" data-again>${esc(t("report.again"))}</button></div></div></div>`;
+        <button class="btn" data-again>${esc(t("report.again"))}</button></div></div></div>${barPlayerHtml(r)}`;
 }
 
 function refOf(r) {
@@ -1019,6 +1085,8 @@ function bindReport(el, r) {
   };
   const again = $("[data-again]", el), toTempo = $("[data-to-tempo]", el);
   if (again) again.onclick = () => $("#pStartBtn").click();
+  const off = $("[data-fix-off]", el);
+  if (off) off.onclick = () => $("#fixOff").click();
   if (toTempo) toTempo.onclick = () => { setMode("tempo"); $("#pStartBtn").click(); };
   const an = $("[data-analyze]", el);
   if (an) an.onclick = async () => {

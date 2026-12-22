@@ -3952,6 +3952,31 @@
    "count_other": "{{count}} corrections",
    "reset": "Undo them all",
    "reset_ask": "Undo all of them?"
+  },
+  "spots": {
+   "title": "Where you slip",
+   "hint": "The changes and passages you've been missing. Each one is practiced alone, slowly at first, and it speeds up as you get it right.",
+   "passage": "{{label}} and {{count}} notes around it",
+   "times_one": "missed in {{count}} session",
+   "times_other": "missed in {{count}} sessions",
+   "fix": "Practice it",
+   "fix_of": "Practice bar {{n}}: {{label}}",
+   "on": "Only the passage at bar {{n}}, over and over, starting at {{pct}}% speed.",
+   "off": "Back to the whole song",
+   "best": "your best clean speed",
+   "v_done": "Fixed: full speed and clean",
+   "v_record": "Your fastest so far",
+   "v_more": "Not clean yet",
+   "next_done": "Now play it inside the song.",
+   "next_more": "Go again: it starts from your best speed and goes up when you play it right."
+  },
+  "barplay": {
+   "title": "Listen to",
+   "mine": "You",
+   "right": "How it goes",
+   "both": "Both",
+   "now_mine": "You…",
+   "now_right": "How it goes…"
   }
  },
  "content": {}

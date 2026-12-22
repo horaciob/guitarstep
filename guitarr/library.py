@@ -149,6 +149,20 @@ def finished(ref: str, *, track: str | None, start_bar: int | None, end_bar: int
         store.write("songs", d)
 
 
+def repaired(ref: str, spot: str, report: dict) -> dict:
+    """After practicing one of your spots (see repair.py): the best speed it was clean at. At full speed it's done."""
+    clean = [p["speed"] for p in report.get("passes") or [] if p.get("speed") and p["score"] >= PASS_SCORE]
+    with _lock:
+        d = _read()
+        rec = _entry(d, ref).setdefault("fixed", {}).setdefault(spot, {})
+        before = rec.get("best_speed") or 0
+        if clean:
+            rec["best_speed"] = max(before, *clean)
+        store.write("songs", d)
+    best = max([before, *clean])
+    return dict(best_speed=best or None, done=best >= 1, record=best > before)
+
+
 def last() -> dict | None:
     return _read().get("last")
 

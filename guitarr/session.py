@@ -296,15 +296,17 @@ class LiveSession:
         evs = self.events
         # pending events with failed attempts (wait mode, stopped before getting them) count as wrong
         judged = [e for e in evs if e.status != "pending" or e.errors]
+        speed = getattr(f, "speed", 1.0)
         if not judged and f.history:  # stopped right after a pass ended: use the last one
             judged = [_Ev(**d) for d in f.history[-1]]
+            speed = f.passes[-1].get("speed") or 1.0             # the trainer has moved on to the next one
         status = lambda e: "wrong" if e.status == "pending" else e.status
         first = sum(e.status in ("ok", "octave") for e in judged)
         dts = [e.dt for e in judged if e.dt is not None and e.status in ("ok", "octave")]
         issues = []
         for e in judged:
             bar, beat = grid.bar_of(e.time)
-            base = dict(t=round(e.time, 3), bar=bar, beat=round(beat, 2), label=e.label())
+            base = dict(t=round(e.time, 3), bar=bar, beat=round(beat, 2), label=e.label(), beat_s=round(grid.beat_len(e.time), 3))
             if status(e) in ("wrong", "missed"):
                 issues.append(dict(base, type=status(e), detail=e.detail, msg=f"{e.label()}: {describe(e.detail)}"))
             elif e.status == "fixed":
@@ -363,9 +365,33 @@ class LiveSession:
             date=self.started.isoformat(timespec="seconds"), summary=summary, passes=list(f.passes),
             issues=issues, bars=[bars[b] for b in sorted(bars)],
             take=str(saved) if saved else None, take_info=takeclick.info(saved) if saved else None,
+            audio=str(saved or opts.simulate or "") or None, spans=self._spans(judged, speed) if saved or opts.simulate else [],
             overflows=self.src.overflows,
             simulated=bool(opts.simulate),
         )
+
+    def _spans(self, judged, speed: float) -> list[dict]:
+        """Where each bar of the last pass is in the recording: [{bar, from, to (seconds of the take), speed}]."""
+        if self.follower.mode not in ("tempo", "wait"):
+            return []
+        g, lat, end = self.grid, self.opts.latency_ms / 1000, self.rec.n / self.sr
+        bars: dict[int, list] = {}
+        for e in judged:
+            bars.setdefault(g.bar_index(e.time), []).append(e)
+        out = []
+        for b, evs in sorted(bars.items()):
+            if self.follower.mode == "tempo":
+                a = evs[0].due - (evs[0].time - g.bar_time(b)) / speed
+                z = a + (g.bar_time(b + 1) - g.bar_time(b)) / speed
+            else:                                     # at your pace: from the first note you tried to the last
+                heard = [e.heard for e in evs if e.heard]
+                if not heard:
+                    continue
+                a, z = min(h[0] for h in heard) - 0.1, max(h[1] for h in heard) + 0.8
+            a, z = max(0.0, a + lat), min(end, z + lat)
+            if z - a > 0.1:
+                out.append({"bar": b, "from": round(a, 3), "to": round(z, 3), "speed": speed})
+        return out
 
 
 def bend_summary(judged) -> dict | None:
@@ -382,7 +408,8 @@ def bend_summary(judged) -> dict | None:
 class _Ev:
     """Event rebuilt from a pass history (for the report)."""
 
-    def __init__(self, time, label, status, errors, detail, dt):
+    def __init__(self, time, label, status, errors, detail, dt, due=0.0, heard=None):
+        self.due, self.heard = due, heard
         self.time, self._label, self.status, self.errors, self.detail, self.dt = time, label, status, errors, detail, dt
 
     def label(self) -> str:

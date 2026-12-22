@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import logging
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from typing import Callable
 import numpy as np
 
 from . import config, gp, score
-from .core import STANDARD_TUNING, TUNINGS, Grid, Note, Reference
+from .core import STANDARD_TUNING, TUNINGS, Grid, Note, Reference, shifted
 from .gp import GP_EXT
 
 MIDI_EXT = {".mid", ".midi"}
@@ -47,6 +48,7 @@ class RefOptions:
     frame_threshold: float = 0.3
     min_amp: float = 0.2
     edits: dict | None = None       # your corrections (library.edits); then every note gets an id
+    spot: tuple[float, float] | None = None   # only the notes from one second of the song to another (see cut)
     chart: dict | None = None       # chord chart instead of a file
     notes: list[int] | None = None  # MIDI note sequence (course exercises)
     tab: list[dict] | None = None   # tab steps: string, fret, pitch, glide_from (licks, bends)
@@ -620,7 +622,28 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
     return _slice(ref, opts, log)
 
 
+def cut(ref: Reference, first: float, last: float) -> Reference:
+    """The passage between two notes (at `first` and `last` seconds), with the note before and the one after, as a
+    piece of its own: one long bar with a beat of rest at the end, so it can loop."""
+    g, starts = ref.grid, sorted({round(n.start, 3) for n in ref.notes})
+    before = [t for t in starts if t < first - 0.035]
+    after = [t for t in starts if t > last + 0.035]
+    a = before[-1] if before and g.beat_pos(first) - g.beat_pos(before[-1]) < 4.1 else first
+    z = after[0] if after and g.beat_pos(after[0]) - g.beat_pos(last) < 4.1 else last
+    k0, k1 = math.floor(g.beat_pos(a) + 0.01), math.floor(g.beat_pos(z) + 0.01) + 2
+    t0, t1 = g.beat_time(k0), g.beat_time(k1)
+    move = lambda ns: [shifted(n, -t0) for n in ns if a - 0.036 <= n.start <= z + 0.036]
+    notes = move(ref.notes)
+    for n in notes:
+        n.end = min(n.end, t1 - t0)
+    beats = [g.beat_time(k) - t0 for k in range(k0, k1 + 1)]
+    return Reference(notes, Grid(beats, k1 - k0, [0]), name=ref.name, path=ref.path, track=ref.track, tuning=ref.tuning,
+                     capo=ref.capo, program=ref.program, muted=move(ref.muted))
+
+
 def _slice(ref: Reference, opts: RefOptions, log: Log) -> Reference:
+    if opts.spot:
+        ref = cut(ref, *opts.spot)
     if opts.start_bar or opts.end_bar:
         t0 = ref.grid.bar_time(opts.start_bar or 1)
         t1 = ref.grid.bar_time(opts.end_bar + 1) if opts.end_bar else np.inf

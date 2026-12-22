@@ -203,6 +203,13 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
     """Builds the requested reference and its context. Sources: an uploaded file (song),
     a chart, a single chord, a course exercise or the chord-change minute (drill)."""
     common = dict(start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")))
+    ctx = dict(type="practice")
+    if body.get("fix"):                               # one of the passages you keep missing (repair.py), on its own
+        try:
+            common = dict(spot=(float(body["fix"]["from"]), float(body["fix"]["to"])))
+        except (TypeError, ValueError, KeyError):
+            fail(400, "bad_bars", "Pick the passage")
+        ctx = dict(type="fix", spot=str(body["fix"].get("id") or "")[:80], mode="tempo")
     try:
         if body.get("exercise"):
             from .. import quiz
@@ -303,7 +310,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             return RefOptions(chart=catalog.chart_from_chord(body["chord"])), dict(
                 type="chord", chord=body["chord"], mode="wait")
         if body.get("chart"):
-            return RefOptions(chart=catalog.get_chart(body["chart"]), **common), dict(type="practice", chart=True)
+            return RefOptions(chart=catalog.get_chart(body["chart"]), **common), dict(ctx, chart=True)
     except catalog.CatalogError as e:
         fail(404, "catalog", str(e))
     if not body.get("song"):
@@ -313,7 +320,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
         bpm=_float(body.get("bpm")), first_beat=_float(body.get("first_beat")) or 0.0,
         beats_per_bar=_int(body.get("beats_per_bar")) or 4, separate=bool(body.get("separate")),
         edits=library.edits(f"song:{_safe_name(body['song'])}", body.get("track") or None), **common,
-    ), dict(type="practice")
+    ), ctx
 
 
 def _load(opts: RefOptions):
@@ -1218,8 +1225,8 @@ def live_start(body: dict):
             latency_ms=latency.for_browser(body.get("input_name"), _float(body.get("latency_ms")) or 0.0) if browser
             else (a.get("latency_ms") or 0.0),
             gate_db=a["gate_db"] if a.get("gate_db") is not None else -50.0,
-            sensitivity=a.get("sensitivity") or 1.0, loop=bool(body.get("loop")) and ctx["type"] == "practice",
-            trainer=bool(body.get("trainer")) and mode == "tempo" and ctx["type"] == "practice",
+            sensitivity=a.get("sensitivity") or 1.0, loop=bool(body.get("loop")) and ctx["type"] in ("practice", "fix"),
+            trainer=bool(body.get("trainer")) and mode == "tempo" and ctx["type"] in ("practice", "fix"),
             speed_step=(_float(body.get("speed_step")) or 5) / 100, target=_float(body.get("target")) or 90,
             max_speed=(_float(body.get("max_speed")) or 100) / 100,
             legato=body.get("legato", not chart) and not chart,
@@ -1254,6 +1261,8 @@ def live_start(body: dict):
                     if what:
                         library.finished(what, report=rep, **spot)
                 rep["award"] = progress.on_session(ctx, rep)
+                if ctx["type"] == "fix" and not opts.simulate:
+                    rep["fix"] = library.repaired(what, ctx["spot"], rep)
                 if ctx and ctx.get("type") == "exercise":
                     rep["award"]["next"] = catalog.next_step(ctx["lesson"], ctx["exercise"], rep["award"], progress.get())
                 rep["award"]["practice_s"] = plan.record_session(ctx, rep)

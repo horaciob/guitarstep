@@ -1880,6 +1880,11 @@ def test_practice_choose_bars_hear_and_finish(app_page):
     expect(app_page.locator("body")).not_to_have_class(re.compile("is-live"))
     expect(app_page.locator("#barStrip .bad").first).to_contain_text("✗")     # a number, not only a color
     expect(report.locator(".r-more .summary")).to_be_hidden()
+    player = report.locator(".bar-player")                                    # headless: hear a bar, yours and right
+    player.locator("[data-bar-both]").click()
+    expect(player.locator("[data-bar-now]")).to_have_text("You…")
+    expect(player.locator("[data-bar-now]")).to_have_text("How it goes…", timeout=8000)
+    expect(player.locator("[data-bar-now]")).to_have_text("", timeout=8000)
     report.locator("[data-practice]").first.click()                           # the hard bars, slowly
     expect(app_page.locator("#pSpeedVal")).to_have_text("70%")
     expect(app_page.locator("#barStrip .on").first).to_be_visible()
@@ -1964,3 +1969,26 @@ def test_correcting_the_tab(app_page):
     box.locator('[data-k="close"]').click()
     expect(box).to_be_hidden()
     expect(app_page.locator("#tabEditBtn")).to_be_visible()
+
+
+def test_practice_a_passage_you_keep_missing(app_page):
+    from guitarr import config, history
+    onboarded(app_page)
+    _gp_song()
+    history.save(dict(kind="live", mode="tempo", speed=1.0, summary=dict(score=60), date="2026-01-01T10:00:00",
+                      reference=dict(path=str(config.SONGS_DIR / "tune.gp"), name="Tune", track="Lead"),
+                      issues=[dict(t=3.0, bar=2, beat=1.0, label="A2", type="wrong", beat_s=1.0)], bars=[dict(bar=2, notes=3, errors=1, timing=0)]))
+    go(app_page, "practice?song=tune.gp")
+    spots = app_page.locator("#spots li")
+    expect(spots).to_have_count(1)
+    expect(spots.first).to_contain_text("Bar 2")
+    spots.first.locator("button").click()
+    expect(app_page.locator("#fixOn")).to_be_visible()
+    expect(app_page.locator("#pSpeedVal")).to_have_text("70%")
+    expect(app_page.locator("#pTrainer")).to_be_checked()
+    expect(app_page.locator("#nowWhere")).to_contain_text("3 notes")
+    expect(app_page.locator("#barPick")).to_be_hidden()
+    app_page.locator("#fixOff").click()
+    expect(app_page.locator("#fixOn")).to_be_hidden()
+    expect(app_page.locator("#nowWhere")).to_contain_text("6 notes")
+    expect(app_page.locator("#pTrainer")).not_to_be_checked()

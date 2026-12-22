@@ -3952,6 +3952,31 @@
    "count_other": "{{count}} correcciones",
    "reset": "Deshacerlas todas",
    "reset_ask": "¿Deshacer todas?"
+  },
+  "spots": {
+   "title": "Dónde te trabás",
+   "hint": "Los cambios y pasajes que venís errando. Cada uno se practica solo, primero lento, y acelera a medida que te sale.",
+   "passage": "{{label}} y {{count}} notas alrededor",
+   "times_one": "errado en {{count}} sesión",
+   "times_other": "errado en {{count}} sesiones",
+   "fix": "Practicarlo",
+   "fix_of": "Practicar el compás {{n}}: {{label}}",
+   "on": "Solo el pasaje del compás {{n}}, una y otra vez, empezando al {{pct}}% de velocidad.",
+   "off": "Volver a la canción entera",
+   "best": "tu mejor velocidad limpia",
+   "v_done": "Arreglado: a velocidad real y limpio",
+   "v_record": "Tu mejor velocidad hasta ahora",
+   "v_more": "Todavía no sale limpio",
+   "next_done": "Ahora tocalo dentro de la canción.",
+   "next_more": "Otra vez: empieza desde tu mejor velocidad y sube cuando te sale."
+  },
+  "barplay": {
+   "title": "Escuchar el",
+   "mine": "Vos",
+   "right": "Cómo va",
+   "both": "Los dos",
+   "now_mine": "Vos…",
+   "now_right": "Cómo va…"
   }
  },
  "content": {

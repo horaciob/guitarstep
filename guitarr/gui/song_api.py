@@ -126,6 +126,13 @@ def resume():
     return dict(last, song=name, title=library.title(last["ref"]) or file_facts(p)["title"])
 
 
+@router.get("/api/spots")
+def spots(ref: str):
+    """The changes and passages of a song or chart you keep missing, to practice each one on its own."""
+    from .. import repair
+    return repair.spots(_known(ref))
+
+
 # ---------------------------------------------------------------- corrections to the tab
 def _whole(name: str, track: str | None):
     from .server import ref_from

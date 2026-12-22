@@ -125,6 +125,7 @@ class Event:
     win: float = 0.2          # window to accept an onset for it (tempo mode)
     name: str | None = None   # chord name (charts); otherwise the notes are named
     tentative: tuple | None = None  # provisional error: (t, note) in case it was an extra note
+    heard: tuple | None = None      # when you first and last played it (input clock)
     allow: set = field(default_factory=set)  # pitches passed on the way to it (bends, slides): not errors
 
     @property
@@ -135,7 +136,7 @@ class Event:
         return self.name or "+".join(note_name(p) for p in sorted(self.pitches))
 
     def reset(self) -> None:
-        self.status, self.errors, self.detail, self.dt, self.tentative = "pending", 0, None, None, None
+        self.status, self.errors, self.detail, self.dt, self.tentative, self.heard = "pending", 0, None, None, None, None
 
 
 def group_events(notes: list[Note], win: float = 0.035) -> list[Event]:
@@ -306,6 +307,7 @@ class WaitFollower:
         if self.k >= len(self.events) or det.t < self.ignore_until:
             return None
         ev = self.events[self.k]
+        ev.heard = (ev.heard or (det.t,))[0], det.t
         res, detail = self.judge(ev, det)
         if res in ("ok", "octave"):
             ev.status = res if ev.errors == 0 else "fixed"
@@ -327,7 +329,7 @@ class WaitFollower:
             if r2 == "ok":
                 ev.status = "missed"
                 ev.detail = dict(kind="skipped", before=ev.detail if ev.errors else None)
-                nxt.status, nxt.detail = r2, d2
+                nxt.status, nxt.detail, nxt.heard = r2, d2, (det.t, det.t)
                 self.k += 1
                 self._advance(det, nxt)
                 return message("skip", skipped=ev.label(), label=nxt.label())
@@ -735,4 +737,4 @@ class ImprovFollower(TempoFollower):
 
 def snapshot_events(events: list[Event]) -> list[dict]:
     return [dict(time=e.time, label=e.label(), status=e.status, errors=e.errors, detail=e.detail,
-                 dt=e.dt) for e in events]
+                 dt=e.dt, due=e.due, heard=e.heard) for e in events]
