@@ -11,7 +11,7 @@ export async function mount(el) {
   gone = false;
   let v = await api("/api/ear"), shapes = {}, result = null, fitted = null, error = "", running = false, sure = false, note = "";
   try { for (const c of (await api("/api/chords")).chords) shapes[c.id] = c; } catch { /* without the drawings */ }
-  const measure = async () => { result = v.count ? await api("/api/ear/measure") : null; };
+  const measure = async () => { result = v.count || v.other ? await api("/api/ear/measure") : null; };
   await measure();
   const line = s => t("ear.line", { ok: s.right - s.false_mistakes, right: s.right, caught: s.caught, wrong: s.wrong });
 
@@ -31,7 +31,10 @@ export async function mount(el) {
           : result.best.thr === result.now.thr ? `<p class="small">✓ ${esc(t("ear.best_now"))}</p>`
           : `<p>${esc(t("ear.would"))} <b>${esc(line(result.best))}</b></p><button class="btn primary" id="earFit">${esc(t("ear.fit"))}</button>`}
         ${result.now.wrong && result.best && result.best.caught < result.best.wrong ? `<p class="muted small">${esc(t("ear.limits"))}</p>` : ""}
-        ${v.other ? `<p class="muted small">${esc(t("ear.other", { count: v.other }))}</p>` : ""}${v.folder ? `<p class="muted small">${esc(t("ear.folder"))} <code>${esc(v.folder)}</code></p>` : ""}
+        ${result.notes ? `<h3>${esc(t("ear.notes"))}</h3><p>${esc(t("ear.notes_line", { right: result.notes.right, n: result.notes.n }))}</p>
+          ${result.notes.right < result.notes.n ? `<ul class="small">${Object.entries(result.notes.heard).map(([k, n]) => `<li>${esc(t(`ear.heard_${k}`, { count: n }))}</li>`).join("")}</ul>` : ""}
+          ${result.notes.cents ? `<p class="small">${esc(t(result.notes.cents > 0 ? "ear.notes_sharp" : "ear.notes_flat", { cents: Math.abs(result.notes.cents) }))}</p>` : ""}`
+          : v.other ? `<p class="muted small">${esc(t("ear.other", { count: v.other }))}</p>` : ""}${v.folder ? `<p class="muted small">${esc(t("ear.folder"))} <code>${esc(v.folder)}</code></p>` : ""}
         <div class="row left">${sure ? `<span class="small">${esc(t("ear.reset_ask"))}</span><button class="btn small danger" id="earYes">${esc(t("library.delete_yes"))}</button><button class="btn small" id="earNo">${esc(t("library.delete_no"))}</button>`
           : `<button class="btn small ghost" id="earReset">${esc(t("ear.reset"))}</button>`}</div></div>` : ""}`;
     const on = (id, f) => { const b = $(id, el); if (b) b.onclick = f; };

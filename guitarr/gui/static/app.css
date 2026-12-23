@@ -1659,6 +1659,9 @@ body.is-live .band { display: none; }
 .gl .tab-system text { fill: var(--text); font: 11px system-ui; } .gl .tab-system .fr { font: 700 14px ui-monospace, Menlo, monospace; text-anchor: middle; } .gl .tab-system .bt { fill: var(--muted); text-anchor: middle; } .gl .tab-system .bn, .gl .tab-system .st { fill: var(--muted); } .gl .tab-system .bg { fill: var(--gl-bg, var(--bg)); }
 .gl .sheet .row-between > .btn, .gl .sheet .row-between .row { align-items: center; } .gl .sheet .row-between { align-items: center; flex-wrap: wrap; gap: 8px; }
 .gl .sheet .row-between .row { flex-wrap: wrap; } .gl .sheet .row-between .btn { flex: none; white-space: nowrap; }
+.gl .strum-grid { border-collapse: separate; border-spacing: 4px; } .gl .strum-grid td { text-align: center; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-width: 54px; }
+.gl .strum-grid td > * { display: block; } .gl .strum-grid b { font-size: 20px; line-height: 1.1; } .gl .strum-grid small, .gl .strum-grid em { color: var(--muted); font-style: normal; font-size: 12px; } .gl .strum-grid .st-missed { border-color: var(--gl-err); } .gl .strum-grid .st-added { border-color: var(--gl-warn); }
+.gl .touch-list { display: grid; gap: 6px; padding-left: 18px; }
 .gl .score-system { break-inside: avoid; margin-bottom: 16px; } .gl .score-system .tab-system { margin: 0; }
 .gl .staff-system .ln { stroke: var(--text); stroke-width: .8; stroke-opacity: .75; } .gl .staff-system .nl { stroke: var(--text); stroke-width: 1.3; fill: none; }
 .gl .staff-system .nf { fill: var(--text); stroke: none; } .gl .staff-system .nh { fill: none; stroke: var(--text); stroke-width: 1.7; }

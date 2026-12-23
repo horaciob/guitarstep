@@ -603,7 +603,7 @@ def api_ear():
 
 @app.get("/api/ear/measure")
 def api_ear_measure():
-    return ear.measure()
+    return dict(ear.measure(), notes=ear.notes())
 
 
 @app.post("/api/ear/fit")

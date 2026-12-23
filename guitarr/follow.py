@@ -588,6 +588,7 @@ class TempoFollower:
         self.clicks: list[tuple[float, bool]] = []  # append-only (read by the metronome)
         self.backing: list[tuple[float, str]] = []  # append-only: (time, sound) for bass & drums (charts)
         self.capo = 0                               # set by the session for charts with a capo
+        self.strokes: list[tuple[int, float]] = []   # every stroke heard: (pass, second of the score)
         self.memory: Memory | None = None
         self.record = None                          # recording.Record: you play over the original, on its clock
         self.pass_end = np.inf
@@ -674,6 +675,8 @@ class TempoFollower:
         return message("extra", played=det.label())
 
     def on_detection(self, det: Detection) -> dict | None:
+        if self.t0 is not None and not det.legato:
+            self.strokes.append((len(self.passes), self.ref_time(det.t)))
         if self.t0 is None or det.t < self.ignore_until:
             return None
         cands = [e for e in self.events

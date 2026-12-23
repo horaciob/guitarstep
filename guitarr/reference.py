@@ -507,7 +507,8 @@ def load_chart(chart: dict) -> Reference:
         raise ReferenceError("The chart has no chords with a known fingering.")
     grid = Grid.from_bpm(bpm, 0.0, bpb, t + 10)
     return Reference(sorted(notes, key=lambda n: (n.start, n.pitch)), grid, name=chart.get("title") or "chart",
-                     path=f"chart:{chart.get('id') or chart.get('title') or 'chart'}", capo=capo)
+                     path=f"chart:{chart.get('id') or chart.get('title') or 'chart'}", capo=capo,
+                     strum=chart.get("strum") or None, swing=swing)
     # the tab is relative to the capo, so strings keep their standard-tuning labels
 
 

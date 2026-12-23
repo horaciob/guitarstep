@@ -9,6 +9,7 @@ import { Band } from "./lib/band.js";
 import { barAt, instrumentName, marks, place, renderBand } from "./lib/band-panel.js";
 import { drawLane, laneAt, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
+import { touchHtml } from "./lib/touch.js";
 import { toneSuggestion } from "./lib/tone.js";
 import { bindMix, mixHtml } from "./lib/mixdown.js";
 import { barPlayerHtml, bindBarPlayer, stopBarPlayer } from "./lib/bar-player.js";
@@ -1119,7 +1120,7 @@ function renderReport(r) {
     html += `</div>`;
     if (s.masked) html += `<p class="muted">${esc(t("report.masked", { n: s.masked }))}</p>`;
   }
-  html += grooveHtml(s.groove);
+  html += grooveHtml(s.groove) + touchHtml(r);
   if (r.transpose_suggestion) html += `<p class="callout">${esc(t("report.transpose_hint", { k: r.transpose_suggestion }))}</p>`;
   if (r.bars && r.bars.length) {
     html += `<h3>${esc(t("report.per_bar"))}</h3><div class="heat">` + r.bars.map(b => {

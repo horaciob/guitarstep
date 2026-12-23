@@ -15,13 +15,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, groove, latency, takeclick
+from . import config, groove, latency, takeclick, touch
 from .audio_io import FileSource, Metronome, MicSource
 from .core import Reference
 from .plan import active_seconds
 from .dsp import CHROMA_LEN, CHROMA_OFF, HOP, MIN_GAP, NFFT, PITCH_LEN, PITCH_OFF, Detector, Recorder, db, yin
 from .follow import (BendFollower, ImprovFollower, Judge, Memory, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
-                     group_events, min_repeat_gap, pass_score)
+                     group_events, min_repeat_gap, pass_score, snapshot_events)
 
 PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (samples) and step (s)
 
@@ -340,8 +340,7 @@ class LiveSession:
         bars: dict[int, dict] = {}
         # the pass you were in; one that finished on its own is in the history already
         cut_short = not getattr(f, "finished", False) and any(e.status != "pending" for e in evs)
-        all_passes = list(f.history) + ([[dict(time=e.time, status=e.status, errors=e.errors, dt=e.dt)
-                                          for e in evs]] if cut_short else [])
+        all_passes = list(f.history) + ([snapshot_events(evs)] if cut_short else [])
         for p in all_passes:
             for e in p:
                 if e["status"] == "pending":
@@ -385,11 +384,30 @@ class LiveSession:
             date=self.started.isoformat(timespec="seconds"), summary=summary, passes=list(f.passes),
             issues=issues, bars=[bars[b] for b in sorted(bars)],
             memory=f.memory.view() if getattr(f, "memory", None) else None,
+            touch=self._touch(all_passes), strumming=self._strumming(),
             take=str(saved) if saved else None, take_info=takeclick.info(saved) if saved else None,
             audio=str(saved or opts.simulate or "") or None, spans=self._spans(judged, speed) if saved or opts.simulate else [],
             overflows=self.src.overflows,
             simulated=bool(opts.simulate),
         )
+
+    def _touch(self, passes: list[list[dict]]) -> dict | None:
+        """Loudness, palm mutes and strings left sounding (touch.py), over every pass."""
+        if self.follower.mode not in ("wait", "tempo") or self.opts.one:
+            return None
+        whole = [p for p in passes if len(p) == len(self.events)]
+        return touch.report(self.events, whole, self.grid, self.ref.notes, self.rec.audio(), self.sr, [p + self.ref.capo for p in self.ref.tuning],
+                            -self.opts.transpose, self.opts.latency_ms / 1000)
+
+    def _strumming(self) -> dict | None:
+        f = self.follower
+        if f.mode != "tempo" or not self.ref.strum:
+            return None
+        by_pass: dict[int, list] = {}
+        for k, t in f.strokes:
+            if f.bar0 - 0.1 <= t < f.section_end - 0.1:
+                by_pass.setdefault(k, []).append(t)
+        return touch.strumming(list(by_pass.values()), self.grid, self.ref.strum, self.ref.swing)
 
     def _spans(self, judged, speed: float) -> list[dict]:
         """Where each bar of the last pass is in the recording: [{bar, from, to (seconds of the take), speed}]."""

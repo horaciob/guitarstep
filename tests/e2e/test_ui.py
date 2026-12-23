@@ -2314,3 +2314,24 @@ def test_versions_and_notation(app_page):
     with p.expect_download() as d:
         p.click("text=MusicXML")
     assert d.value.suggested_filename == "tune.musicxml" and b"<score-partwise" in Path(d.value.path()).read_bytes()
+
+
+TOUCH = """async () => {
+  const { touchHtml } = await import('/static/lib/touch.js');
+  const slots = [...'D.DU.UDU'].map((sign, i) => ({ sign, beat: (i >> 1) + 1, part: i % 2, per: 2, played: i === 3 ? 2 : i === 4 ? 5 : sign === '.' ? 0 : 8 }));
+  document.querySelector('#view').innerHTML = `<div class="panel" id="touchBox">${touchHtml({ strumming: { bars: 8, slots, missed: [3], added: [4] }, touch: {
+    loudness: { n: 40, spread_db: 4.6, out: [{ bar: 3, beat: 2, label: 'E3', db: 9 }], beat: null, accents: { n: 8, db: 0.4, ok: false } },
+    muting: { n: 12, muted: 9, bars: [2, 5] }, ringing: [{ string: 4, note: 'D', times: 9, of: 20, bars: [1, 2] }] } })}</div>`;
+}"""
+
+
+def test_how_you_played_them(app_page):
+    """A report says in words which strokes of the pattern are missing, what rang and what stuck out."""
+    p = app_page
+    p.goto(f"{p.base}/#/library")
+    p.wait_for_selector("#view h1")
+    p.evaluate(TOUCH)
+    text = p.inner_text("#touchBox")
+    for part in ("missing", "added", "2/8", "String 4 (D)", "E3 in bar 3 (+9 dB)", "3 of 12 kept ringing", "accents"):
+        assert part in text
+    assert "touch." not in text and "{{" not in text

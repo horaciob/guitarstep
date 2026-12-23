@@ -127,6 +127,51 @@ def fit() -> dict:
     return dict(before=m["now"], after=m["best"])
 
 
+def notes() -> dict | None:
+    """The single-note judge with the notes you said it got wrong: how many it still misses, and what it hears instead.
+    {n, right, heard: {octave | near | other | nothing: how many}, cents (how far off your notes are, when they agree)}"""
+    from .core import NOTE_NAMES
+    said, cents = [], []
+    for p in sorted((folder() / OTHER).glob("*.wav")):
+        m = re.fullmatch(r"([A-G]#?)(-?\d)", _chord(p.stem.rsplit("-", 1)[0]))
+        if not m:
+            continue                                  # two notes at once, or moved by a capo
+        want = NOTE_NAMES.index(m[1]) + 12 * (int(m[2]) + 1)
+        got = _heard_note(str(p), want)
+        if got is None:
+            said.append("nothing")
+            continue
+        res, midi = got
+        off = None if midi is None else midi - want
+        said.append("right" if res in ("ok", "octave") and (off is None or abs(off) < 1) else "octave" if off is not None and round(off) % 12 == 0
+                    else "near" if off is not None and abs(off) < 1.5 else "other" if off is not None else "nothing")
+        if off is not None and abs(off) < 1.5:
+            cents.append(100 * off)
+    if not said:
+        return None
+    lean = float(np.median(cents)) if len(cents) >= 3 else None
+    return dict(n=len(said), right=said.count("right"), heard={k: said.count(k) for k in ("octave", "near", "other", "nothing") if k in said},
+                cents=None if lean is None or abs(lean) < 15 else round(lean))
+
+
+@lru_cache(maxsize=2 * MAX_CLIPS)
+def _heard_note(path: str, want: int):
+    """(what the judge says of the clip's loudest stroke, the pitch it heard), or None."""
+    from .reference import load_note_sequence
+    from .session import LiveOptions, LiveSession
+
+    s = LiveSession(load_note_sequence([want]), LiveOptions(mode="wait", simulate=Path(path), fast=True, legato=False))
+    heard, judge = [], s.judge
+
+    def spy(ev, det):
+        r = judge(ev, det)
+        heard.append((det.db, r[0], det.midi))
+        return r
+    s.follower.judge = _Spy(judge, spy)
+    s.run()
+    return max(heard, key=lambda x: x[0])[1:] if heard else None
+
+
 def forget(gid: str | None = None) -> None:
     shutil.rmtree(folder(gid), ignore_errors=True)
 

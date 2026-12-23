@@ -171,6 +171,8 @@ class Reference:
     capo: int = 0                          # charts with a capo: tab and names are relative to it
     program: int | None = None             # the General MIDI instrument the file gives the track
     pedal: list[tuple[float, float]] = field(default_factory=list)   # when a MIDI file holds the sustain pedal
+    strum: str | None = None               # charts: the strumming pattern of a bar, "D.DU.UDU"
+    swing: float = 0.0                     # …and where the offbeat eighth sits (0.6 = at 60% of the beat)
     muted: list[Note] = field(default_factory=list)   # muted notes (x): drawn, never graded
 
     @property
