@@ -237,7 +237,7 @@ def pause_timer(now: float | None = None) -> None:
 # ---------------------------------------------------------------- automatic tracking
 def record_session(ctx: dict | None, report: dict, day: date | None = None) -> float:
     """Adds the playing time of a listening session to its category. Returns the seconds."""
-    if report.get("simulated"):
+    if report.get("simulated") or (ctx or {}).get("type") == "teach":
         return 0.0
     secs = float(report.get("summary", {}).get("played_s") or 0)
     if secs <= 0:

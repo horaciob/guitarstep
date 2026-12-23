@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, config, db, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck
+from .. import __version__, accounts, backup, catalog, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
@@ -99,6 +99,7 @@ class State:
         self.thread: threading.Thread | None = None
         self.section: dict | None = None
         self.ctx: dict | None = None     # what the session is for: practice, exercise, chord, drill
+        self.saved = None                # where the history keeps it (history.save)
         self.final: dict | None = None   # report + what was earned (once progress was recorded)
         self.tuner = None
         self.probe = None            # signal check: live input
@@ -306,6 +307,11 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             chords = list(body["drill"]["chords"])[:2]
             return RefOptions(chart=catalog.chart_alternating(chords, 60)), dict(
                 type="drill", chords=chords, mode="wait", seconds=int(body["drill"].get("seconds", 60)))
+        if body.get("teach"):                         # a strum recorded on purpose, to fit the judge to your guitar (ear.py)
+            asked, played = str(body["teach"].get("asked")), str(body["teach"].get("played"))
+            if catalog.get_chord(asked) is None or catalog.get_chord(played) is None:
+                fail(400, "bad_chord", "Unknown chord")
+            return RefOptions(chart=catalog.chart_from_chord(asked)), dict(type="teach", asked=asked, played=played, mode="wait")
         if body.get("chord"):
             return RefOptions(chart=catalog.chart_from_chord(body["chord"])), dict(
                 type="chord", chord=body["chord"], mode="wait")
@@ -551,6 +557,58 @@ def api_today_check(body: dict):
         fail(400, "bad_step", "Only steps that can't be detected can be ticked")
     progress.check_step(step, bool(body.get("done", True)))
     return routine.build()
+
+
+# ---------------------------------------------------------------- your guitars, and the judge fitted to each one
+@app.get("/api/guitars")
+def api_guitars():
+    return guitars.view()
+
+
+@app.post("/api/guitars")
+def api_guitar_add(body: dict):
+    return guitars.add(body.get("name"), body.get("kind"))
+
+
+@app.post("/api/guitars/{gid}/use")
+def api_guitar_use(gid: str):
+    if S.session and S.session.running:
+        fail(409, "busy", "A session is already running")
+    return guitars.choose(gid)
+
+
+@app.put("/api/guitars/{gid}")
+def api_guitar_rename(gid: str, body: dict):
+    return guitars.rename(gid, body.get("name"))
+
+
+@app.delete("/api/guitars/{gid}")
+def api_guitar_remove(gid: str):
+    return guitars.remove(gid)
+
+
+@app.get("/api/ear")
+def api_ear():
+    return ear.view()
+
+
+@app.get("/api/ear/measure")
+def api_ear_measure():
+    return ear.measure()
+
+
+@app.post("/api/ear/fit")
+def api_ear_fit():
+    return ear.fit()
+
+
+@app.post("/api/ear/reset")
+def api_ear_reset(body: dict):
+    """Back to the threshold everyone starts with; with `strums`, your recordings go too."""
+    guitars.set_chord_thr(None)
+    if body.get("strums"):
+        ear.forget()
+    return ear.view()
 
 
 # ---------------------------------------------------------------- instrument (tuning, handedness)
@@ -1242,6 +1300,7 @@ def live_start(body: dict):
             hum_hz=None if sim else a.get("hum_hz"),
             improv_key=ctx.get("key", "A"), improv_scale=ctx.get("scale", "minor_pentatonic"),
             # swing is felt, not measured: a swung chart gets a wider timing window
+            chord_thr=guitars.chord_thr(), one=ctx["type"] == "teach",
             timing_tol=0.09 if chart and (ropts.chart or {}).get("swing") else 0.06,
         )
         try:
@@ -1255,7 +1314,9 @@ def live_start(body: dict):
         spot = dict(track=body.get("track") or None, start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")), mode=mode)
         if ctx["type"] == "practice" and what and not opts.simulate:
             library.started(what, speed=speed, **spot)
-        S.session, S.ctx, S.final = sess, ctx, None
+        if ctx["type"] == "teach":
+            sess.opts.save_dir = None                 # only the strum is kept, not a take
+        S.session, S.ctx, S.final, S.saved = sess, ctx, None, None
         span = [time.time(), None]
         S.listened = [x for x in S.listened if x[1] is None or x[1] > span[0] - 600] + [span]
 
@@ -1263,9 +1324,11 @@ def live_start(body: dict):
             try:
                 rep = sess.run()
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
-                    history.save(rep, section)
+                    S.saved = history.save(rep, section)
                     if what:
                         library.finished(what, report=rep, **spot)
+                if ctx["type"] == "teach":
+                    rep["teach"] = _teach(sess, ctx)
                 rep["award"] = progress.on_session(ctx, rep)
                 if ctx["type"] == "fix" and not opts.simulate:
                     rep["fix"] = library.repaired(what, ctx["spot"], rep)
@@ -1289,6 +1352,36 @@ def live_start(body: dict):
             threading.Timer(ctx["seconds"] + 1.5, sess.stop).start()
     return dict(ok=True, session=sess.id, events=len(sess.events), context=ctx, stream=sess.remote,
                 grid_bpm=round(60 / ref.grid.beat_len(ref.notes[0].start), 1))
+
+
+def _teach(sess, ctx: dict) -> dict:
+    """Keeps the strum you were asked for: {kept, heard: ok | wrong | nothing}."""
+    if sess.judged_at is None:
+        return dict(kept=False, heard="nothing")
+    at = sess.judged_at + sess.opts.latency_ms / 1000
+    ear.keep(ctx["asked"], ctx["played"], ear.around(sess.rec.audio(), sess.sr, at), sess.sr)
+    return dict(kept=True, heard="ok" if sess.events[0].status == "ok" else "wrong")
+
+
+@app.post("/api/live/dispute")
+def live_dispute(body: dict):
+    """"I played it right": keeps the audio of one of the mistakes of the session that just ended, to fit the judge to
+    your guitar, and stops counting it among what to work on."""
+    sess, rep, i = S.session, S.final, _int(body.get("issue"))
+    issues = (rep or {}).get("issues") or []
+    if not sess or rep.get("simulated") or i is None or not 0 <= i < len(issues):
+        fail(404, "no_session", "That session isn't there any more")
+    it = issues[i]
+    if it["type"] not in ("wrong", "missed", "fixed") or it.get("at") is None:
+        fail(400, "nothing_heard", "There's no sound of that one")
+    if not it.get("disputed"):
+        clip = ear.around(sess.rec.audio(), sess.sr, it["at"])
+        plain = not sess.ref.capo and not sess.opts.transpose
+        ear.keep(it["label"] if plain else f"{it['label']}-moved", it["label"], clip, sess.sr)
+        it["disputed"] = True
+        if S.saved is not None:
+            history.dispute(S.saved, i)
+    return ear.view()
 
 
 @app.post("/api/live/hint")

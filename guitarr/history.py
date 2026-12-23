@@ -116,6 +116,33 @@ def load_sessions(sid: str, since: str | None = None) -> list[dict]:
     return out
 
 
+def dispute(saved: Path | int, issue: int) -> None:
+    """You say one of a session's mistakes was right: it stops counting among the bars and spots to work on (the score
+    stays as it was). `saved` is what save() returned."""
+    def fix(d):
+        it = d["issues"][issue]
+        if it.get("disputed"):
+            return
+        it["disputed"] = True
+        for b in d.get("bars") or []:
+            if b["bar"] == it["bar"] and b["errors"] > 0:
+                b["errors"] -= 1
+    if store.in_db():
+        from psycopg.types.json import Jsonb
+        with db.pool().connection() as conn:
+            row = conn.execute("SELECT data FROM practice_sessions WHERE id = %s AND user_id = %s FOR UPDATE", (saved, config.user_id())).fetchone()
+            if row:
+                fix(row["data"])
+                conn.execute("UPDATE practice_sessions SET data = %s WHERE id = %s AND user_id = %s", (Jsonb(row["data"]), saved, config.user_id()))
+        return
+    try:
+        d = json.loads(Path(saved).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    fix(d)
+    config.write_json(Path(saved), d)
+
+
 def songs() -> list[dict]:
     out = []
     for sid, n, last in _last_sessions():

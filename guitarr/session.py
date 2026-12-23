@@ -56,7 +56,9 @@ class LiveOptions:
     hold: float = 1.0                # bend mode: seconds to hold the target
     improv_key: str = "A"            # improv mode: the scale the notes are heard against
     improv_scale: str = "minor_pentatonic"
-    save_dir: Path = field(default_factory=lambda: config.TAKES_DIR)
+    chord_thr: float = 0.78          # how alike a strum and the chord must sound (measured for your guitar: ear.py)
+    one: bool = False                # stop after the first judged strum (recording strums on purpose)
+    save_dir: Path | None = field(default_factory=lambda: config.TAKES_DIR)
 
 
 TIMED = ("tempo", "improv")        # modes that play on the metronome
@@ -68,7 +70,7 @@ class LiveSession:
         self.id = uuid.uuid4().hex         # tells its messages from another session's
         self.ref, self.opts, self.grid = ref, opts, ref.grid
         self.events = group_events(ref.notes)
-        self.judge = Judge(opts.transpose, name_shift=-ref.capo)
+        self.judge = Judge(opts.transpose, opts.chord_thr, name_shift=-ref.capo)
         self.remote = src is not None
         if src is not None:
             self.src = src
@@ -112,6 +114,7 @@ class LiveSession:
         self.now = 0.0
         self.hum = None                    # built in run(), once the input's sample rate is known
         self.note_times: list[float] = []     # every detection, for the playing time
+        self.judged_at: float | None = None   # when the first judged note was played (input clock)
         self.running = False
         self.report: dict | None = None
         self.error: str | None = None
@@ -178,15 +181,20 @@ class LiveSession:
                         prev = d
                         if f.mode in TIMED and f.t0 is None:
                             f.start(d.t)  # no metronome: your first note sets the start
-                        self._say(f.on_detection(d), d.t, on_message)
+                        said = f.on_detection(d)
+                        if said and self.judged_at is None:
+                            self.judged_at = d.t
+                        self._say(said, d.t, on_message)
                     if f.mode == "bend":
                         for t, m in self._pitch_frames(lat):
                             self._say(f.on_pitch(t, m), t, on_message)
                     # on the last block all the audio has been analyzed
                     horizon = self.now - lat - (0 if ended else self.analysis_lag)
                     self._say(f.tick(horizon if not ended else self.now + 10), self.now, on_message)
-                    if f.done:
+                    if f.done and not self.opts.one:
                         ended = True
+                    if self.opts.one and self.judged_at is not None and self.now - self.judged_at > 1.7:
+                        ended = True           # with what rang after the strum
                 if on_update and (self.now - last_ui >= 0.05 or ended):
                     last_ui = self.now
                     on_update()
@@ -201,7 +209,7 @@ class LiveSession:
                 metro.stop()
             self.running = False
         saved = None
-        if not self.opts.simulate:
+        if not self.opts.simulate and self.opts.save_dir:
             saved = save_take(self.rec, self.opts.save_dir)
         if saved and self.use_click:
             # the clicks you heard, on the recording's clock (+ input latency: where your playing landed)
@@ -307,6 +315,9 @@ class LiveSession:
         for e in judged:
             bar, beat = grid.bar_of(e.time)
             base = dict(t=round(e.time, 3), bar=bar, beat=round(beat, 2), label=e.label(), beat_s=round(grid.beat_len(e.time), 3))
+            if e.heard or f.mode == "tempo":           # where it is in the recording, to keep it if you say it was right
+                at = e.heard[0] if e.heard else e.due + (e.dt or 0)
+                base["at"] = round(max(0.0, at + opts.latency_ms / 1000), 3)
             if status(e) in ("wrong", "missed"):
                 issues.append(dict(base, type=status(e), detail=e.detail, msg=f"{e.label()}: {describe(e.detail)}"))
             elif e.status == "fixed":

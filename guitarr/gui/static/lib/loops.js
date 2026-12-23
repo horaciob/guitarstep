@@ -34,8 +34,8 @@ export async function renderLoops(box, { ref, range, track, open }) {
     if (form) form.onsubmit = async ev => {
       ev.preventDefault();
       const err = $(".field-error", box);
-      try { list = await api("/api/loops", { json: { ref, name: form.name.value, start_bar: picked[0], end_bar: picked[1], track: track() } }); draw(); }
-      catch (e) { err.textContent = e.message; err.hidden = false; form.name.focus(); }
+      try { list = await api("/api/loops", { json: { ref, name: form.elements.name.value, start_bar: picked[0], end_bar: picked[1], track: track() } }); draw(); }
+      catch (e) { err.textContent = e.message; err.hidden = false; form.elements.name.focus(); }
     };
   };
   draw();

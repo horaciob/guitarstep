@@ -73,6 +73,8 @@ retakes them in both themes.
 - **Another key, or a capo**: move a chord chart up or down, and see on which fret a capo leaves the easiest chords while it sounds the same. Chords outside the dictionary (E♭, G♯m, C9…) get a shape of their own.
 - **Hands-free pedal**: a MIDI foot controller or a Bluetooth page-turner starts, repeats and changes the speed in Practice (Settings → Hands-free pedal).
 - **An app on your phone**: install it from the browser (it needs https, or the same computer); the screen stays on while you play.
+- **Your guitars**: an electric, an acoustic, a classical, each with its input, noise gate, sensitivity and tuning; change guitar in one click.
+- **Teach me your guitar**: it asks for 24 strums, some wrong on purpose, and finds how strict the chord judge has to be with yours. And when it gets one wrong, **"I played it right"** keeps that sound and stops counting it as something to work on.
 - **Course**: 20 levels, 107 lessons and 242 exercises, from open strings to the notes on the neck, barre chords, technique, fingerpicking, songs, intervals, scales, building chords, CAGED, harmony, arpeggios and reading notation. Every exercise is passed by playing it, and nothing is used before a lesson teaches it (a test checks the order). Each exercise has a short theory note (📖) that 🔊 reads aloud. The listener hears notes played together too: pinches in fingerpicking and double stops. Each level recap asks what the 📖 notes said (a sentence with a glossary word left out).
 - **Optional courses**: a heavy-metal course in 3 levels (12 lessons, 28 exercises): the chug and the gallop, pedal-point riffs, dark intervals, the scales of metal, sequences, tremolo picking, bends and harmonics, twin-guitar harmony and a full piece. Three more, 3 levels each: **flamenco** (14 lessons, 32 exercises: the Andalusian cadence, rasgueo, golpe and apagado, rumba, the harmony of the flamenco mode, por arriba and por medio, tangos, the Phrygian and Phrygian dominant scales, picado, falsetas, the 12-beat compás, alegrías, the palos and their compás, and a full piece), **rock** (9 lessons, 19 exercises: the boogie, power-chord riffs, accents and stops, pentatonic boxes, the blue note, classic licks and bends, call-and-response phrasing, double stops and a full song) and **tango** (9 lessons, 17 exercises: marcato, síncopa, minor-key harmony, milonga, bass lines and bordoneo, harmonic-minor melodies, the chan-chan ending and a full tango). Four intro levels too: **funk** (sixteenth-note strumming, small chords and stabs, single-note riffs), **bossa nova** (the thumb-and-syncopation rhythm, seventh chords, the ii–V–I, a full song), **country** (boom-chick, the major pentatonic and twangy hammer-ons, a song) and **fingerstyle** (an independent thumb, percussive slaps, an Am–F–C–G groove). None of them counts toward the main course.
 - **Styles**: ten optional courses (blues, jazz, rock, metal, funk, country, fingerstyle, tango, flamenco, bossa nova), in their own tab of the Course page. Each level is marked beginner, medium or hard.
@@ -446,7 +448,7 @@ To add a language, copy `en.json` to `<lang>.json`, translate it, and add the la
 
   A real guitar sounds different, so the thresholds may need adjusting once tested with real recordings. The design deliberately prefers missing a subtle error over flagging a correct chord.
 
-  **Measure it on your guitar**: record one strum per file in a folder per chord you were asked for, named after what you played (`G/ok-1.wav`, `G/A-1.wav`, `Am/A-1.wav`), then run `guitarr judge-check recordings/`. It reports false mistakes, wrong chords caught and major/minor swaps caught. Chords that share two notes (G and Em) can pass as right.
+  **Measure it on your guitar**: record one strum per file in a folder per chord you were asked for, named after what you played (`G/ok-1.wav`, `G/A-1.wav`, `Am/A-1.wav`), then run `guitarr judge-check recordings/`. Or let the app ask for the strums and adjust itself: Settings → *Teach me your guitar* (it keeps them in the same layout, in `~/.guitarr/strums/`). It reports false mistakes, wrong chords caught and major/minor swaps caught. Chords that share two notes (G and Em) can pass as right.
 - **Live timing** depends on the measured latency: run `guitarr calibrate` once per setup.
 - **Demucs** separation is slow and optional.
 - The **camera** needs a clear, front-facing view of the neck. Calibration is stored per browser.
@@ -462,6 +464,8 @@ a folder per user.
 | `config.toml` | Audio settings and per-song presets |
 | `progress.json` | XP, days practiced, lessons, exercises, mastered chords, drill records, pinned tutorials, events |
 | `charts/` | Your chord charts (`.txt`) |
+| `guitars.json` | Your guitars: input, gate, sensitivity, tuning and how strict the chord judge is |
+| `strums/` | Strums recorded to fit the judge to each guitar |
 | `songs.json` | Your titles, tags, saved loops and corrections to the tabs |
 | `songs/` | References uploaded from the web UI |
 | `takes/` | Recordings of your live sessions and uploaded takes (clean guitar); with the metronome on, `take-….click.json` beside a take keeps the clicks and tempo, mixed in when you listen back |

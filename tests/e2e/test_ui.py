@@ -572,7 +572,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "rig/gear", "rig/gear/guitar", "rig/gear/pedals", "rig/gear/cab", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
-                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "setup"]:
+                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "ear", "setup"]:
         page.goto(f"{server_url}/#/{route}")
         page.locator("h1:visible").first.wait_for()
         page.wait_for_timeout(500)
@@ -2051,7 +2051,7 @@ def test_the_app_opens_without_the_server_and_keeps_the_screen_on(page, server_u
     page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
     page.goto(server_url + "/#/home")
     page.evaluate("navigator.serviceWorker.ready.then(() => 1)")
-    page.wait_for_function("navigator.serviceWorker.controller")
+    page.wait_for_function("() => !!navigator.serviceWorker.controller")
     page.reload()
     expect(page.locator("#view h1")).to_be_visible()
     keep = "why => import('/static/lib/awake.js').then(m => m.keepAwake(why[0], why[1]))"
@@ -2063,3 +2063,66 @@ def test_the_app_opens_without_the_server_and_keeps_the_screen_on(page, server_u
     page.reload()
     expect(page.locator("#view")).to_contain_text("isn't answering")
     page.context.set_offline(False)
+
+
+def test_guitars_and_teaching_the_judge(app_page):
+    from guitarr import catalog, ear
+    from tests.test_learning import SR, synth_strums
+    onboarded(app_page)
+    go(app_page, "settings")
+    box = app_page.locator("#guitarsPanel")
+    for name, kind in (("Red", "electric"), ("Nylon", "classical")):
+        box.locator("#guitarAdd [name=name]").fill(name)
+        box.locator("#guitarAdd [name=kind]").select_option(kind)
+        box.locator("#guitarAdd button").click()
+        expect(box.locator("li", has_text=name)).to_contain_text("in use")
+    expect(app_page.locator("#sGateVal")).to_have_text("-48 dB")
+    box.locator("li", has_text="Red").locator("[data-use]").click()
+    expect(box.locator("li", has_text="Red")).to_contain_text("in use")
+    expect(app_page.locator("#sGateVal")).to_have_text("-50 dB")
+
+    def strum(played):
+        ch = catalog.chart_from_chord(played)
+        return synth_strums(dict(ch, bpm=60, bars=ch["bars"][:1], capo=0))
+    for a, p in [("G", "G"), ("Am", "Am"), ("E", "E"), ("D", "D"), ("C", "C"), ("A", "A"), ("G", "A"), ("Am", "A"), ("E", "A"), ("D", "Dm")]:
+        ear.keep(a, p, strum(p), SR)
+    # the microphone, played by the server: the strum you're asked for
+    app_page.route("**/api/live/start", lambda r: r.fulfill(json=dict(ok=True, session="s1")))
+    calls = []
+
+    def state(r):
+        calls.append(1)
+        if len(calls) == 1:
+            ear.keep("Em", "Em", strum("Em"), SR)
+        r.fulfill(json=dict(active=True, session="s1", report=dict(teach=dict(kept=len(calls) == 1, heard="ok"))))
+    app_page.route("**/api/live/state", state)
+    go(app_page, "ear")
+    expect(app_page.locator(".ear-ask h2")).to_have_text("Play Em")
+    app_page.locator("#earGo").click()
+    expect(app_page.locator(".ear-ask .field-error")).to_contain_text("didn't hear")          # the second time, silence
+    expect(app_page.locator(".ear-ask")).to_contain_text("Strum 10 of 24")
+    expect(app_page.locator("#view")).to_contain_text("7 of your 7 right chords pass")
+    app_page.locator("#earReset").click()
+    app_page.locator("#earYes").click()
+    expect(app_page.locator(".ear-ask")).to_contain_text("Strum 1 of 24")
+
+
+def test_a_guitar_needs_a_name(page, server_url):
+    """With the plain page: the browser logs the refused request."""
+    page.base = server_url
+    onboarded(page)
+    go(page, "settings")
+    page.locator("#guitarAdd button").click()
+    expect(page.locator("#guitarsPanel .field-error")).to_have_text("Give it a name.")
+
+
+def test_what_a_page_saves_while_closing_survives_the_service_worker(page, server_url):
+    page.goto(server_url + "/static/index.html")
+    page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
+    page.goto(server_url + "/#/home")
+    page.wait_for_function("() => !!navigator.serviceWorker.controller")
+    for k in range(5):
+        page.evaluate("""k => window.addEventListener("pagehide", () => fetch("/api/rig/current", { method: "PUT", keepalive: true,
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rig: { mark: k } }) }))""", k)
+        page.reload()
+        page.wait_for_function("async k => (await (await fetch('/api/rig')).json()).current?.mark === k", arg=k, timeout=3000)

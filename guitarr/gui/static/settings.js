@@ -7,6 +7,7 @@ import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./l
 import { browserInputs, chooseInput, chosenInput, isService, lastInputName, startCalibration } from "./lib/browser-input.js";
 import { $, api, esc, instrument, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
+import { renderGuitars } from "./lib/guitars.js";
 import { renderPedal, stopLearning } from "./lib/pedal.js";
 import { renderInstall } from "./lib/install.js";
 import { App, initTuner, loadTakes, stopTuner } from "./app.js";
@@ -117,6 +118,7 @@ async function loadSources() {
 }
 
 export async function loadSettings() {
+  renderGuitars($("#guitarsPanel"), async () => { await loadSettings(); initTuner(); window.dispatchEvent(new CustomEvent("guitarr:instrument")); });
   renderPedal($("#pedalPanel"));
   renderInstall($("#installPanel"));
   loadReminder();

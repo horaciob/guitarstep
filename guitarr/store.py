@@ -14,7 +14,7 @@ import tomllib
 from . import config, db
 
 FILES = dict(config="config.toml", progress="progress.json", plan="plan.json", rig="rig.json",
-             setlists="setlists.json", songs="songs.json")
+             setlists="setlists.json", songs="songs.json", guitars="guitars.json")
 
 
 # the connection holding a document's lock (Lock), by document name: reads and writes inside go through it

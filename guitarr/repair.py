@@ -39,7 +39,7 @@ def spots(ref: str, limit: int = 5) -> list[dict]:
             for b in s.get("bars") or []:
                 (clean.discard if b["errors"] else clean.add)(b["bar"])
             for it in s.get("issues") or []:
-                if it["type"] not in MISTAKES:
+                if it["type"] not in MISTAKES or it.get("disputed"):
                     continue
                 x = seen.setdefault(round(it["t"], 2), dict(t=it["t"], bar=it["bar"], beat=it["beat"], label=it["label"], times=0))
                 x["times"] += 1

@@ -1065,8 +1065,8 @@ function renderReport(r) {
     }
   }
   if (r.issues && r.issues.length) {
-    html += `<h3>${esc(t("report.details", { n: r.issues.length }))}</h3><table class="issues">` + r.issues.map(it =>
-      `<tr class="t-${it.type}" data-t="${it.t}"><td class="ico">${ICON[it.type] || "·"}</td><td class="muted mono" style="white-space:nowrap">${esc(t("report.where", { bar: it.bar, beat: it.beat.toFixed(2) }))}</td><td>${esc(issueText(it))}</td></tr>`).join("") + `</table>`;
+    html += `<h3>${esc(t("report.details", { n: r.issues.length }))}</h3>${live && !r.simulated ? `<p class="muted small">${esc(t("ear.dispute_hint"))}</p>` : ""}<table class="issues">` + r.issues.map((it, i) =>
+      `<tr class="t-${it.type}" data-t="${it.t}"><td class="ico">${ICON[it.type] || "·"}</td><td class="muted mono" style="white-space:nowrap">${esc(t("report.where", { bar: it.bar, beat: it.beat.toFixed(2) }))}</td><td>${esc(issueText(it))}</td>${live && !r.simulated ? `<td>${it.disputed ? `<small>${esc(t("ear.disputed"))}</small>` : it.at != null && it.type !== "timing" ? `<button type="button" class="btn small ghost" data-dispute="${i}">${esc(t("ear.dispute"))}</button>` : ""}</td>` : ""}</tr>`).join("") + `</table>`;
   } else html += `<p style="color:var(--gl-ok);font-weight:600;margin-top:14px">${esc(t("report.no_mistakes"))}</p>`;
   if (r.take && r.kind === "live") {
     const name = r.take.split("/").pop(), song = !refOf(r).startsWith("chart:");      // a take is analyzed against a song
@@ -1101,6 +1101,12 @@ function refOf(r) {
 }
 
 function bindReport(el, r) {
+  $$("[data-dispute]", el).forEach(b => b.onclick = async () => {
+    try {
+      const v = await api("/api/live/dispute", { json: { issue: +b.dataset.dispute } });
+      b.outerHTML = `<small role="status">✓ ${esc(t("ear.dispute_kept", { count: v.right + v.other }))}</small>`;
+    } catch (e) { toast(e.message); }
+  });
   bindTakePlayers(el);
   const p = $("[data-practice]", el);
   if (p) p.onclick = () => {

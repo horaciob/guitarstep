@@ -1652,3 +1652,6 @@ body.is-live .band { display: none; }
 .gl .spots h2, .gl .spots p { margin: 0 0 4px; } .gl .fix-on { margin: 10px 16px; } .gl .bar-player { margin: 12px 0; align-items: center; }
 .gl .capo-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; } .gl .capo-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .gl .pedal-map { width: 100%; border-collapse: collapse; margin: 6px 0; } .gl .pedal-map th { text-align: left; font-weight: 500; } .gl .pedal-map td, .gl .pedal-map th { padding: 5px 6px 5px 0; } .gl .pedal-map td:last-child { text-align: right; white-space: nowrap; }
+.gl .guitar-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; } .gl .guitar-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.gl #guitarAdd input, .gl [data-rename] input { background: var(--gl-panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); }
+.gl .ear-chord { display: flex; gap: 20px; align-items: center; min-height: 160px; } .gl .ear-chord h2 { font-size: 26px; margin: 0 0 6px; }

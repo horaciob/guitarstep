@@ -455,7 +455,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
     s = report.get("summary", {})
     score = s.get("score")
     kind = (ctx or {}).get("type")
-    if report.get("simulated") and kind in (None, "practice"):
+    if kind == "teach" or report.get("simulated") and kind in (None, "practice"):
         return dict(xp=0, progress=view())
     with _lock:
         d = _read()
