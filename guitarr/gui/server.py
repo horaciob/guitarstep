@@ -159,7 +159,7 @@ class SignedInOnly:
             return
         path = scope.get("path", "")
         user = await asyncio.to_thread(accounts.user_for, common.session_cookie(scope))
-        if user is None and not (path in ("/", "/api/status", "/api/health", "/api/metrics") or path.startswith(PUBLIC_PATHS)):
+        if user is None and not (path in ("/", "/sw.js", "/api/status", "/api/health", "/api/metrics") or path.startswith(PUBLIC_PATHS)):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
                 return
@@ -365,6 +365,12 @@ def index(request: Request):
     if service() and not request.scope.get("state", {}).get("user"):
         return FileResponse(STATIC / "signin.html")
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/sw.js")
+def service_worker():
+    """From the root, so it covers the whole app (see static/sw.js)."""
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 from .service_api import router as _service_routes   # noqa: E402  (signing in, classes, admin, jobs)

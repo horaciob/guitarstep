@@ -29,7 +29,7 @@ export async function api(path, opts = {}) {
     o.body = JSON.stringify(o.json);
     delete o.json;
   }
-  const r = await fetch(path, o);
+  const r = await fetch(path, o).catch(e => { throw e.name === "AbortError" ? e : new Error(t("errors.offline")); });
   let data = null;
   try { data = await r.json(); } catch { /* no body */ }
   if (r.status === 202 && data && data.job) {        // slow work in a job (web service): wait for it

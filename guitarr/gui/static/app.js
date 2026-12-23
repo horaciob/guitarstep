@@ -11,6 +11,8 @@ import { drawLane, laneAt, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
 import { barPlayerHtml, bindBarPlayer, stopBarPlayer } from "./lib/bar-player.js";
+import { keepAwake } from "./lib/awake.js";
+import { initPedal } from "./lib/pedal.js";
 import { renderLoops } from "./lib/loops.js";
 import { renderSpots } from "./lib/spots.js";
 import { resumeHtml } from "./lib/resume.js";
@@ -511,6 +513,7 @@ function connectLive() {
 
 function setLive(on) {
   App.live = on;
+  keepAwake("practice", on);
   const b = $("#pStartBtn");
   b.textContent = on ? t("practice.stop") : t("practice.start");
   b.className = "btn big " + (on ? "danger" : "primary");
@@ -522,7 +525,8 @@ function setLive(on) {
   $("#devicePill").classList.toggle("live", on);
 }
 
-$("#pStartBtn").addEventListener("click", async () => {
+$("#pStartBtn").addEventListener("click", startStop);
+async function startStop() {
   if (starting) return;
   stopHearing();
   stopBarPlayer();
@@ -552,7 +556,25 @@ $("#pStartBtn").addEventListener("click", async () => {
     early.filter(m => m.session === App.session).forEach(m => ws.onmessage({ data: JSON.stringify(m) }));
   } catch (e) { toast(e.message); setLive(false); }
   finally { starting = false; }
-});
+}
+
+/** Your foot pedal (lib/pedal.js). A change of speed while you play starts over at the new one. */
+async function pedal(action) {
+  if ($("#view-practice").hidden || starting) return;
+  if (action === "toggle") return startStop();
+  if (action === "listen") return App.live ? undefined : $("#pListen").click();
+  const live = App.live;
+  if (live) await startStop();
+  if (action !== "restart") {
+    const s = $("#pSpeed");
+    if (App.mode !== "tempo") setMode("tempo");
+    s.value = +s.value + (action === "faster" ? 5 : -5);
+    s.dispatchEvent(new Event("input"));
+    toast(t("practice.speed") + `: ${s.value}%`, true);
+  }
+  if (live || action === "restart") await startStop();
+}
+initPedal(pedal);
 
 // Space toggles practice, Esc stops it (ignored while typing in a field).
 document.addEventListener("keydown", e => {
@@ -859,6 +881,7 @@ function toggleBand() { band.playing || bandLoading ? pauseBand() : playBand(); 
 function pauseBand() {
   cancelAnimationFrame(bandRaf);
   band.pause();
+  keepAwake("band", false);
   bandLoading = false;
   place($("#band"), band);
   drawTab();
@@ -874,6 +897,7 @@ async function playBand() {
   catch (e) { if (b === band) { pauseBand(); toast(e.code === "band_insecure" ? t("band.insecure") : t("band.failed", { error: e.message })); } return; }
   if (!ok || b !== band) return;
   bandLoading = false;
+  keepAwake("band", true);
   const tick = () => {
     if ($("#view-practice").hidden) return pauseBand();              // you went to another page
     const [lo, hi] = bandRange();

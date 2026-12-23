@@ -9,6 +9,7 @@ applyDom();
 if (await fetch("/api/status").then(r => r.json()).then(s => s.service, () => false)) {
   await import("./lib/private-songs.js").then(m => m.handOver()).catch(() => {});
 }
+import("./lib/install.js");
 const { LISTENER_ROUTES, showListenerView, hideListenerViews } = await import("./app.js");
 const { $, $$, api, esc, isOnboarded, loadInstrument, toast } = await import("./lib/ui.js");
 await loadInstrument();

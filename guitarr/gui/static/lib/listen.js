@@ -1,6 +1,7 @@
 // "Listen to me": asks the backend to listen to the guitar for a task (chord, exercise,
 // chord-change minute…) and reports the state until the report with the earned XP arrives.
 import { api, progressChanged } from "./ui.js";
+import { keepAwake } from "./awake.js";
 import { startLive } from "./browser-input.js";
 import { t } from "./i18n.js";
 
@@ -44,5 +45,7 @@ export function listen(payload, { onState, onMessage, timeoutS = 0 } = {}) {
       }
     }
   })();
+  keepAwake("listen", true);
+  done.catch(() => {}).finally(() => keepAwake("listen", false));
   return { done, stop };
 }

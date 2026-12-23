@@ -2008,3 +2008,58 @@ def test_a_chart_in_another_key_and_with_a_capo(app_page):
     expect(txt).to_have_value(re.compile("capo: 3\n"))
     expect(txt).to_have_value(re.compile("D \\| G \\| A \\| Em"))
     expect(app_page.locator("#capoList")).to_contain_text("easiest chords")
+
+
+def test_a_foot_pedal_runs_practice(app_page):
+    """A MIDI pedal and a page-turner, learned in Settings; a held pedal counts once."""
+    app_page.add_init_script("""
+      const input = { name: "Foot", onmidimessage: null };
+      window.fakeMidi = (...d) => input.onmidimessage({ data: d });
+      navigator.requestMIDIAccess = async () => ({ inputs: new Map([["1", input]]) });""")
+    onboarded(app_page)
+    go(app_page, "settings")
+    panel = app_page.locator("#pedalPanel")
+    panel.locator("#pedalMidi").click()
+    expect(panel).to_contain_text("Foot")
+    panel.locator("[data-learn=slower]").click()
+    app_page.evaluate("fakeMidi(0xB0, 64, 127)")
+    expect(panel.locator("kbd")).to_have_text("control 64")
+    panel.locator("[data-learn=faster]").click()
+    app_page.keyboard.press("PageDown")
+    expect(panel.locator("kbd")).to_have_text(["control 64", "PageDown"])
+    panel.locator("[data-learn=toggle]").click()
+    app_page.keyboard.press("Escape")
+    expect(panel.locator("kbd")).to_have_count(2)
+    _gp_song()
+    app_page.reload()                                          # remembered, and connected again on its own
+    go(app_page, "practice")
+    expect(app_page.locator("#nowWhere")).to_contain_text("6 notes")
+    app_page.evaluate("fakeMidi(0xB0, 64, 0); fakeMidi(0xB0, 64, 100); fakeMidi(0xB0, 64, 127)")
+    expect(app_page.locator("#pSpeedVal")).to_have_text("95%")
+    app_page.evaluate("fakeMidi(0xB0, 64, 0); fakeMidi(0xB0, 64, 100)")
+    expect(app_page.locator("#pSpeedVal")).to_have_text("90%")
+    app_page.locator("h1:visible").click()
+    app_page.keyboard.press("PageDown")
+    expect(app_page.locator("#pSpeedVal")).to_have_text("95%")
+
+
+def test_the_app_opens_without_the_server_and_keeps_the_screen_on(page, server_url):
+    page.add_init_script("""
+      window.locks = 0;
+      Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { window.locks++; const l = new EventTarget(); l.release = async () => { window.locks--; }; return l; } } });""")
+    page.goto(server_url + "/static/index.html")
+    page.evaluate("localStorage.setItem('guitarr.onboarded', '1')")
+    page.goto(server_url + "/#/home")
+    page.evaluate("navigator.serviceWorker.ready.then(() => 1)")
+    page.wait_for_function("navigator.serviceWorker.controller")
+    page.reload()
+    expect(page.locator("#view h1")).to_be_visible()
+    keep = "why => import('/static/lib/awake.js').then(m => m.keepAwake(why[0], why[1]))"
+    page.evaluate(keep, ["a", True]); page.evaluate(keep, ["b", True]); page.evaluate(keep, ["a", False])
+    page.wait_for_function("window.locks === 1")
+    page.evaluate(keep, ["b", False])
+    page.wait_for_function("window.locks === 0")
+    page.context.set_offline(True)
+    page.reload()
+    expect(page.locator("#view")).to_contain_text("isn't answering")
+    page.context.set_offline(False)

@@ -1,5 +1,6 @@
 // Stage mode: one song at a time on the whole screen, big chords, auto-scroll at ten speeds, a click at the
 // song's tempo and what comes next. Arrows, PageUp/PageDown (most foot pedals send these) change song.
+import { keepAwake } from "../lib/awake.js";
 import { t, tc } from "../lib/i18n.js";
 import { $, api, audioCtx, click, esc } from "../lib/ui.js";
 import { barsHtml, strumHtml } from "./charts.js";
@@ -12,6 +13,7 @@ const loadSize = () => { try { return +localStorage.getItem(SIZE_KEY) || 1; } ca
 const saveSize = v => { try { localStorage.setItem(SIZE_KEY, String(v)); } catch { /* a convenience only */ } };
 
 export async function mount(el, { params = {} }) {
+  keepAwake("stage", true);
   root = el;
   let items = [], listName = "";
   if (params.setlist) {
@@ -134,7 +136,7 @@ export async function mount(el, { params = {} }) {
 function stopScroll() { cancelAnimationFrame(scroller); scroller = 0; }
 function stopClick() { clearInterval(metro); metro = null; }
 
-export function unmount() {
+export function unmount() { keepAwake("stage", false);
   stopScroll(); stopClick();
   if (keys) document.removeEventListener("keydown", keys);
   keys = null; root = null;

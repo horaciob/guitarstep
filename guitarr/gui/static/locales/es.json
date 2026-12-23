@@ -226,7 +226,8 @@
    "too_many_edits": "Son demasiadas correcciones para una canción.",
    "empty_name": "Ponele un nombre.",
    "duplicate_name": "Ya hay uno con ese nombre.",
-   "bad_semitones": "Movelo entre 1 y 11 semitonos."
+   "bad_semitones": "Movelo entre 1 y 11 semitonos.",
+   "offline": "guitarr no contesta. Fijate que esté funcionando y que tengas conexión."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -3992,6 +3993,31 @@
    "both": "Los dos",
    "now_mine": "Vos…",
    "now_right": "Cómo va…"
+  },
+  "pedal": {
+   "title": "Pedal manos libres",
+   "hint": "Empezá, repetí y cambiá la velocidad con el pie en Practicar. Funciona con una pedalera MIDI y con un pedal Bluetooth para pasar páginas.",
+   "a_toggle": "Empezar y parar",
+   "a_restart": "Desde el principio",
+   "a_slower": "5% más lento",
+   "a_faster": "5% más rápido",
+   "a_listen": "Escuchar cómo va",
+   "choose": "Elegir",
+   "choose_for": "Elegir el pedal para: {{action}}",
+   "clear_for": "Quitar el pedal de: {{action}}",
+   "press": "Pisá el pedal… (Esc para cancelar)",
+   "in_cc": "control {{n}}",
+   "in_note": "nota {{n}}",
+   "in_pc": "programa {{n}}"
+  },
+  "install": {
+   "title": "guitarr como app",
+   "hint": "Con su propio ícono y su ventana. La pantalla queda prendida mientras tocás.",
+   "go": "Instalar",
+   "done": "Estás usando la app instalada.",
+   "menu": "En el menú del navegador, elegí “Instalar” o “Agregar a la pantalla de inicio”.",
+   "apple": "En Safari, tocá Compartir y después “Agregar a inicio”.",
+   "insecure": "Para instalarla en este dispositivo, abrí guitarr con https."
   }
  },
  "content": {

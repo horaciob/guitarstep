@@ -7,6 +7,8 @@ import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./l
 import { browserInputs, chooseInput, chosenInput, isService, lastInputName, startCalibration } from "./lib/browser-input.js";
 import { $, api, esc, instrument, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
+import { renderPedal, stopLearning } from "./lib/pedal.js";
+import { renderInstall } from "./lib/install.js";
 import { App, initTuner, loadTakes, stopTuner } from "./app.js";
 
 // ------------------------------------------------------------------ settings
@@ -115,6 +117,8 @@ async function loadSources() {
 }
 
 export async function loadSettings() {
+  renderPedal($("#pedalPanel"));
+  renderInstall($("#installPanel"));
   loadReminder();
   loadTakesUsage();
   loadInstrumentPanel();
@@ -229,6 +233,7 @@ function startTest() {
   });
 }
 export function stopTest() {
+  stopLearning();
   if (Settings.test) { Settings.test.close(); Settings.test = null; }
   $("#sTest").textContent = t("settings.test_start");
   setMeter($("#sMeter"), -120);

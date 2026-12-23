@@ -226,7 +226,8 @@
    "too_many_edits": "That's too many corrections for one song.",
    "empty_name": "Give it a name.",
    "duplicate_name": "There's already one with that name.",
-   "bad_semitones": "Move it between 1 and 11 semitones."
+   "bad_semitones": "Move it between 1 and 11 semitones.",
+   "offline": "guitarr isn't answering. Check that it's running and that you're connected."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -3992,6 +3993,31 @@
    "both": "Both",
    "now_mine": "You…",
    "now_right": "How it goes…"
+  },
+  "pedal": {
+   "title": "Hands-free pedal",
+   "hint": "Start, repeat and change the speed with your foot in Practice. It works with a MIDI foot controller and with a Bluetooth page-turner pedal.",
+   "a_toggle": "Start and stop",
+   "a_restart": "From the top",
+   "a_slower": "5% slower",
+   "a_faster": "5% faster",
+   "a_listen": "Hear how it goes",
+   "choose": "Choose",
+   "choose_for": "Choose the pedal for: {{action}}",
+   "clear_for": "Remove the pedal from: {{action}}",
+   "press": "Press the pedal… (Esc to cancel)",
+   "in_cc": "control {{n}}",
+   "in_note": "note {{n}}",
+   "in_pc": "program {{n}}"
+  },
+  "install": {
+   "title": "guitarr as an app",
+   "hint": "With its own icon and window. The screen stays on while you play.",
+   "go": "Install",
+   "done": "You're using the installed app.",
+   "menu": "In your browser's menu, choose “Install” or “Add to Home screen”.",
+   "apple": "In Safari, press Share and then “Add to Home Screen”.",
+   "insecure": "To install it on this device, open guitarr with https."
   }
  },
  "content": {}
