@@ -129,3 +129,11 @@ def test_a_guitar_pro_file_is_a_band_too(tmp_path):
     plain, nylon = band.whole_midi(p), band.whole_midi(p, 0, "classical")
     programs = lambda b: {m.program for tr in mido.MidiFile(file=io.BytesIO(b)).tracks for m in tr if m.type == "program_change" and m.channel != 9}
     assert programs(plain) == {29} and programs(nylon) == {24}
+
+
+def test_the_rest_of_the_band_at_the_speed_you_played(tmp_path):
+    path = _save(tmp_path / "x.mid", _track("Lead", 0, 30, [64]), _track("Low", 1, 33, [38, 40]))
+    lead = band.describe(path)["tracks"][0]["index"]
+    whole, rest = (pretty_midi.PrettyMIDI(io.BytesIO(band.whole_midi(path, without=w, speed=s))) for w, s in ((None, 1), (lead, 0.5)))
+    at, slow = ({n.pitch: n.start for i in m.instruments for n in i.notes} for m in (whole, rest))
+    assert set(at) == {38, 40, 64} and slow == pytest.approx({q: 2 * at[q] for q in (38, 40)}, abs=0.002)

@@ -10,6 +10,7 @@ import { barAt, instrumentName, marks, place, renderBand } from "./lib/band-pane
 import { drawLane, laneAt, laneLayout } from "./lib/tablane.js";
 import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./lib/take.js";
 import { toneSuggestion } from "./lib/tone.js";
+import { bindMix, mixHtml } from "./lib/mixdown.js";
 import { barPlayerHtml, bindBarPlayer, stopBarPlayer } from "./lib/bar-player.js";
 import { keepAwake } from "./lib/awake.js";
 import { initPedal } from "./lib/pedal.js";
@@ -680,6 +681,7 @@ function onReport(r) {
   el.innerHTML = renderReport(r);
   bindReport(el, r);
   bindBarPlayer(el, r, rightBar);
+  bindMix(el, r, band);
   showSpots();
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   const head = el.querySelector("h2");            // the session ended: keyboard and screen reader land on its report
@@ -1083,7 +1085,7 @@ function liveVerdict(r, worst, a, z) {
     const x = r.fix;
     return `<div class="verdict v-${x.done ? "great" : "close"}"><div class="v-score"><b>${x.best_speed ? `${Math.round(100 * x.best_speed)}%` : "—"}</b><small class="muted">${esc(t("spots.best"))}</small></div>
       <div><h2>${esc(t(x.done ? "spots.v_done" : x.record ? "spots.v_record" : "spots.v_more"))}</h2><p>${esc(t(x.done ? "spots.next_done" : "spots.next_more"))}</p>
-      <div class="row left wrap">${x.done ? "" : `<button class="btn primary" data-again>${esc(t("report.again"))}</button>`}<button class="btn${x.done ? " primary" : ""}" data-fix-off>${esc(t("spots.off"))}</button></div></div></div>${barPlayerHtml(r)}`;
+      <div class="row left wrap">${x.done ? "" : `<button class="btn primary" data-again>${esc(t("report.again"))}</button>`}<button class="btn${x.done ? " primary" : ""}" data-fix-off>${esc(t("spots.off"))}</button></div></div></div>${barPlayerHtml(r)}${mixHtml(r, band)}`;
   }
   const level = score == null ? "slow" : score >= 85 ? "great" : score >= 60 ? "close" : "slow";
   const tip = worst.length ? t(a === z ? "report.next_bar" : "report.next_bars", { from: a, to: z })
@@ -1093,7 +1095,7 @@ function liveVerdict(r, worst, a, z) {
     <div><h2>${esc(t(`report.v_${level}`))}</h2><p>${esc(tip)}</p>
       <div class="row left wrap">${worst.length ? `<button class="btn primary" data-practice="${a}-${z}">${esc(t(a === z ? "report.do_bar" : "report.do_bars", { from: a, to: z }))}</button>` : ""}
         ${!worst.length && r.mode === "wait" ? `<button class="btn primary" data-to-tempo>${esc(t("report.do_tempo"))}</button>` : ""}
-        <button class="btn" data-again>${esc(t("report.again"))}</button></div></div></div>${barPlayerHtml(r)}`;
+        <button class="btn" data-again>${esc(t("report.again"))}</button></div></div></div>${barPlayerHtml(r)}${mixHtml(r, band)}`;
 }
 
 function refOf(r) {

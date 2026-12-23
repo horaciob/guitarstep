@@ -4076,6 +4076,17 @@
    "rename": "Cambiar nombre",
    "remove": "Quitar {{name}}",
    "remove_ask": "¿La quito, con sus ajustes?"
+  },
+  "sheet": {
+   "open": "Imprimir o PDF",
+   "bars": "Compases {{from}} a {{to}}",
+   "none": "Acá no hay nada para imprimir"
+  },
+  "mix": {
+   "make": "⬇ Mi toma con la banda",
+   "making": "Mezclando… tarda unos segundos",
+   "download": "Descargarla (WAV)",
+   "file": "mi toma con la banda"
   }
  },
  "content": {

@@ -40,7 +40,7 @@ export function laneLayout(pv, events) {
 }
 
 /** A fret with how it's played, as written tab does: h7 (hammer-on), p5 (pull-off), /9 \\5 (slides), 7b (bend), 7~ (vibrato), <12> (harmonic). */
-function fretText(fret, marks = []) {
+export function fretText(fret, marks = []) {
   const has = m => marks.includes(m), before = marks.find(m => "hp/\\".includes(m)) || "";
   const core = has("harm") ? `<${fret}>` : fret;
   return `${before}${core}${has("b") ? "b" : ""}${has("tr") ? "tr" : ""}${has("~") ? "~" : ""}`;

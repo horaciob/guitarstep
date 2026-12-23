@@ -1081,14 +1081,15 @@ def song_band(name: str):
 
 
 @app.get("/api/songs/{name}/band.mid")
-def song_band_midi(name: str, track: int | None = None, sound: str | None = None):
-    """The song with one channel per instrument, for the page to play; `sound` changes what `track` sounds like."""
+def song_band_midi(name: str, track: int | None = None, sound: str | None = None, without: int | None = None, speed: float = 1.0):
+    """The song with one channel per instrument, for the page to play; `sound` changes what `track` sounds like, and
+    `without` and `speed` are for mixing a take with the rest."""
     from fastapi.responses import Response
 
     from .. import band
 
     try:
-        return Response(band.whole_midi(_band_song(name), track, sound), media_type="audio/midi")
+        return Response(band.whole_midi(_band_song(name), track, sound, without, min(2.0, max(0.25, speed))), media_type="audio/midi")
     except ReferenceError as e:
         fail(400, "reference", str(e))
 

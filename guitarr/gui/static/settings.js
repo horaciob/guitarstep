@@ -117,8 +117,9 @@ async function loadSources() {
       <td><span class="how-chip src-${r[k].source}">${esc(t(`sources.${r[k].source}`, { env: r[k].env || "" }))}</span></td></tr>`).join("")}</tbody></table>`;
 }
 
-export async function loadSettings() {
-  renderGuitars($("#guitarsPanel"), async () => { await loadSettings(); initTuner(); window.dispatchEvent(new CustomEvent("guitarr:instrument")); });
+/** `guitars: false` leaves that panel alone: it draws itself after a change, and you may be typing in it. */
+export async function loadSettings({ guitars = true } = {}) {
+  if (guitars) renderGuitars($("#guitarsPanel"), async () => { await loadSettings({ guitars: false }); initTuner(); window.dispatchEvent(new CustomEvent("guitarr:instrument")); });
   renderPedal($("#pedalPanel"));
   renderInstall($("#installPanel"));
   loadReminder();

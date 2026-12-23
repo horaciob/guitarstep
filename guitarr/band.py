@@ -184,8 +184,9 @@ def _describe(path: Path, numbers: dict | None) -> dict:
     return dict(duration=round(end, 2), boost=_boost(mid, lines), tracks=tracks, bars=[round(grid.bar_time(b), 3) for b in range(1, last + 2)])
 
 
-def whole_midi(path: Path, track: int | None = None, sound: str | None = None) -> bytes:
-    """The song rewritten with one channel per instrument. `sound` (one of SOUNDS) changes what instrument `track` plays."""
+def whole_midi(path: Path, track: int | None = None, sound: str | None = None, without: int | None = None, speed: float = 1.0) -> bytes:
+    """The song rewritten with one channel per instrument. `sound` (one of SOUNDS) changes what instrument `track` plays;
+    `without` leaves one out and `speed` changes the tempo (to mix your take with the rest)."""
     with _as_midi(path) as (midi, numbers):
         mid, lines, rows = _load_song(midi, numbers)
     swap = SOUNDS.get(sound or "") if track is not None else None
@@ -197,7 +198,12 @@ def whole_midi(path: Path, track: int | None = None, sound: str | None = None) -
     for ln in lines:
         of_track.setdefault((ln.track, ln.channel), []).append(ln)
         of_channel.setdefault(ln.channel, []).append(ln)
+    if without is not None:
+        out_of = {id(ln) for r in rows if r["index"] == without for ln in r["lines"]}
+        lines = [ln for ln in lines if id(ln) not in out_of]
     end, order = 0, 0
+    if speed != 1:
+        head.append((0, -1, mido.MetaMessage("set_tempo", tempo=round(500_000 / speed))))      # what a file that says nothing plays at
     for k, tr in enumerate(mid.tracks):
         at = 0
         for m in tr:
@@ -205,14 +211,14 @@ def whole_midi(path: Path, track: int | None = None, sound: str | None = None) -
             order += 1
             end = max(end, at)
             if m.type in ("set_tempo", "time_signature", "key_signature", "sysex"):
-                head.append((at, order, m))
+                head.append((at, order, m.copy(tempo=min(0xFFFFFF, round(m.tempo / speed))) if m.type == "set_tempo" else m))
             elif not m.is_meta and hasattr(m, "channel") and m.type not in ("note_on", "note_off"):
                 for ln in of_track.get((k, m.channel)) or of_channel.get(m.channel, []):     # set up from another track
                     if m.type == "program_change" and (id(ln) in swapped or m.program != ln.program):
                         continue                                  # each line keeps its own instrument
                     if m.type == "control_change" and id(ln) in swapped and m.control in (0, 32, *swap[1]):
                         continue                                  # its bank and the shape of the new sound
-                    parts[id(ln)].append((at, order, m.copy(channel=ln.out % PORT, time=0)))
+                    parts.get(id(ln), []).append((at, order, m.copy(channel=ln.out % PORT, time=0)))
     out = mido.MidiFile(type=1, ticks_per_beat=mid.ticks_per_beat)
     out.tracks.append(_track(head, end))
     for ln in lines:

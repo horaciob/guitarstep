@@ -26,6 +26,7 @@ export async function mount(el, { segs }) {
     </div>
     <div class="row left wrap">
       <a class="btn primary" href="${esc(practice)}">${esc(t("charts.play"))}</a>
+      <a class="btn" href="#/sheet/song/${encodeURIComponent(name)}">${esc(t("sheet.open"))}</a>
       ${lists.length ? `<label class="field-inline small">${esc(t("setlists.add_to"))}
         <select id="addTo"><option value="">—</option>${lists.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label>`
         : `<a class="btn ghost" href="#/setlists">${esc(t("setlists.create_first"))}</a>`}

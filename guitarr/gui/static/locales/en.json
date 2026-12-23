@@ -4076,6 +4076,17 @@
    "rename": "Rename",
    "remove": "Remove {{name}}",
    "remove_ask": "Remove it, with its settings?"
+  },
+  "sheet": {
+   "open": "Print or PDF",
+   "bars": "Bars {{from}} to {{to}}",
+   "none": "There's nothing to print here"
+  },
+  "mix": {
+   "make": "⬇ My take with the band",
+   "making": "Mixing… it takes a few seconds",
+   "download": "Download it (WAV)",
+   "file": "my take with the band"
   }
  },
  "content": {}

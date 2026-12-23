@@ -572,7 +572,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "rig/gear", "rig/gear/guitar", "rig/gear/pedals", "rig/gear/cab", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
-                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "ear", "setup"]:
+                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "ear", "sheet/chart/06-blues-in-a", "setup"]:
         page.goto(f"{server_url}/#/{route}")
         page.locator("h1:visible").first.wait_for()
         page.wait_for_timeout(500)
@@ -2076,6 +2076,9 @@ def test_guitars_and_teaching_the_judge(app_page):
         box.locator("#guitarAdd [name=kind]").select_option(kind)
         box.locator("#guitarAdd button").click()
         expect(box.locator("li", has_text=name)).to_contain_text("in use")
+    box.locator("#guitarAdd [name=name]").fill("Half a na")                 # nothing draws over what you're typing
+    app_page.wait_for_timeout(400)
+    expect(box.locator("#guitarAdd [name=name]")).to_have_value("Half a na")
     expect(app_page.locator("#sGateVal")).to_have_text("-48 dB")
     box.locator("li", has_text="Red").locator("[data-use]").click()
     expect(box.locator("li", has_text="Red")).to_contain_text("in use")
@@ -2126,3 +2129,67 @@ def test_what_a_page_saves_while_closing_survives_the_service_worker(page, serve
           headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rig: { mark: k } }) }))""", k)
         page.reload()
         page.wait_for_function("async k => (await (await fetch('/api/rig')).json()).current?.mark === k", arg=k, timeout=3000)
+
+
+def test_print_a_tab_and_a_chart(app_page, tmp_path):
+    onboarded(app_page)
+    _band_file(tmp_path / "trio.mid")
+    from guitarr import config
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "trio.mid").rename(config.SONGS_DIR / "trio.mid")
+
+    def on_paper():
+        app_page.emulate_media(media="print")
+        out = app_page.locator("body").inner_text(), app_page.locator("#sheetPrint").is_visible(), app_page.evaluate("getComputedStyle(document.body).backgroundColor")
+        assert app_page.pdf()[:5] == b"%PDF-"
+        app_page.emulate_media(media="screen")
+        assert out[1:] == (False, "rgb(255, 255, 255)") and "Settings" not in out[0]
+        return out[0]
+    go(app_page, "song/trio.mid")
+    app_page.get_by_role("link", name="Print or PDF").click()
+    expect(app_page.locator(".tab-system").first).to_be_visible()
+    lead = app_page.locator(".tab-system .fr").count()
+    assert lead == 16 and "trio" in on_paper()
+    app_page.locator("#sheetTrack").select_option(label="Low")
+    expect(app_page.locator(".tab-system .fr")).to_have_count(8)
+    go(app_page, "sheet/chart/06-blues-in-a")
+    expect(app_page.locator(".sheet-chords .mini-chord")).to_have_count(3)
+    assert "D7" in on_paper()
+    app_page.evaluate("window.print = () => { window.printed = true; }")
+    app_page.locator("#sheetPrint").click()
+    assert app_page.evaluate("window.printed")
+
+
+def test_a_take_mixed_with_the_band(app_page, tmp_path):
+    """The rest of the band falls on the beats of the take, at the speed it was played (bars 3 and 4, at 80%)."""
+    import numpy as np
+    import soundfile as sf
+    from guitarr import config
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    config.TAKES_DIR.mkdir(parents=True, exist_ok=True)
+    _band_file(config.SONGS_DIR / "trio.mid")
+    y = np.zeros(int(7 * 44100), "float32")
+    y[int(1.3 * 44100):int(1.35 * 44100)] = 0.02 * np.sin(2 * np.pi * 3000 * np.arange(int(1.35 * 44100) - int(1.3 * 44100)) / 44100)
+    sf.write(config.TAKES_DIR / "t.wav", y, 44100)
+    onboarded(app_page)
+    r = app_page.evaluate("""async () => {
+      const { mixdown, mixHtml, bindMix } = await import('/static/lib/mixdown.js'), { Band } = await import('/static/lib/band.js');
+      const band = new Band('trio.mid', await (await fetch('/api/songs/trio.mid/band')).json());
+      const rep = { mode: 'tempo', audio: '/x/t.wav', spans: [{ bar: 3, from: 1, to: 3.5, speed: 0.8 }, { bar: 4, from: 3.5, to: 6, speed: 0.8 }] };
+      const ab = await mixdown(rep, band), d = ab.getChannelData(0), e = [];
+      for (let i = 0; i + 441 <= d.length; i += 441) { let s = 0; for (let k = 0; k < 441; k++) s += d[i + k] ** 2; e.push(Math.sqrt(s / 441)); }
+      const box = document.createElement('div'); document.querySelector('#view').append(box);
+      box.innerHTML = mixHtml(rep, band); bindMix(box, rep, band);
+      return { e, seconds: ab.duration, wait: mixHtml({ ...rep, mode: 'wait' }, band) }; }""")
+    e = np.array(r["e"])
+    assert abs(r["seconds"] - 6.5) < 0.01 and r["wait"] == ""
+    app_page.locator("[data-mix]").click()
+    with app_page.expect_download() as got:
+        app_page.locator("[data-mix-now] a").click()
+    assert got.value.suggested_filename == "trio - my take with the band.wav"
+    got.value.save_as(tmp_path / "mix.wav")
+    wav = sf.info(tmp_path / "mix.wav")
+    assert (wav.channels, wav.samplerate) == (2, 44100) and abs(wav.duration - 6.5) < 0.01
+    for k in range(1, 8):                                      # each beat (0.625 s) is louder than the gap before it
+        i = round(k * 62.5)
+        assert e[i:i + 6].max() > 1.5 * e[i - 6:i - 1].max(), (k, e[i - 8:i + 8])

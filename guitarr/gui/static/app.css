@@ -1655,3 +1655,10 @@ body.is-live .band { display: none; }
 .gl .guitar-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; } .gl .guitar-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .gl #guitarAdd input, .gl [data-rename] input { background: var(--gl-panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); }
 .gl .ear-chord { display: flex; gap: 20px; align-items: center; min-height: 160px; } .gl .ear-chord h2 { font-size: 26px; margin: 0 0 6px; }
+.gl .tab-system { display: block; width: 100%; margin: 6px 0; break-inside: avoid; } .gl .tab-system path { stroke: var(--muted); stroke-width: .8; fill: none; } .gl .tab-system .bl { stroke: var(--text); stroke-width: 1.4; }
+.gl .tab-system text { fill: var(--text); font: 11px system-ui; } .gl .tab-system .fr { font: 700 14px ui-monospace, Menlo, monospace; text-anchor: middle; } .gl .tab-system .bt { fill: var(--muted); text-anchor: middle; } .gl .tab-system .bn, .gl .tab-system .st { fill: var(--muted); } .gl .tab-system .bg { fill: var(--gl-bg, var(--bg)); }
+.gl .sheet-chords { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; }
+@media print {
+  .gl .sheet { --text: #000; --muted: #444; --bg: #fff; --gl-bg: #fff; --border: #999; --gl-panel: #fff; --gl-panel-2: #fff; --accent: #000; color: #000; }
+  .gl .sheet .bars, .gl .sheet .mini-chord { break-inside: avoid; } .gl .sheet .bar-cell { background: #fff; color: #000; border: 1px solid #999; }
+}

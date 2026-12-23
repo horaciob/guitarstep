@@ -5,12 +5,36 @@ import { audioCtx, api } from "./ui.js";
 const VENDOR = new URL("../vendor/", import.meta.url);
 let engine = null;                     // one synthesizer for the page: { ctx, synth, seq, out }
 
+const bankBytes = () => fetch(new URL("soundfont/GeneralUserGS.sf3", VENDOR)).then(r => { if (!r.ok) throw new Error(`Error ${r.status}`); return r.arrayBuffer(); });
+
+/** The song without your instrument, at `speed`, from its start to `seconds`: an AudioBuffer. Nothing sounds. */
+export async function renderBand(band, speed, seconds, sampleRate) {
+  const eng = await ready(), mine = band.info.tracks[band.mine].index;
+  if (eng.owner) { eng.owner.pause(); eng.owner = null; }
+  const r = await fetch(`/api/songs/${encodeURIComponent(band.song)}/band.mid?speed=${speed}${mine != null ? `&without=${mine}` : ""}`);
+  if (!r.ok) throw new Error(`Error ${r.status}`);
+  const binary = await r.arrayBuffer();
+  eng.out.gain.value = 0;                                   // it's only read here
+  await new Promise((done, fail) => {
+    eng.seq.eventHandler.addEvent("songChange", "band", done);
+    eng.seq.eventHandler.addEvent("midiError", "band", fail);
+    eng.seq.loadNewSongList([{ binary, fileName: band.song }]);
+  });
+  eng.seq.pause();
+  const midiSequence = await eng.seq.getMIDI(), ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+  await ctx.audioWorklet.addModule(new URL("spessasynth/spessasynth_processor.min.js", VENDOR));
+  const { WorkletSynthesizer } = await import("../vendor/spessasynth/spessasynth.js"), synth = new WorkletSynthesizer(ctx);
+  synth.connect(ctx.destination);
+  await synth.startOfflineRender({ midiSequence, loopCount: 0, soundBankList: [{ bankOffset: 0, soundBankBuffer: await bankBytes() }] });
+  return ctx.startRendering();
+}
+
 async function build() {
   const ctx = audioCtx();
   if (!ctx.audioWorklet) throw Object.assign(new Error("Audio needs https or localhost"), { code: "band_insecure" });
   const [{ WorkletSynthesizer, Sequencer }, bank] = await Promise.all([
     import("../vendor/spessasynth/spessasynth.js"),
-    fetch(new URL("soundfont/GeneralUserGS.sf3", VENDOR)).then(r => { if (!r.ok) throw new Error(`Error ${r.status}`); return r.arrayBuffer(); }),
+    bankBytes(),
     ctx.audioWorklet.addModule(new URL("spessasynth/spessasynth_processor.min.js", VENDOR)),
   ]);
   const synth = new WorkletSynthesizer(ctx), out = ctx.createGain(), limit = ctx.createDynamicsCompressor();

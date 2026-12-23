@@ -1,6 +1,7 @@
 // The tone rig: guitar → pedals → amp → cabinet + mic → effects → looper → master → limiter.
 // Runs in the browser (Web Audio) and keeps running while you move around the app, so you can
 // practice with your sound. The listener in Python always hears the clean input.
+import { wavHead } from "../wav.js";
 import { api, instrument } from "../ui.js";
 import { useOutput } from "../output.js";
 import { biquad, dbToGain, gainNode, glide } from "./dsp.js";
@@ -182,12 +183,7 @@ class Rig extends EventTarget {
     this.recording = null;
     const data = this.recChunks, frames = this.recFrames, sr = this.ctx.sampleRate;
     this.recChunks = [];
-    const head = new DataView(new ArrayBuffer(44)), str = (o, s) => [...s].forEach((ch, i) => head.setUint8(o + i, ch.charCodeAt(0)));
-    str(0, "RIFF"); head.setUint32(4, 36 + frames * 4, true); str(8, "WAVE"); str(12, "fmt ");
-    head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 2, true); head.setUint32(24, sr, true);
-    head.setUint32(28, sr * 4, true); head.setUint16(32, 4, true); head.setUint16(34, 16, true); str(36, "data");
-    head.setUint32(40, frames * 4, true);
-    this.lastTake = frames ? new Blob([head, ...data], { type: "audio/wav" }) : null;
+    this.lastTake = frames ? new Blob([wavHead(frames, sr), ...data], { type: "audio/wav" }) : null;
     this.lastTakeSeconds = frames / sr;
     this.emit();
     return this.lastTake;
