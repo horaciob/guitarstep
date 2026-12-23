@@ -174,6 +174,7 @@ export async function mount(el) {
         <details class="card-more"><summary>${esc(t("charts.more"))}</summary><div class="row">
         <button class="btn small" data-act="view">${esc(t("charts.view"))}</button>
         <a class="btn small" href="#/chart/${encodeURIComponent(c.id)}">${esc(t(c.mine ? "charts.edit" : "charts.duplicate"))}</a>
+        <a class="btn small" href="#/chart/${encodeURIComponent(c.id)}?key=1">${esc(t("charts.key"))}</a>
         <a class="btn small ghost" href="#/stage?chart=${encodeURIComponent(c.id)}">${esc(t("stage.open"))}</a></div></details>
       </div>
     </article>`;

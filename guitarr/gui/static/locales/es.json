@@ -225,7 +225,8 @@
    "bad_grid": "Usá 20–400 BPM y 1–16 tiempos por compás.",
    "too_many_edits": "Son demasiadas correcciones para una canción.",
    "empty_name": "Ponele un nombre.",
-   "duplicate_name": "Ya hay uno con ese nombre."
+   "duplicate_name": "Ya hay uno con ese nombre.",
+   "bad_semitones": "Movelo entre 1 y 11 semitonos."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -778,7 +779,8 @@
    "duplicate": "Duplicar y editar",
    "strum_hint": "Rasgueo: D abajo, U arriba",
    "no_fingering": "sin digitación: {{chords}}",
-   "more": "Más"
+   "more": "Más",
+   "key": "Tono y cejilla"
   },
   "chart": {
    "new_title": "Nuevo cifrado",
@@ -803,7 +805,20 @@
    "rec_title": "Armarlo desde una grabación",
    "rec_hint": "Elegí un archivo de audio: guitarr encuentra el tempo y el acorde de cada compás y escribe un primer borrador acá. Es un borrador: revisá cada acorde de oído. El archivo no se guarda.",
    "rec_working": "Escuchando los acordes… (unos segundos por minuto de música)",
-   "rec_done": "Un borrador de {{bars}} compases a {{bpm}} BPM. Revisá los acordes de oído."
+   "rec_done": "Un borrador de {{bars}} compases a {{bpm}} BPM. Revisá los acordes de oído.",
+   "key_title": "Otro tono, o una cejilla",
+   "key_down": "Un semitono más grave",
+   "key_up": "Un semitono más agudo",
+   "key_moved": "{{n}} semitonos",
+   "key_same": "De vuelta en su tono",
+   "capo_hint": "Con una cejilla podés tocar la misma canción, sonando igual, con acordes más fáciles.",
+   "capo_find": "Buscar acordes más fáciles",
+   "capo_best": "Estos ya son los acordes más fáciles para esta canción.",
+   "capo_none": "sin cejilla",
+   "capo_barres_one": "{{count}} acorde con cejilla de dedo",
+   "capo_barres_other": "{{count}} acordes con cejilla de dedo",
+   "capo_now": "lo que tenés",
+   "capo_use": "Usarla"
   },
   "tools": {
    "title": "Herramientas",

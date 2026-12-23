@@ -1,6 +1,6 @@
 // Chart editor (plain-text format) with a live preview.
 import { t, tc } from "../lib/i18n.js";
-import { $, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { barsHtml, strumHtml } from "./charts.js";
 import { renderSections } from "../lib/sections.js";
 import { chipsHtml } from "../lib/chips.js";
@@ -52,6 +52,11 @@ export async function mount(el, { segs, params = {} }) {
           <input type="file" id="recFile" accept="audio/*" aria-describedby="recMsg">
           <p class="small" id="recMsg" aria-live="polite"></p></details>
         <textarea id="txt" spellcheck="false" rows="18" aria-label="${esc(t("chart.text_label"))}">${esc(text)}</textarea>
+        <details class="paste-sheet" id="keyBox"${params.key ? " open" : ""}><summary>${esc(t("chart.key_title"))}</summary>
+          <div class="row left wrap"><button class="btn small" type="button" data-semi="-1">${esc(t("chart.key_down"))}</button>
+            <button class="btn small" type="button" data-semi="1">${esc(t("chart.key_up"))}</button><span class="small muted" id="keyMoved" role="status"></span></div>
+          <p class="muted small">${esc(t("chart.capo_hint"))}</p><button class="btn small" type="button" id="capoGo">${esc(t("chart.capo_find"))}</button>
+          <ul class="capo-list" id="capoList"></ul><p class="field-error" id="keyErr" hidden></p></details>
         <div class="row" style="margin-top:12px">
           <button class="btn primary" id="save">${esc(t("common.save"))}</button>
           ${mine ? `<button class="btn" id="del">${esc(t("chart.delete"))}</button>` : ""}
@@ -112,6 +117,31 @@ export async function mount(el, { segs, params = {} }) {
       validate();
     } catch (e) { err.textContent = e.message; err.hidden = false; }
   };
+  // another key, or the same one with a capo and easier chords
+  let moved = 0;
+  const keyErr = $("#keyErr", el), keyFail = e => { keyErr.textContent = e.message; keyErr.hidden = false; };
+  $$("[data-semi]", el).forEach(b => b.onclick = async () => {
+    try {
+      txt.value = (await api("/api/charts/transpose", { json: { text: txt.value, semitones: +b.dataset.semi } })).text;
+      moved += +b.dataset.semi;
+      keyErr.hidden = true;
+      $("#capoList", el).innerHTML = "";
+      $("#keyMoved", el).textContent = moved ? t("chart.key_moved", { n: `${moved > 0 ? "+" : ""}${moved}` }) : t("chart.key_same");
+      validate();
+    } catch (e) { keyFail(e); }
+  });
+  const findCapo = async () => {
+    try {
+      const rows = await api("/api/charts/capo", { json: { text: txt.value } });
+      keyErr.hidden = true;
+      $("#capoList", el).innerHTML = (rows.length === 1 ? `<li class="small">${esc(t("chart.capo_best"))}</li>` : "") + rows.map((r, i) => `<li><span><b>${esc(r.capo ? t("charts.capo", { n: r.capo }) : t("chart.capo_none"))}</b>
+        · ${esc(r.chords.join(" "))} <small class="muted">· ${esc(t("chart.capo_barres", { count: r.barres }))}</small></span>
+        ${r.current ? `<small class="muted">${esc(t("chart.capo_now"))}</small>` : `<button class="btn small" type="button" data-capo="${i}">${esc(t("chart.capo_use"))}</button>`}</li>`).join("");
+      $$("[data-capo]", el).forEach(b => b.onclick = () => { txt.value = rows[+b.dataset.capo].text; validate(); findCapo(); });
+    } catch (e) { keyFail(e); }
+  };
+  $("#capoGo", el).onclick = findCapo;
+  if (params.key) findCapo();
   validate();
   $("#save", el).onclick = async () => {
     try {

@@ -1992,3 +1992,19 @@ def test_practice_a_passage_you_keep_missing(app_page):
     expect(app_page.locator("#fixOn")).to_be_hidden()
     expect(app_page.locator("#nowWhere")).to_contain_text("6 notes")
     expect(app_page.locator("#pTrainer")).not_to_be_checked()
+
+
+def test_a_chart_in_another_key_and_with_a_capo(app_page):
+    onboarded(app_page)
+    go(app_page, "chart/new?key=1")
+    txt = app_page.locator("#txt")
+    txt.fill("title: Mine\nbpm: 80\n\nF | Bb | C | Gm\n")
+    app_page.locator('[data-semi="-1"]').click()
+    expect(txt).to_have_value(re.compile("E \\| A \\| B \\| F#m"))
+    app_page.locator('[data-semi="1"]').click()
+    expect(txt).to_have_value(re.compile("F \\| Bb \\| C \\| Gm"))
+    app_page.locator("#capoGo").click()
+    app_page.locator("[data-capo]").first.click()
+    expect(txt).to_have_value(re.compile("capo: 3\n"))
+    expect(txt).to_have_value(re.compile("D \\| G \\| A \\| Em"))
+    expect(app_page.locator("#capoList")).to_contain_text("easiest chords")

@@ -107,6 +107,26 @@ def api_chart_validate(body: dict):
         return dict(ok=False, error=str(e))
 
 
+@router.post("/api/charts/transpose")
+def api_chart_transpose(body: dict):
+    """The chart's text with every chord `semitones` higher (negative: lower)."""
+    from .. import transpose
+    try:
+        n = int(body.get("semitones") or 0)
+    except (TypeError, ValueError):
+        n = 99
+    if not -11 <= n <= 11:
+        fail(400, "bad_semitones", "Move it between 1 and 11 semitones")
+    return dict(text=_catalog(transpose.text, str(body.get("text") or ""), n))
+
+
+@router.post("/api/charts/capo")
+def api_chart_capo(body: dict):
+    """Where a capo leaves easier chords for the same song, with the chart written for each one."""
+    from .. import transpose
+    return _catalog(transpose.capos, str(body.get("text") or ""))
+
+
 @router.post("/api/charts")
 def api_chart_save(body: dict):
     cid = body.get("id")

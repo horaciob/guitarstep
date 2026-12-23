@@ -225,7 +225,8 @@
    "bad_grid": "Use 20–400 BPM and 1–16 beats per bar.",
    "too_many_edits": "That's too many corrections for one song.",
    "empty_name": "Give it a name.",
-   "duplicate_name": "There's already one with that name."
+   "duplicate_name": "There's already one with that name.",
+   "bad_semitones": "Move it between 1 and 11 semitones."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -778,7 +779,8 @@
    "duplicate": "Duplicate and edit",
    "strum_hint": "Strumming: D down, U up",
    "no_fingering": "no fingering: {{chords}}",
-   "more": "More"
+   "more": "More",
+   "key": "Key and capo"
   },
   "chart": {
    "new_title": "New chart",
@@ -803,7 +805,20 @@
    "rec_title": "Make it from a recording",
    "rec_hint": "Pick an audio file: guitarr finds the tempo and the chord in each bar and writes a first draft here. It's a draft: check every chord by ear. The file isn't kept.",
    "rec_working": "Listening for the chords… (about as long as a few seconds per minute of music)",
-   "rec_done": "A draft with {{bars}} bars at {{bpm}} BPM. Check the chords by ear."
+   "rec_done": "A draft with {{bars}} bars at {{bpm}} BPM. Check the chords by ear.",
+   "key_title": "Another key, or a capo",
+   "key_down": "A semitone lower",
+   "key_up": "A semitone higher",
+   "key_moved": "{{n}} semitones",
+   "key_same": "Back in its key",
+   "capo_hint": "A capo can give you the same song, sounding the same, with easier chords.",
+   "capo_find": "Find easier chords",
+   "capo_best": "These are the easiest chords for this song.",
+   "capo_none": "no capo",
+   "capo_barres_one": "{{count}} barre chord",
+   "capo_barres_other": "{{count}} barre chords",
+   "capo_now": "what you have",
+   "capo_use": "Use it"
   },
   "tools": {
    "title": "Tools",

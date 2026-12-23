@@ -1650,3 +1650,4 @@ body.is-live .band { display: none; }
 }
 .gl .spots ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; } .gl .spots li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .gl .spots h2, .gl .spots p { margin: 0 0 4px; } .gl .fix-on { margin: 10px 16px; } .gl .bar-player { margin: 12px 0; align-items: center; }
+.gl .capo-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; } .gl .capo-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

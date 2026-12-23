@@ -104,6 +104,51 @@ def get_chord(cid: str) -> dict | None:
     return next((c for c in chords() if c["id"] == cid), None)
 
 
+# shapes that move along the neck, from the root on the 6th or 5th string (frets from the root's, 6th string first)
+_X = None                # not played: -1 once it has its fret
+MOVABLE = {
+    "maj": ([0, 2, 2, 1, 0, 0], [_X, 0, 2, 2, 2, 0]), "min": ([0, 2, 2, 0, 0, 0], [_X, 0, 2, 2, 1, 0]),
+    "7": ([0, 2, 0, 1, 0, 0], [_X, 0, 2, 0, 2, 0]), "m7": ([0, 2, 0, 0, 0, 0], [_X, 0, 2, 0, 1, 0]),
+    "maj7": ([0, _X, 1, 1, 0, _X], [_X, 0, 2, 1, 2, 0]), "sus4": ([0, 2, 2, 2, 0, 0], [_X, 0, 2, 2, 3, 0]),
+    "sus2": (None, [_X, 0, 2, 2, 0, 0]), "5": ([0, 2, 2, _X, _X, _X], [_X, 0, 2, 2, _X, _X]),
+    "dim": (None, [_X, 0, 1, 2, 1, _X]), "m7b5": (None, [_X, 0, 1, 0, 1, _X]), "9": (None, [_X, 0, -1, 0, 0, 0]),
+}
+
+
+@lru_cache(maxsize=2000)
+def find_chord(name: str) -> dict | None:
+    """A chord to play: the dictionary's (also by its other name, A# for Bb), or a shape moved to its fret."""
+    from . import theory as th
+
+    known = get_chord(name)
+    if known:
+        return known
+    split = lambda s: re.fullmatch(r"([A-G][#b]?)([^/]*)", s)
+    m = split(name)
+    if not m:
+        return None
+    same, root = lambda q: th.ALIASES.get(q, q), th.pc(m.group(1))
+    quality = same(m.group(2))
+    for d in chords():
+        p = split(d["id"])
+        if same(p.group(2)) == quality and th.pc(p.group(1)) == root:
+            return d
+    best = None
+    for shape, (string, opened) in zip(MOVABLE.get(quality, ()), ((6, 4), (5, 9))):
+        if shape is None:
+            continue
+        fret = (root - opened) % 12
+        if fret + min(f for f in shape if f is not None) < 0:
+            fret += 12
+        if best is None or fret < best[0]:
+            best = (fret, string, shape)
+    if best is None:
+        return None
+    fret, string, shape = best
+    barre = dict(fret=fret, from_string=string, to_string=1) if fret and quality not in ("5", "dim", "m7b5", "9", "maj7") else None
+    return dict(id=name, frets=[-1 if f is None else f + fret for f in shape], barre=barre, level=None, moved=True)
+
+
 def chord_pitches(chord: dict, capo: int = 0) -> list[int]:
     return [OPEN_STRINGS[i] + capo + f for i, f in enumerate(chord["frets"]) if f is not None and f >= 0]
 
@@ -165,7 +210,7 @@ def parse_chart(text: str, cid: str = "chart") -> dict:
                 if name in ("-", "NC", "N.C."):
                     bars.append(dict(chord=None, beats=per, frets=[], section=section))
                 else:
-                    ch = get_chord(name)
+                    ch = find_chord(name)
                     if ch is None and name not in unknown:
                         unknown.append(name)
                     bars.append(dict(chord=name, beats=per, frets=ch["frets"] if ch else [], section=section))
