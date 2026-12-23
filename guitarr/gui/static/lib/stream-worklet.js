@@ -1,5 +1,6 @@
 // Audio thread: hands the raw input (the guitar's channel, no effects) to the page in blocks,
-// each with the index of its first sample on the audio clock. Loaded by views/stream.js.
+// each with the index of its first sample and when it came in on the audio clock (`at`: later than the index says if
+// the computer skipped some audio). Loaded by views/stream.js.
 class StreamCapture extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -15,12 +16,13 @@ class StreamCapture extends AudioWorkletProcessor {
     let i = 0;
     while (i < ch.length) {
       const n = Math.min(ch.length - i, this.block.length - this.fill);
+      if (!this.fill) this.at = currentTime + i / sampleRate;
       this.block.set(ch.subarray(i, i + n), this.fill);
       this.fill += n;
       i += n;
       if (this.t0 === undefined) this.t0 = currentTime;   // when sample 0 came in, on the context's clock
       if (this.fill === this.block.length) {
-        this.port.postMessage({ start: this.index, samples: this.block, t0: this.t0 }, [this.block.buffer]);
+        this.port.postMessage({ start: this.index, samples: this.block, t0: this.t0, at: this.at }, [this.block.buffer]);
         this.index += this.fill;
         this.block = new Float32Array(2048);
         this.fill = 0;

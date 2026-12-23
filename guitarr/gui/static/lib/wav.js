@@ -1,10 +1,10 @@
-// 16-bit stereo WAV files made in the browser.
-export function wavHead(frames, sr) {
+// 16-bit WAV files made in the browser.
+export function wavHead(frames, sr, channels = 2) {
   const head = new DataView(new ArrayBuffer(44)), str = (o, s) => [...s].forEach((ch, i) => head.setUint8(o + i, ch.charCodeAt(0)));
-  str(0, "RIFF"); head.setUint32(4, 36 + frames * 4, true); str(8, "WAVE"); str(12, "fmt ");
-  head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 2, true); head.setUint32(24, sr, true);
-  head.setUint32(28, sr * 4, true); head.setUint16(32, 4, true); head.setUint16(34, 16, true); str(36, "data");
-  head.setUint32(40, frames * 4, true);
+  str(0, "RIFF"); head.setUint32(4, 36 + frames * 2 * channels, true); str(8, "WAVE"); str(12, "fmt ");
+  head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, channels, true); head.setUint32(24, sr, true);
+  head.setUint32(28, sr * 2 * channels, true); head.setUint16(32, 2 * channels, true); head.setUint16(34, 16, true); str(36, "data");
+  head.setUint32(40, frames * 2 * channels, true);
   return head;
 }
 /** An AudioBuffer (stereo) as a WAV, as loud as it can be without clipping. */

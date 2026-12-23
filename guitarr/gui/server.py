@@ -32,6 +32,7 @@ from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, li
 from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
+from .layers_api import router as _layers_routes
 from .recording_api import for_session, get_ready, router as _recording_routes
 from .riff_api import router as _riff_routes
 from .score_api import router as _score_routes
@@ -410,6 +411,7 @@ app.include_router(_song_routes)               # the library, loops, corrections
 app.include_router(_score_routes)              # standard notation
 app.include_router(_riff_routes)               # what you play, written
 app.include_router(_study_routes)              # reviews, goals, the monthly checkup, dictation
+app.include_router(_layers_routes)             # your tracks one over another
 app.include_router(_recording_routes)          # playing over the original recording
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

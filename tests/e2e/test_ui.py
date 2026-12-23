@@ -2417,3 +2417,46 @@ def test_what_you_play_is_written(app_page):
     assert Path(d.value.path()).read_bytes()[:4] == b"MThd"
     p.click("#rfSaved .primary")
     p.wait_for_function("() => document.querySelector('#pSong').value === 'My riff.mid'")
+
+
+FAKE_GUITAR = """() => { navigator.mediaDevices.getUserMedia = async () => {        // a note that never stops, 0.2 loud
+    const c = window.fakeCtx = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination();
+    o.frequency.value = 330; g.gain.value = .2; o.connect(g).connect(d); o.start(); return d.stream; }; }"""
+
+
+def test_one_guitar_over_another(app_page):
+    """Two tracks recorded over a chart's band, mixed, and downloaded."""
+    import soundfile as sf
+    p = app_page
+    p.goto(f"{p.base}/#/tools?tab=layers")
+    p.evaluate(FAKE_GUITAR)
+    p.fill("#lyName", "Two guitars")
+    p.select_option("#lyBase", "chart:02-d-a-e")
+    p.select_option("#lyTimes", "1")
+    p.click("#lyNew button")
+    p.wait_for_selector("#lyRecord:enabled")
+    p.uncheck("#lyCount")
+    for n in (1, 2):
+        p.click("#lyRecord")
+        p.wait_for_function("() => /0:01/.test(document.querySelector('#lyMsg').textContent)")
+        p.click("#lyRecord")
+        expect(p.locator("#lyTracks [data-remove]")).to_have_count(n)
+        p.wait_for_selector("#lyRecord:enabled")
+    at = p.evaluate("""async () => { const l = await (await fetch('/api/layers')).json(); return l[0].tracks.map(x => [x.at, x.seconds]); }""")
+    assert all(a == 0 and 1 <= s < 4 for a, s in at)
+    p.locator("#lyTracks [data-mute]").nth(0).check()                  # only the guitars
+    p.locator("#lyTracks [data-mute]").nth(1).check()
+    p.click("#lyWav")
+    with p.expect_download() as d:
+        p.click("#lyFile a")
+    audio, sr = sf.read(d.value.path())
+    a = audio[int(.3 * sr):int(.9 * sr), 0]
+    assert sr == 44100 and audio.shape[1] == 2 and abs(a).max() > .5
+    crossings = ((a[:-1] < 0) & (a[1:] >= 0)).sum() / .6
+    assert abs(crossings - 330) < 5                                       # the note that was played, at its pitch
+    p.click("#lyPlay")
+    expect(p.locator("#lyPlay")).to_contain_text("Stop")
+    p.click("#lyPlay")
+    assert "layers." not in p.inner_text("#content" if p.locator("#content").count() else "body")
+    p.reload()
+    expect(p.locator("#lyTracks [data-remove]")).to_have_count(2)

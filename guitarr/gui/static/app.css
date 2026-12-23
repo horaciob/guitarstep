@@ -1694,3 +1694,13 @@ body.is-live .band { display: none; }
 .gl #rfSave { margin-top: 14px; }
 .gl #rfOut { margin-top: 12px; }
 @media (max-width: 700px) { .gl #rfSheet { overflow-x: auto; } .gl #rfSheet .tab-system { min-width: 760px; } }
+
+/* ---------- layered recordings */
+.gl #lyPos { flex: 1; min-width: 140px; }
+.gl #lyDesk, .gl #lyTracks, .gl #lyNew { margin-bottom: 12px; }
+.gl #lyBpm, .gl .ly-row [data-nudge] { width: 78px; }
+.gl .ly-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 0; border-top: 1px solid var(--border); }
+.gl .ly-row > :first-child { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.gl .ly-row .field-inline { margin: 0; }
+.gl .ly-row [data-gain] { width: 130px; }
+.gl .ly-row [data-db] { min-width: 54px; text-align: right; }
