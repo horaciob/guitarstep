@@ -92,7 +92,7 @@ Passed on the command line (`make up HTTPS=1 APPS=2`); the ones in `.env` are re
 |---|---|---|
 | `PORT` | 8765 | `run`, `stop`, `run-service`, `login-local`, `user-local` |
 | `ARGS` | — | `run`, `run-service` (extra `guitarr gui` options) |
-| `PYTHON` | the newest of python3.13 to python3.10 | `install` |
+| `PYTHON` | the newest of python3.13 to python3.11 | `install` |
 | `HTTPS` | — | the Docker commands: `1` adds `compose.https.yaml` |
 | `APPS` | 1 | `up`: app containers (more than one needs `HTTPS=1`) |
 | `WORKERS` | 1 | `up`: job workers |

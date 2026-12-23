@@ -123,7 +123,7 @@ retakes them in both themes.
 
 ## Requirements
 
-- **Python 3.10 to 3.13** (`make install` sets it up: basic-pitch runs on onnxruntime, no TensorFlow), or **Docker** for the web service.
+- **Python 3.11 to 3.13** (`make install` sets it up: basic-pitch runs on onnxruntime, no TensorFlow), or **Docker** for the web service.
 - **macOS** is the tested platform for the local app. Metronome/input sync relies on CoreAudio timestamps; on other systems, run `guitarr calibrate`. The web service takes the guitar from the browser, so any system with a modern browser works.
 - An **audio interface or a USB guitar cable**. A plain microphone works for testing, but expect worse detection.
 - A modern browser (Chrome, Safari, Firefox) for the web UI. The camera is optional.

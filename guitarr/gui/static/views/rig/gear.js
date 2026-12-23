@@ -129,7 +129,8 @@ export function pedal(e, where) {
       seg.setAttribute("role", "group");
       seg.setAttribute("aria-label", paramLabel(p.id));
       const long = o => t(`rig.opt_long.${o}`, { defaultValue: "" });      // short labels (♩ ♪.) say their full name
-      seg.innerHTML = p.options.map(o => `<button data-o="${esc(o)}" class="${e.params[p.id] === o ? "active" : ""}"${long(o) ? ` title="${esc(long(o))}" aria-label="${esc(long(o))}"` : ""}>${esc(t(`rig.opt_${o}`))}</button>`).join("");
+      const named = o => long(o).includes(t(`rig.opt_${o}`)) ? long(o) : `${t(`rig.opt_${o}`)} ${long(o)}`;     // what you see is part of what is read
+      seg.innerHTML = p.options.map(o => `<button data-o="${esc(o)}" class="${e.params[p.id] === o ? "active" : ""}"${long(o) ? ` title="${esc(long(o))}" aria-label="${esc(named(o))}"` : ""}>${esc(t(`rig.opt_${o}`))}</button>`).join("");
       $$("button", seg).forEach(b => b.onclick = () => {
         rig.setEffectParam(e.uid, p.id, b.dataset.o);
         $$("button", seg).forEach(x => x.classList.toggle("active", x === b));

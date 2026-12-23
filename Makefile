@@ -7,7 +7,7 @@
 
 VENV   := .venv
 PY     := $(VENV)/bin/python
-PYTHON ?= $(shell command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3.10)
+PYTHON ?= $(shell command -v python3.13 || command -v python3.12 || command -v python3.11)
 PORT   ?= 8765
 ARGS   ?=
 PID    := $(VENV)/guitarr.pid
@@ -97,7 +97,7 @@ install: $(PY)
 	@echo "Done. Run: make run"
 
 $(PY):
-	@test -n "$(PYTHON)" || { echo "Python 3.10 to 3.13 not found (try: brew install python@3.13)"; exit 1; }
+	@test -n "$(PYTHON)" || { echo "Python 3.11 to 3.13 not found (try: brew install python@3.13)"; exit 1; }
 	$(PYTHON) -m venv $(VENV)
 
 test:
