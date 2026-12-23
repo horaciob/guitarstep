@@ -8,7 +8,9 @@ import { wavOf } from "./wav.js";
 const SR = 44100, TAIL = 1.5;
 /** Only with the metronome: at your own pace there's no speed for the band to follow. */
 const can = (r, band) => band && r.mode === "tempo" && r.audio && (r.spans || []).length && band.info.tracks.length > 1;
-export const mixHtml = (r, band) => can(r, band) ? `<div class="row left wrap mixdown"><button type="button" class="btn small" data-mix>${esc(t("mix.make"))}</button>
+export const mixHtml = (r, band) => r.take_info && r.take_info.band && r.take
+  ? `<div class="row left wrap mixdown"><a class="btn small" href="/takes/${encodeURIComponent(r.take.split("/").pop())}?band=1" download="${esc(`${r.reference.name || "take"} - ${t("mix.file")}.wav`)}">${esc(t("mix.make"))}</a></div>`
+  : can(r, band) ? `<div class="row left wrap mixdown"><button type="button" class="btn small" data-mix>${esc(t("mix.make"))}</button>
   <span class="small" role="status" data-mix-now></span></div>` : "";
 
 const rms = (ab, from, to) => {

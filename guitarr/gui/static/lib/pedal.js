@@ -25,6 +25,13 @@ function onMidi({ data }) {
   if (id.startsWith("cc:")) down.add(id);
   use(id);
 }
+/** The buttons say what a pedal does on their page: data-pedal="toggle". With a dialog open, only the dialog's count. */
+function dispatch(action) {
+  const open = [...document.querySelectorAll("dialog[open]")].pop();
+  const b = [...(open || document).querySelectorAll(`[data-pedal~="${action}"]`)].find(x => x.offsetParent !== null);
+  if (b) { if (!b.disabled) b.click(); return true; }
+  return !open && run(action) !== false;
+}
 /** True when it did something. */
 function use(id) {
   if (learning) {
@@ -36,13 +43,12 @@ function use(id) {
     return true;
   }
   if (!map[id]) return false;
-  run(map[id]);
-  return true;
+  return dispatch(map[id]);
 }
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (learning && e.key === "Escape") { e.preventDefault(); learning = null; redraw(); return; }
-  if (RESERVED.includes(e.key) || !learning && e.target.closest("input, select, textarea, [contenteditable], dialog")) return;
+  if (RESERVED.includes(e.key) || !learning && e.target.closest("input:not([type=range], [type=checkbox]), select, textarea, [contenteditable]")) return;
   if (use(`key:${e.key}`)) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
@@ -54,7 +60,7 @@ async function connect() {
   attach();
   access.onstatechange = () => { attach(); redraw(); };
 }
-/** action(name) does it. A MIDI pedal you already set up is connected again on its own. */
+/** action(name) does it on the pages without buttons for it (false: not now). A MIDI pedal you already set up is connected again on its own. */
 export function initPedal(action) {
   run = action;
   if (Object.keys(map).some(k => !k.startsWith("key:"))) connect().catch(() => {});

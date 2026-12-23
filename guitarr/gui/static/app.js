@@ -559,9 +559,9 @@ async function startStop() {
   finally { starting = false; }
 }
 
-/** Your foot pedal (lib/pedal.js). A change of speed while you play starts over at the new one. */
+/** Your foot pedal (lib/pedal.js) in Practice. A change of speed while you play starts over at the new one. */
 async function pedal(action) {
-  if ($("#view-practice").hidden || starting) return;
+  if (starting) return;
   if (action === "toggle") return startStop();
   if (action === "listen") return App.live ? undefined : $("#pListen").click();
   const live = App.live;
@@ -575,7 +575,7 @@ async function pedal(action) {
   }
   if (live || action === "restart") await startStop();
 }
-initPedal(pedal);
+initPedal(action => $("#view-practice").hidden ? false : pedal(action));
 
 // Space toggles practice, Esc stops it (ignored while typing in a field).
 document.addEventListener("keydown", e => {

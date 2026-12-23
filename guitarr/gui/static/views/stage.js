@@ -59,14 +59,15 @@ export async function mount(el, { params = {} }) {
           <span class="muted small">${esc(listName)} ${esc(t("stage.n_of", { n: state.i + 1, total: items.length }))}</span>
           <span class="row left"><button class="btn small" data-a="smaller" aria-label="${esc(t("stage.smaller"))}">A−</button>
             <button class="btn small" data-a="bigger" aria-label="${esc(t("stage.bigger"))}">A+</button>
-            <button class="btn small${state.click ? " primary" : ""}" data-a="click" aria-pressed="${state.click}" ${bpm ? "" : "disabled"}>♩ ${esc(t("stage.click", { bpm: bpm ? Math.round(bpm) : "—" }))}</button>
+            <button class="btn small${state.click ? " primary" : ""}" data-a="click" data-pedal="listen" aria-pressed="${state.click}" ${bpm ? "" : "disabled"}>♩ ${esc(t("stage.click", { bpm: bpm ? Math.round(bpm) : "—" }))}</button>
             <a class="btn small" href="#/tuner">${esc(t("stage.tune"))}</a></span></div>
         <div class="stage-body" id="stageBody" tabindex="-1">${body}</div>
         <div class="stage-foot">
-          <button class="btn" data-a="prev" ${state.i === 0 ? "disabled" : ""}>← ${esc(t("stage.prev"))}</button>
+          <button class="btn" data-a="prev" data-pedal="slower" ${state.i === 0 ? "disabled" : ""}>← ${esc(t("stage.prev"))}</button>
+          <button class="btn" data-a="scroll" data-pedal="toggle" aria-pressed="${!!state.speed}">⇣ ${esc(t("stage.scroll_btn"))}</button>
           <label class="stage-speed small">${esc(t("stage.scroll"))} <input type="range" min="0" max="10" value="${state.speed}" id="speed" aria-valuetext="${state.speed ? state.speed : esc(t("stage.off"))}"> <b id="speedV">${state.speed || esc(t("stage.off"))}</b></label>
           <span class="stage-next">${next ? `${esc(t("stage.up_next"))}: <b id="nextTitle">…</b>` : esc(t("stage.last"))}</span>
-          <button class="btn" data-a="next" ${next ? "" : "disabled"}>${esc(t("stage.next"))} →</button>
+          <button class="btn" data-a="next" data-pedal="faster" ${next ? "" : "disabled"}>${esc(t("stage.next"))} →</button>
         </div>
         <p class="kbd-hint muted small center">${t("stage.keys_html")}</p>
       </div>`;
@@ -84,6 +85,8 @@ export async function mount(el, { params = {} }) {
     const s = $("#speed", el), out = $("#speedV", el);
     if (s) s.value = state.speed;
     if (out) out.textContent = state.speed || t("stage.off");
+    const b = $("[data-a=scroll]", el);
+    if (b) b.setAttribute("aria-pressed", !!state.speed);
     stopScroll();
     if (!state.speed) return;
     const box = $("#stageBody", el);
@@ -115,6 +118,7 @@ export async function mount(el, { params = {} }) {
       saveSize(state.size);
       el.querySelector(".stage-mode").style.setProperty("--stage-size", state.size);
     } else if (a === "click") toggleClick();
+    else if (a === "scroll") setSpeed(state.speed ? 0 : 4);
   };
   keys = e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, dialog")) return;

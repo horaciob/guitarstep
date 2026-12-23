@@ -3031,7 +3031,8 @@
    "up_next": "A continuación",
    "last": "Último tema",
    "open": "Escenario",
-   "keys_html": "<kbd>←</kbd> <kbd>→</kbd> o <kbd>RePág</kbd> <kbd>AvPág</kbd> (pedal) cambian de tema · <kbd>Espacio</kbd> desplazar · <kbd>↑</kbd> <kbd>↓</kbd> velocidad · <kbd>M</kbd> clic · <kbd>+</kbd> <kbd>−</kbd> tamaño · <kbd>Esc</kbd> salir"
+   "keys_html": "<kbd>←</kbd> <kbd>→</kbd> o <kbd>RePág</kbd> <kbd>AvPág</kbd> (pedal) cambian de tema · <kbd>Espacio</kbd> desplazar · <kbd>↑</kbd> <kbd>↓</kbd> velocidad · <kbd>M</kbd> clic · <kbd>+</kbd> <kbd>−</kbd> tamaño · <kbd>Esc</kbd> salir",
+   "scroll_btn": "Avance sí/no"
   },
   "next": {
    "not_heard": "No se escuchó nada. Revisá que la guitarra esté conectada y tocá un poco más fuerte.",
@@ -4038,12 +4039,12 @@
   },
   "pedal": {
    "title": "Pedal manos libres",
-   "hint": "Empezá, repetí y cambiá la velocidad con el pie en Practicar. Funciona con una pedalera MIDI y con un pedal Bluetooth para pasar páginas.",
-   "a_toggle": "Empezar y parar",
-   "a_restart": "Desde el principio",
-   "a_slower": "5% más lento",
-   "a_faster": "5% más rápido",
-   "a_listen": "Escuchar cómo va",
+   "hint": "Con el pie: empezar, repetir y cambiar la velocidad en Practicar; arranque y tempo en el metrónomo; empezar y seguir en las lecciones; grabar, tocar y parar en el looper; avance, click y cambio de canción en el escenario. Funciona con una pedalera MIDI y con un pedal Bluetooth para pasar páginas.",
+   "a_toggle": "Empezar y parar (looper: grabar; escenario: avance)",
+   "a_restart": "Desde el principio (looper: tocar)",
+   "a_slower": "5% más lento (escenario: canción anterior)",
+   "a_faster": "5% más rápido (escenario y lecciones: siguiente)",
+   "a_listen": "Escuchar cómo va (looper: parar; escenario: click)",
    "choose": "Elegir",
    "choose_for": "Elegir el pedal para: {{action}}",
    "clear_for": "Quitar el pedal de: {{action}}",

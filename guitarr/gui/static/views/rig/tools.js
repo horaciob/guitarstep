@@ -240,9 +240,9 @@ export function renderLooper() {
     btns.dataset.k = want;
     const recLabel = st === "empty" ? "rig.lp_rec" : st === "armed" ? "rig.lp_cancel" : st === "recording" ? "rig.lp_close" : st === "overdubbing" ? "rig.lp_stop_dub" : "rig.lp_dub";
     btns.innerHTML = `
-      <button class="btn lp-rec${st === "recording" || st === "overdubbing" || st === "armed" ? " live" : ""}" data-c="rec" ${running ? "" : "disabled"}>● ${esc(t(recLabel))}</button>
-      <button class="btn" data-c="play" ${running && (st === "stopped" || st === "recording" || st === "overdubbing") ? "" : "disabled"}>▶ ${esc(t("rig.lp_play"))}</button>
-      <button class="btn" data-c="stop" ${running && st !== "empty" && st !== "stopped" && st !== "armed" ? "" : "disabled"}>■ ${esc(t("rig.lp_stop"))}</button>
+      <button class="btn lp-rec${st === "recording" || st === "overdubbing" || st === "armed" ? " live" : ""}" data-c="rec" data-pedal="toggle" ${running ? "" : "disabled"}>● ${esc(t(recLabel))}</button>
+      <button class="btn" data-c="play" data-pedal="restart" ${running && (st === "stopped" || st === "recording" || st === "overdubbing") ? "" : "disabled"}>▶ ${esc(t("rig.lp_play"))}</button>
+      <button class="btn" data-c="stop" data-pedal="listen" ${running && st !== "empty" && st !== "stopped" && st !== "armed" ? "" : "disabled"}>■ ${esc(t("rig.lp_stop"))}</button>
       <button class="btn ghost" data-c="clear" ${st !== "empty" && st !== "armed" ? "" : "disabled"}>${esc(t("rig.lp_clear"))}</button>`;
     $$("button", btns).forEach(b => b.onclick = () =>
       rig.loop(b.dataset.c === "rec" && rig.looperState.state === "empty" && loopAuto ? "arm" : b.dataset.c));

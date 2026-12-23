@@ -21,9 +21,9 @@ export function metronome(box) {
   let bpm = 90, beats = 4, taps = [], accents = [2, 1, 1, 1];
   box.innerHTML = `
     <div class="panel metro">
-      <div class="metro-bpm"><button class="btn" data-d="-5">−5</button><button class="btn" data-d="-1">−1</button>
+      <div class="metro-bpm"><button class="btn" data-d="-5" data-pedal="slower">−5</button><button class="btn" data-d="-1">−1</button>
         <div><b id="bpm">${bpm}</b><small class="muted">bpm</small></div>
-        <button class="btn" data-d="1">+1</button><button class="btn" data-d="5">+5</button></div>
+        <button class="btn" data-d="1">+1</button><button class="btn" data-d="5" data-pedal="faster">+5</button></div>
       <input type="range" id="bpmR" min="40" max="240" value="${bpm}" aria-label="${esc(t("tools.tempo"))}">
       <div class="metro-dots accents" id="dots" role="group" aria-label="${esc(t("metro.accents"))}"></div>
       <p class="muted small center" id="metroState" aria-live="polite">${esc(t("metro.accents_hint"))}</p>
@@ -37,7 +37,7 @@ export function metronome(box) {
       </div>
       <div class="row center">
         <button class="btn" id="tap">${esc(t("tools.tap"))}</button>
-        <button class="btn primary" id="play">${esc(t("tools.start"))}</button>
+        <button class="btn primary" id="play" data-pedal="toggle">${esc(t("tools.start"))}</button>
       </div>
       <p class="muted small center">${esc(t("tools.tap_hint"))}</p>
       <p class="kbd-hint muted small center">${t("keys.metronome_html")}</p>

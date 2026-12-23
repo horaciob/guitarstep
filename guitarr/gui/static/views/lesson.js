@@ -97,7 +97,7 @@ export async function mount(el, { segs, params = {} }) {
       <h1>${esc(lt("title", ls.title))} ${ls.done ? `<span class="pill ok">${esc(t(ls.tested_out ? "lesson.tested_out" : "lesson.complete"))}</span>` : ""}</h1></div>
       ${!ls.done && !ls.recap ? `<button class="btn" id="testOut">${esc(t("lesson.testout_button"))}</button>` : ""}</div>
     <div class="first-action">
-      <button class="btn primary xl" id="exContinue">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button>
+      <button class="btn primary xl" id="exContinue" data-pedal="toggle">▶ ${esc(upNext ? t("lesson.continue_with", { title: exTitle(upNext) }) : t("lesson.practice_again"))}</button>
       ${metersHtml(ls)}
     </div>
     ${ls.playground ? `<p class="lesson-play"><a class="btn" href="#/theory/play/${ls.playground}">${esc(t("theory.try_it"))}</a></p>` : ""}
@@ -157,10 +157,10 @@ export async function mount(el, { segs, params = {} }) {
         <div class="ex-msg muted" aria-live="polite"></div>
         <p class="f-next" aria-live="polite"></p>
         <div class="f-take"></div>
-        <div class="row center"><button class="btn" data-f="hear"></button>
+        <div class="row center"><button class="btn" data-f="hear" data-pedal="listen"></button>
           <button class="btn" data-f="hint" hidden>💡 ${esc(t("flow.hint"))}</button>
-          <button class="btn primary xl" data-f="go"></button>
-          <button class="btn" data-f="next" hidden>${esc(t("lesson.focus_next"))} →</button></div>
+          <button class="btn primary xl" data-f="go" data-pedal="toggle"></button>
+          <button class="btn" data-f="next" data-pedal="faster" hidden>${esc(t("lesson.focus_next"))} →</button></div>
         <p class="small muted center f-latency" id="fLat"></p>
         <p class="muted small center kbd-hint">${t("lesson.focus_keys_html")}</p>
       </div>

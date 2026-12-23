@@ -2245,3 +2245,23 @@ def test_import_a_folder_and_the_trash(page, server_url, tmp_path):
     expect(page.locator("#view .empty")).to_have_text("The trash is empty.")
     go(page, "library")
     expect(page.locator(".lib-row")).to_have_count(2)
+
+
+def test_the_pedal_works_on_every_page(app_page):
+    app_page.add_init_script("localStorage.setItem('guitarr.pedal', JSON.stringify({ 'key:F7': 'toggle', 'key:F8': 'faster', 'key:PageDown': 'listen' }))")
+    onboarded(app_page)
+    go(app_page, "tools?tab=metronome")
+    expect(app_page.locator("#play")).to_be_visible()
+    app_page.keyboard.press("F8")
+    expect(app_page.locator("#bpm")).to_have_text("95")
+    app_page.keyboard.press("F7")
+    expect(app_page.locator("#play")).to_contain_text("Stop")
+    app_page.keyboard.press("F7")
+    expect(app_page.locator("#play")).to_contain_text("Start")
+    go(app_page, "stage?chart=06-blues-in-a")
+    expect(app_page.locator("[data-a=scroll]")).to_have_attribute("aria-pressed", "false")
+    app_page.keyboard.press("F7")
+    expect(app_page.locator("[data-a=scroll]")).to_have_attribute("aria-pressed", "true")
+    app_page.keyboard.press("PageDown")                        # yours wins over the page's own keys
+    expect(app_page.locator("[data-a=click]")).to_have_attribute("aria-pressed", "true")
+    app_page.keyboard.press("PageDown")

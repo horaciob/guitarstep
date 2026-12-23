@@ -217,7 +217,8 @@ class LiveSession:
             bpm = 60 / self.grid.beat_len(self.ref.notes[0].start)
             takeclick.save(saved, [(t + lat, a) for t, a in list(f.clicks) if 0 <= t + lat < end],
                            bpm=round(bpm * self.opts.speed, 1),
-                           final_bpm=round(bpm * getattr(f, "speed", self.opts.speed), 1))
+                           final_bpm=round(bpm * getattr(f, "speed", self.opts.speed), 1),
+                           band=[(t + lat, k) for t, k in (f.backing if str(self.ref.path).startswith("chart:") else []) if 0 <= t + lat < end])
         with self.lock:
             self.report = self.build_report(saved)
         return self.report

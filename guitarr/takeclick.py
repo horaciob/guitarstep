@@ -40,12 +40,14 @@ def tone_waves(sr: int, tones: dict, volume: float = 1.0) -> dict:
     return {k: (0.5 * volume * env * np.sin(2 * np.pi * f * tt)).astype(np.float32) for k, f in tones.items()}
 
 
-def save(take: Path, clicks: list[tuple[float, bool]], bpm: float | None, final_bpm: float | None = None) -> Path | None:
+def save(take: Path, clicks: list[tuple[float, bool]], bpm: float | None, final_bpm: float | None = None, band: list | None = None) -> Path | None:
+    """`band`: the bass and drums of a chord chart, [(seconds, sound)] (follow.backing_track), whether you heard them or not."""
     if not clicks:
         return None
     p = click_path(take)
     p.write_text(json.dumps(dict(bpm=bpm, final_bpm=final_bpm,
-                                 clicks=[[round(float(t), 4), bool(a)] for t, a in clicks])), encoding="utf-8")
+                                 clicks=[[round(float(t), 4), bool(a)] for t, a in clicks],
+                                 band=[[round(float(t), 4), k] for t, k in band or []])), encoding="utf-8")
     return p
 
 
@@ -61,9 +63,9 @@ def load(take: Path) -> dict | None:
 
 
 def info(take: Path) -> dict:
-    """{click, bpm, final_bpm} for the UI."""
+    """{click, bpm, final_bpm, band} for the UI."""
     d = load(take) or {}
-    return dict(click=bool(d), bpm=d.get("bpm"), final_bpm=d.get("final_bpm"))
+    return dict(click=bool(d), bpm=d.get("bpm"), final_bpm=d.get("final_bpm"), band=bool(d.get("band")))
 
 
 def mix(audio: np.ndarray, sr: int, clicks: list, guitar_peak: float | None = None) -> np.ndarray:
@@ -85,6 +87,31 @@ def mix(audio: np.ndarray, sr: int, clicks: list, guitar_peak: float | None = No
     if top > 0.99:
         out *= 0.99 / top
     return out
+
+
+def with_band(take: Path) -> bytes | None:
+    """The take of a chord chart with its bass and drums, as loud as you: a WAV to keep or share."""
+    import soundfile as sf
+
+    from .audio_io import BackingSounds
+
+    d = load(take)
+    if not d or not d.get("band"):
+        return None
+    audio, sr = sf.read(take, dtype="float32")
+    mine = audio.mean(axis=1) if audio.ndim > 1 else audio
+    sounds, rest = BackingSounds(sr, 1.0), np.zeros(len(mine), np.float32)
+    for t, key in d["band"]:
+        w, a = sounds.get(key), int(round(t * sr))
+        if 0 <= a < len(rest):
+            n = min(len(w), len(rest) - a)
+            rest[a:a + n] += w[:n]
+    rms = lambda x: float(np.sqrt(np.mean(x ** 2))) if len(x) else 0.0
+    out = mine * min(30.0, rms(rest) / max(rms(mine), 1e-5)) + rest
+    out *= 0.89 / max(1e-5, float(np.max(np.abs(out))))
+    buf = io.BytesIO()
+    sf.write(buf, out, sr, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
 
 
 def mixed_wav(take: Path) -> bytes | None:

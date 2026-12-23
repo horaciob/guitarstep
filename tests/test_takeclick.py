@@ -21,10 +21,10 @@ def make_take(name="take-20260101-120000.wav", seconds=3.0):
 
 def test_clicks_are_saved_beside_the_take_and_mixed_in():
     p = make_take()
-    assert takeclick.info(p) == dict(click=False, bpm=None, final_bpm=None)
+    assert takeclick.info(p) == dict(click=False, bpm=None, final_bpm=None, band=False)
     assert takeclick.save(p, [], bpm=70) is None                         # no metronome, nothing saved
     takeclick.save(p, [(0.5, True), (1.357, False), (2.214, False)], bpm=70, final_bpm=70)
-    assert takeclick.info(p) == dict(click=True, bpm=70, final_bpm=70)
+    assert takeclick.info(p) == dict(click=True, bpm=70, final_bpm=70, band=False)
     audio, _ = sf.read(p, dtype="float32")
     mixed = takeclick.mix(audio, SR, takeclick.load(p)["clicks"])
     assert len(mixed) == len(audio)
@@ -64,7 +64,7 @@ def test_a_tempo_session_saves_its_clicks_with_the_take(monkeypatch):
             self.sr, self.name, self.overflows, self.adc0, self.q = SR, "fake", 0, 0.0, queue.Queue()
 
         def start(self):
-            for _ in range(int(6 * SR / 1024)):                       # 6 s of a quiet string, then the end
+            for _ in range(int(10 * SR / 1024)):                 # 10 s of a quiet string, then the end
                 self.q.put((0.05 * np.sin(2 * np.pi * 110 * np.arange(1024) / SR)).astype(np.float32))
             self.q.put(None)
 
@@ -84,8 +84,22 @@ def test_a_tempo_session_saves_its_clicks_with_the_take(monkeypatch):
     rep = s.run()
     take = config.TAKES_DIR / rep["take"].split("/")[-1]
     d = takeclick.load(take)
-    assert rep["take_info"] == dict(click=True, bpm=35.0, final_bpm=35.0)          # 70 BPM chart at 50%
+    assert rep["take_info"] == dict(click=True, bpm=35.0, final_bpm=35.0, band=True)          # 70 BPM chart at 50%
     times = [t for t, _ in d["clicks"]]
     assert times[0] == 1.02 and d["clicks"][0][1] is True                          # 1 s lead-in + 20 ms latency, accented
     assert all(abs(b - a - 60 / 35) < 1e-3 for a, b in zip(times, times[1:]))      # one click per beat
-    assert times[-1] < 6.0                                                          # only inside the recording
+    assert times[-1] < 10.0                                                         # only inside the recording
+
+
+def test_a_chart_take_with_its_bass_and_drums():
+    p = make_take()
+    c = TestClient(app)
+    takeclick.save(p, [(0.5, True)], bpm=60, band=[(1.0, "kick"), (1.0, "bass:40"), (2.0, "snare"), (9.0, "hat")])
+    assert takeclick.info(p)["band"]
+    y, sr = sf.read(io.BytesIO(c.get(f"/takes/{p.name}?band=1").content))
+    plain, _ = sf.read(p)
+    assert sr == SR and len(y) == len(plain) and 0.85 < np.max(np.abs(y)) < 0.9
+    k = np.dot(y[:SR // 2], plain[:SR // 2]) / np.dot(plain[:SR // 2], plain[:SR // 2])       # before the band, only you
+    rest = y - k * plain
+    level = lambda a, b: np.sqrt(np.mean(rest[int(a * SR):int(b * SR)] ** 2))
+    assert level(1.0, 1.1) > 50 * level(0.5, 0.9) and level(2.0, 2.05) > 0.02

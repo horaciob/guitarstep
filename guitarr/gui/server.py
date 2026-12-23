@@ -388,12 +388,13 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.api_route("/takes/{name}", methods=["GET", "HEAD"])
-def get_take(name: str, click: bool = False):
-    """The take as recorded (clean guitar), or with click=1 the metronome you heard mixed in."""
+def get_take(name: str, click: bool = False, band: bool = False):
+    """The take as recorded (clean guitar), with click=1 the metronome you heard mixed in, or with band=1 the bass and
+    drums of its chord chart."""
     from .. import takeclick
     p = take_path(name)
-    if click:
-        data = takeclick.mixed_wav(p)
+    if click or band:
+        data = takeclick.with_band(p) if band else takeclick.mixed_wav(p)
         if data is not None:
             return Response(data, media_type="audio/wav")
     return FileResponse(p, media_type="audio/wav" if p.suffix.lower() == ".wav" else None)

@@ -3031,7 +3031,8 @@
    "up_next": "Up next",
    "last": "Last song",
    "open": "Stage",
-   "keys_html": "<kbd>←</kbd> <kbd>→</kbd> or <kbd>PageUp</kbd> <kbd>PageDown</kbd> (foot pedal) change song · <kbd>Space</kbd> scroll · <kbd>↑</kbd> <kbd>↓</kbd> speed · <kbd>M</kbd> click · <kbd>+</kbd> <kbd>−</kbd> size · <kbd>Esc</kbd> exit"
+   "keys_html": "<kbd>←</kbd> <kbd>→</kbd> or <kbd>PageUp</kbd> <kbd>PageDown</kbd> (foot pedal) change song · <kbd>Space</kbd> scroll · <kbd>↑</kbd> <kbd>↓</kbd> speed · <kbd>M</kbd> click · <kbd>+</kbd> <kbd>−</kbd> size · <kbd>Esc</kbd> exit",
+   "scroll_btn": "Scroll on/off"
   },
   "next": {
    "not_heard": "Nothing was heard. Check that your guitar is plugged in, then play a little louder.",
@@ -4038,12 +4039,12 @@
   },
   "pedal": {
    "title": "Hands-free pedal",
-   "hint": "Start, repeat and change the speed with your foot in Practice. It works with a MIDI foot controller and with a Bluetooth page-turner pedal.",
-   "a_toggle": "Start and stop",
-   "a_restart": "From the top",
-   "a_slower": "5% slower",
-   "a_faster": "5% faster",
-   "a_listen": "Hear how it goes",
+   "hint": "With your foot: start, repeat and change the speed in Practice; start and tempo in the metronome; start and next in lessons; record, play and stop in the looper; scroll, click and change song on stage. It works with a MIDI foot controller and with a Bluetooth page-turner pedal.",
+   "a_toggle": "Start and stop (looper: record; stage: scroll)",
+   "a_restart": "From the top (looper: play)",
+   "a_slower": "5% slower (stage: previous song)",
+   "a_faster": "5% faster (stage and lessons: next)",
+   "a_listen": "Hear how it goes (looper: stop; stage: click)",
    "choose": "Choose",
    "choose_for": "Choose the pedal for: {{action}}",
    "clear_for": "Remove the pedal from: {{action}}",
