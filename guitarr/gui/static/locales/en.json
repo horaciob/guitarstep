@@ -247,7 +247,10 @@
    "goal_max": "Up to 3 songs with a date at once: remove one first",
    "no_line": "That song has no stretch of single notes",
    "bad_level": "Unknown level",
-   "bad_part": "Unknown test"
+   "bad_part": "Unknown test",
+   "riff_empty": "No notes were heard in that take",
+   "riff_title": "Give it a name",
+   "bad_bpm": "Between 30 and 300 BPM, and 2 to 7 beats per bar"
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -959,7 +962,9 @@
    "d_fretboard": "The whole neck with notes and scales marked.",
    "d_finder": "Other ways to play a chord, or the name of the one you're playing.",
    "d_improv": "A backing plays and you play over it.",
-   "d_random": "Gives you something random to practice."
+   "d_random": "Gives you something random to practice.",
+   "riff_tab": "Write what I play",
+   "d_riff": "Play a riff of yours and get its tab, notation and MIDI."
   },
   "camera": {
    "title": "Camera",
@@ -4338,6 +4343,33 @@
    "high_other": "{{count}} frets too high",
    "low_one": "{{count}} fret too low",
    "low_other": "{{count}} frets too low"
+  },
+  "riff": {
+   "intro": "Play a riff, a solo or an idea before you forget it. When you finish, it's written as tab and notation, and you can keep it as a song.",
+   "click": "With the click",
+   "per_bar": "Beats per bar",
+   "click_hint": "With the click the rhythm comes out much better: it knows where each beat is.",
+   "free_hint": "At your own pace, from your first note. The tempo is worked out from what you play, and you can correct it.",
+   "finish": "■ I'm done",
+   "play": "Play.",
+   "from_take": "Or write a take you already have:",
+   "writing": "Writing it…",
+   "title": "What you played",
+   "hear": "Hear how it's written",
+   "how_click_one": "{{count}} note, at the click's {{bpm}} BPM.",
+   "how_click_other": "{{count}} notes, at the click's {{bpm}} BPM.",
+   "how_heard_one": "{{count}} note. It sounds like {{bpm}} BPM; if the rhythm looks odd, try another tempo or move the first note.",
+   "how_heard_other": "{{count}} notes. It sounds like {{bpm}} BPM; if the rhythm looks odd, try another tempo or move the first note.",
+   "how_you_one": "{{count}} note, at {{bpm}} BPM.",
+   "how_you_other": "{{count}} notes, at {{bpm}} BPM.",
+   "other_tempo": "Another tempo:",
+   "first": "The first note falls on beat",
+   "name": "Name",
+   "save": "Keep it as a song",
+   "save_hint": "Chords and fast passages can come out with a wrong note: once it's a song, “Correct the tab” in Practice fixes them.",
+   "saved": "Saved in My songs",
+   "practice": "Practice it or correct the tab",
+   "page": "Its page"
   }
  },
  "content": {}

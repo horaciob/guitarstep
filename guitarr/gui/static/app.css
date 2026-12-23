@@ -1689,3 +1689,8 @@ body.is-live .band { display: none; }
 .gl .checkup-part, .gl #planGoals { margin-bottom: 12px; }
 .gl #planStudy { margin: 12px 0; }
 .gl #earBox .row + .row, .gl .checkup-run .row + .row { margin-top: 12px; }
+.gl .riff-fix { margin: 10px 0; }
+.gl #rfBpm, .gl #rfFix { width: 78px; }
+.gl #rfSave { margin-top: 14px; }
+.gl #rfOut { margin-top: 12px; }
+@media (max-width: 700px) { .gl #rfSheet { overflow-x: auto; } .gl #rfSheet .tab-system { min-width: 760px; } }

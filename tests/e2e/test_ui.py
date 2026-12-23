@@ -2386,3 +2386,34 @@ def test_a_date_for_a_song_and_the_checkup(app_page):
     p.wait_for_selector("#planGoals .goal", state="detached")
     p.goto(f"{p.base}/#/checkup"); p.wait_for_selector(".checkup-part")
     assert p.locator(".checkup-part").count() == 5 and "checkup." not in p.inner_text("#view")
+
+
+def test_what_you_play_is_written(app_page):
+    """A take as notation and tab; the tempo and the bar line can be moved, and it's kept as a song with its files."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from test_riff import _take
+    from guitarr.core import Note
+    _take("take-riff.wav", [Note(1 + k * .5, 1.45 + k * .5, p, .8) for k, p in enumerate((45, 48, 50, 52, 50, 48, 45, 43))])
+    p = app_page
+    p.goto(f"{p.base}/#/tools?tab=riff")
+    p.wait_for_selector("#rfTake")
+    p.select_option("#rfTake", "take-riff.wav")
+    p.wait_for_selector("#rfSheet .staff-system", timeout=60000)
+    assert p.locator("#rfSheet .staff-system ellipse").count() == 8 and "riff." not in p.inner_text("#rfOut")
+    bpm = int(p.input_value("#rfFix"))
+    assert bpm in (60, 120)
+    p.click(f'[data-bpm="{bpm * 2 if bpm == 60 else 60}"]')
+    p.wait_for_function(f"() => document.querySelector('#rfFix')?.value === '{120 if bpm == 60 else 60}'")
+    p.fill("#rfTitle", "My riff")
+    p.select_option("#rfFirst", "2")
+    p.wait_for_function("() => document.querySelector('#rfFirst')?.value === '2' && document.querySelector('#rfMsg').textContent === ''")
+    assert p.input_value("#rfTitle") == "My riff"
+    p.click("#rfSave button")
+    p.wait_for_selector("#rfSaved")
+    with p.expect_download() as d:
+        p.click("#rfSaved >> text=MIDI")
+    assert Path(d.value.path()).read_bytes()[:4] == b"MThd"
+    p.click("#rfSaved .primary")
+    p.wait_for_function("() => document.querySelector('#pSong').value === 'My riff.mid'")

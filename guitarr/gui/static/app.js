@@ -93,11 +93,18 @@ async function openPractice(params) {
     return practiceBars(params.chart ? `chart:${params.chart}` : params.song, +params.from, +(params.to || params.from));
   }
   if (params.chart) return useChart(params.chart);
-  if (!App.songs.some(s => s.name === params.song)) return toast(t("song.not_found"));
+  if (!(await haveSong(params.song))) return toast(t("song.not_found"));
   leaveChart();
   $("#pSong").value = params.song;
   songPageLink();
   await onSongChange("p");
+}
+
+/** Whether that song is there; one that has just been made may not be on the list yet. */
+async function haveSong(name) {
+  const there = () => App.songs.some(s => s.name === name);
+  if (!there()) await loadSongs().catch(() => {});
+  return there();
 }
 
 /** The song or chart you practiced last, with its bars, track and speed: offered until you pick something. */
@@ -112,7 +119,7 @@ async function resume(r) {
   if (App.live) return toast(t("errors.busy"));
   if (r.chart) await useChart(r.chart);
   else {
-    if (!App.songs.some(s => s.name === r.song)) return toast(t("song.not_found"));
+    if (!(await haveSong(r.song))) return toast(t("song.not_found"));
     leaveChart();
     $("#pSong").value = r.song;
     songPageLink();

@@ -33,6 +33,7 @@ from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
 from .recording_api import for_session, get_ready, router as _recording_routes
+from .riff_api import router as _riff_routes
 from .score_api import router as _score_routes
 from .study_api import router as _study_routes
 from .song_api import router as _song_routes
@@ -266,6 +267,11 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             w = body["dictation"]
             return RefOptions(timed=quiz.drawn_timed("__tools__", dict(quiz.TOOLS_ECHO, id="dictation")), bpm=dictation.BPM), dict(
                 type="dictation", mode="free", level="song" if w.get("song") else _int(w.get("level")) or 1, first=bool(w.get("first")))
+        if body.get("riff"):                          # whatever you play, to have it written (riff.py)
+            from .. import riff
+            r = body["riff"]
+            bpm, bpb = max(30.0, min(300.0, _float(r.get("bpm")) or 90.0)), max(2, min(7, _int(r.get("beats_per_bar")) or 4))
+            return RefOptions(chart=riff.chart(bpm, bpb)), dict(type="riff", mode="riff")
         if body.get("strum"):                         # a strumming pattern over two chords, graded on the changes
             pat = next((p for p in _strums() if p["id"] == body["strum"].get("pattern")), None)
             chords = [c for c in (body["strum"].get("chords") or ["G", "C"]) if catalog.get_chord(c)][:4]
@@ -402,6 +408,7 @@ from .service_api import router as _service_routes   # noqa: E402  (signing in, 
 app.include_router(_service_routes)
 app.include_router(_song_routes)               # the library, loops, corrections to the tab
 app.include_router(_score_routes)              # standard notation
+app.include_router(_riff_routes)               # what you play, written
 app.include_router(_study_routes)              # reviews, goals, the monthly checkup, dictation
 app.include_router(_recording_routes)          # playing over the original recording
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
@@ -1138,16 +1145,19 @@ def _level_view(body: dict, ref) -> dict | None:
 def preview(body: dict):
     """The part as tab. With `until_bar`, placed inside the whole song: from bar 1 to that one, rests included."""
     ref = ref_from(body)
+    return dict(lane(ref, _int(body.get("until_bar"))), level=_level_view(body, ref))
+
+
+def lane(ref, until: int | None = None) -> dict:
+    """A part as the page draws it."""
     g = ref.grid
     last_bar = g.bar_index(max(n.start for n in ref.notes))
     first_bar = own_first = g.bar_index(ref.notes[0].start)
-    until = _int(body.get("until_bar"))
     if until:
         first_bar, last_bar = min(1, first_bar), max(last_bar, min(until, last_bar + 2000))
     whole = ref.all_notes or ref.notes
     beat0, beat1 = round(g.beat_pos(g.bar_time(first_bar))), round(g.beat_pos(g.bar_time(last_bar + 1)))
     return dict(
-        level=_level_view(body, ref),
         name=ref.name, track=ref.track, tuning=ref.tuning, first_bar=first_bar, last_bar=last_bar,
         song_bars=[first_bar, last_bar] if until else [g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
         lead=round(g.beat_pos(g.bar_time(own_first))) - beat0,      # beats before the part comes in

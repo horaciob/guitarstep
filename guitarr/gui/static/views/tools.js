@@ -7,13 +7,14 @@ import { listen } from "../lib/listen.js";
 import { slowPlayer } from "../lib/slowplayer.js";
 import { improvise, stopImprov } from "./improv.js";
 import { neckGame, stopNeck } from "./neckgame.js";
+import { riff, stopRiff } from "./riff.js";
 import { earTrainer, metronome, randomBox, rhythmTest, stopAll, strumLibrary, warmup } from "./practice_tools.js";
 
 let drill = null, countdownTimer = null, slow = null;
 
 const TOOLS = [["daily", ["metronome", "warmup", "drill"]], ["rhythm", ["strums", "rhythm", "slow"]], ["ear", ["ear", "neck", "fretboard", "finder"]],
-  ["free", ["improv", "random"]]];
-const toolName = k => t(`tools.${["rhythm", "strums", "ear", "random", "warmup", "slow", "improv", "neck"].includes(k) ? `${k}_tab` : k}`);
+  ["free", ["improv", "riff", "random"]]];
+const toolName = k => t(`tools.${["rhythm", "strums", "ear", "random", "warmup", "slow", "improv", "neck", "riff"].includes(k) ? `${k}_tab` : k}`);
 
 export async function mount(el, { params }) {
   const tab = TOOLS.some(([, ks]) => ks.includes(params.tab)) ? params.tab : null;
@@ -38,6 +39,7 @@ export async function mount(el, { params }) {
   else if (tab === "strums") await strumLibrary(box);
   else if (tab === "improv") await improvise(box);
   else if (tab === "neck") await neckGame(box);
+  else if (tab === "riff") await riff(box, params);
   else if (tab === "slow") { box.innerHTML = `<div class="panel" id="slowBox"></div>`; slow = slowPlayer($("#slowBox", box)); }
   else metronome(box);
 }
@@ -46,6 +48,7 @@ export function unmount() {
   stopAll();
   stopImprov();
   stopNeck();
+  stopRiff();
   if (drill) drill.stop();
   drill = null;
   clearInterval(countdownTimer);

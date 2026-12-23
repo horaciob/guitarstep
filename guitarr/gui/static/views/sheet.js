@@ -78,6 +78,13 @@ function systemSvg([row, k], tuning, LEFT, score, only) {
   return `<svg class="tab-system" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("sheet.bars", { from: row[0].bar, to: row[row.length - 1].bar }))}">${lines}<path class="bl" d="M${x0} ${TOP}V${bottom}"/>${out}</svg>`;
 }
 
+/** A part written out. pv: the lane from the server · score: engrave.py's · w: "tab", "staff" or "both". */
+export function tabHtml(pv, score, w) {
+  const left = w === "tab" ? 26 : keyWidth(score.fifths) + 18, bars = barsOf(pv);
+  bars[0].first = true;
+  return systems(bars, left).map(s => systemSvg(s, pv.tuning || instrument.strings, left, w !== "tab" && score, w === "staff")).join("");
+}
+
 const page = (back, title, sub, chips, body, extra = "") => `<div class="report-page sheet"><div class="row-between no-print"><a class="btn small" href="${esc(back)}">← ${esc(t("common.back"))}</a>
     <span class="row">${extra}<button class="btn primary" id="sheetPrint">${esc(t("report_week.print"))}</button></span></div>
   <header class="gl-head"><h1>${esc(title)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ""}${chips}</header>${body}</div>`;
@@ -106,11 +113,9 @@ export async function mount(el, { segs, params = {} }) {
       el.innerHTML = page(`#/song/${encodeURIComponent(id)}`, f.title, [f.artist, tracks.length > 1 && name && name.name].filter(Boolean).join(" · "),
         chipsHtml({ tuning: f.tuning, key: f.key, bpm: f.bpm, time: f.time, capo: f.capo }), `<div id="sheetBars"></div>`,
         `${pick}<label class="field-inline small">${esc(t("sheet.way"))} <select id="sheetWay">${WAYS.map(w => `<option value="${w}"${w === way() ? " selected" : ""}>${esc(t(`sheet.way_${w}`))}</option>`).join("")}</select></label>
-         <a class="btn small" href="${base}/score.musicxml${track != null ? `?track=${encodeURIComponent(track)}` : ""}" download>${esc(t("sheet.musicxml"))}</a>`);
-      const draw = () => {
-        const w = way(), left = w === "tab" ? 26 : keyWidth(score.fifths) + 18, bars = barsOf(pv);
-        $("#sheetBars", el).innerHTML = (bars[0].first = true, systems(bars, left)).map(s => systemSvg(s, pv.tuning || instrument.strings, left, w !== "tab" && score, w === "staff")).join("");
-      };
+         <a class="btn small" href="${base}/score.musicxml${track != null ? `?track=${encodeURIComponent(track)}` : ""}" download>${esc(t("sheet.musicxml"))}</a>
+         <a class="btn small" href="${base}/part.mid${track != null ? `?track=${encodeURIComponent(track)}` : ""}" download>MIDI</a>`);
+      const draw = () => { $("#sheetBars", el).innerHTML = tabHtml(pv, score, way()); };
       draw();
       $("#sheetWay", el).onchange = e => { way(e.target.value); draw(); };
       if (pick) $("#sheetTrack", el).onchange = e => { location.hash = `#/sheet/song/${encodeURIComponent(id)}?track=${e.target.value}`; };

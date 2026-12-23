@@ -817,6 +817,30 @@ class ImprovFollower(TempoFollower):
         return self.grid.beat_pos(self.section_end) - self.grid.beat_pos(self.bar0)
 
 
+class RiffFollower(TempoFollower):
+    """You play whatever you like, with or without the click; it only says what it hears (riff.py writes it from the take)."""
+
+    mode = "riff"
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.notes: list[int] = []
+
+    def schedule(self, count_start: float) -> None:
+        super().schedule(count_start)
+        self.backing.clear()                   # the empty bars it runs over have no band
+
+    def on_detection(self, det: Detection) -> dict | None:
+        if det.midi is None:
+            return None
+        self.notes.append(int(round(det.midi + self.judge.transpose)))
+        return message("heard", note=note_name(self.notes[-1]))
+
+    def tick(self, now: float) -> None:
+        if self.t0 is not None and not self.finished and now > self.pass_end:
+            self.finished = True
+
+
 def snapshot_events(events: list[Event]) -> list[dict]:
     return [dict(time=e.time, label=e.label(), status=e.status, errors=e.errors, detail=e.detail,
                  dt=e.dt, due=e.due, heard=e.heard) for e in events]

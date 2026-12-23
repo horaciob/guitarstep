@@ -247,7 +247,10 @@
    "goal_max": "Hasta 3 canciones con fecha a la vez: quitá una primero",
    "no_line": "Esa canción no tiene ningún tramo de notas sueltas",
    "bad_level": "Ese nivel no existe",
-   "bad_part": "Esa prueba no existe"
+   "bad_part": "Esa prueba no existe",
+   "riff_empty": "En esa toma no se escuchó ninguna nota",
+   "riff_title": "Ponele un nombre",
+   "bad_bpm": "Entre 30 y 300 BPM, y de 2 a 7 tiempos por compás"
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -959,7 +962,9 @@
    "d_fretboard": "El mástil entero con las notas y escalas marcadas.",
    "d_finder": "Distintas formas de tocar un acorde, o qué acorde estás haciendo.",
    "d_improv": "Una base suena y vos tocás encima.",
-   "d_random": "Te propone algo al azar para practicar."
+   "d_random": "Te propone algo al azar para practicar.",
+   "riff_tab": "Escribí lo que toco",
+   "d_riff": "Tocás un riff tuyo y te da la tablatura, la partitura y el MIDI."
   },
   "camera": {
    "title": "Cámara",
@@ -4338,6 +4343,33 @@
    "high_other": "{{count}} trastes más arriba",
    "low_one": "{{count}} traste más abajo",
    "low_other": "{{count}} trastes más abajo"
+  },
+  "riff": {
+   "intro": "Tocá un riff, un solo o una idea antes de que se te olvide. Cuando terminás queda escrito en tablatura y partitura, y lo podés guardar como canción.",
+   "click": "Con el clic",
+   "per_bar": "Tiempos por compás",
+   "click_hint": "Con el clic el ritmo sale mucho mejor: se sabe dónde está cada tiempo.",
+   "free_hint": "A tu ritmo, desde tu primera nota. El tempo se calcula con lo que tocás, y lo podés corregir.",
+   "finish": "■ Terminé",
+   "play": "Tocá.",
+   "from_take": "O escribir una toma que ya tenés:",
+   "writing": "Escribiéndolo…",
+   "title": "Lo que tocaste",
+   "hear": "Escuchar cómo quedó escrito",
+   "how_click_one": "{{count}} nota, a los {{bpm}} BPM del clic.",
+   "how_click_other": "{{count}} notas, a los {{bpm}} BPM del clic.",
+   "how_heard_one": "{{count}} nota. Parece ir a {{bpm}} BPM; si el ritmo se ve raro, probá otro tempo o mové la primera nota.",
+   "how_heard_other": "{{count}} notas. Parece ir a {{bpm}} BPM; si el ritmo se ve raro, probá otro tempo o mové la primera nota.",
+   "how_you_one": "{{count}} nota, a {{bpm}} BPM.",
+   "how_you_other": "{{count}} notas, a {{bpm}} BPM.",
+   "other_tempo": "Otro tempo:",
+   "first": "La primera nota cae en el tiempo",
+   "name": "Nombre",
+   "save": "Guardar como canción",
+   "save_hint": "Los acordes y los pasajes rápidos pueden salir con alguna nota equivocada: ya guardado, se arreglan con “Corregir la tablatura” en Practicar.",
+   "saved": "Guardado en Mis canciones",
+   "practice": "Practicarlo o corregir la tablatura",
+   "page": "Su página"
   }
  },
  "content": {

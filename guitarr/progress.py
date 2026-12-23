@@ -517,6 +517,8 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                     if score >= 75:
                         _award(d, 5, "ear", kind="dictation", score=score)
                         out["xp"] = 5
+        elif kind == "riff":
+            pass                                      # nothing to grade: only its time counts
         elif kind == "chord":
             ok = s.get("judged", 0) > 0 and (s.get("first_try", 0) > 0 or s.get("fixed", 0) > 0)
             out["passed"] = ok

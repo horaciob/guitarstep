@@ -20,7 +20,7 @@ from .audio_io import FileSource, Metronome, MicSource
 from .core import Reference
 from .plan import active_seconds
 from .dsp import CHROMA_LEN, CHROMA_OFF, HOP, MIN_GAP, NFFT, PITCH_LEN, PITCH_OFF, Detector, Recorder, db, yin
-from .follow import (BendFollower, FreeFollower, ImprovFollower, Judge, Memory, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
+from .follow import (BendFollower, FreeFollower, ImprovFollower, Judge, Memory, RiffFollower, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
                      group_events, min_repeat_gap, pass_score, snapshot_events)
 
 PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (samples) and step (s)
@@ -28,7 +28,7 @@ PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (sam
 
 @dataclass
 class LiveOptions:
-    mode: str = "wait"               # wait | tempo | bend | improv | free
+    mode: str = "wait"               # wait | tempo | bend | improv | free | riff
     speed: float = 1.0
     device: str | int | None = None
     channel: int = 1
@@ -63,7 +63,7 @@ class LiveOptions:
     save_dir: Path | None = field(default_factory=lambda: config.TAKES_DIR)
 
 
-TIMED = ("tempo", "improv")        # modes that play on the metronome
+TIMED = ("tempo", "improv", "riff")        # modes that play on the metronome
 
 
 class LiveSession:
@@ -95,6 +95,8 @@ class LiveSession:
         elif opts.mode == "improv":
             self.follower = ImprovFollower(self.events, self.judge, opts.speed, self.grid, opts.improv_key,
                                            opts.improv_scale, click=self.use_click)
+        elif opts.mode == "riff":
+            self.follower = RiffFollower(self.events, self.judge, 1.0, 0.2, self.grid, click=self.use_click, count_extras=False)
         elif opts.mode == "free":
             self.follower = FreeFollower(self.events, self.judge)
         elif opts.mode == "bend":
@@ -321,6 +323,12 @@ class LiveSession:
 
     def build_report(self, saved: Path | None) -> dict:
         f, grid, opts = self.follower, self.grid, self.opts
+        if f.mode == "riff":
+            n = len(f.notes)
+            return dict(kind="live", mode="riff", speed=1.0, reference=dict(name=self.ref.name, path=self.ref.path, track=None),
+                        date=self.started.isoformat(timespec="seconds"), summary=dict(events=n, judged=n, score=None, played_s=active_seconds(self.note_times)),
+                        passes=[], issues=[], bars=[], take=str(saved) if saved else None, take_info=takeclick.info(saved) if saved else None,
+                        overflows=self.src.overflows, simulated=bool(self.opts.simulate))
         if f.mode == "free":
             return self._free_report(saved)
         if f.mode == "improv":
