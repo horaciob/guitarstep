@@ -52,6 +52,7 @@ class LiveOptions:
     simulate: Path | None = None
     fast: bool = False
     backing: bool = False            # bass & drums with the metronome (chord charts)
+    record: object | None = None     # recording.Record: the original recording under you, instead of the metronome
     hum_hz: int | None = None        # mains hum to filter out (50 / 60), from the signal check
     hold: float = 1.0                # bend mode: seconds to hold the target
     improv_key: str = "A"            # improv mode: the scale the notes are heard against
@@ -104,6 +105,7 @@ class LiveSession:
                                           click=self.use_click, timing_tol=opts.timing_tol,
                                           count_extras=opts.count_extras)
             self.follower.capo = getattr(ref, "capo", 0) or 0
+            self.follower.record = opts.record
         # analysis lag: detector frame + pitch window after the onset
         need = max(PITCH_OFF + PITCH_LEN, CHROMA_OFF + CHROMA_LEN / self.sr)
         self.analysis_lag = (NFFT + 2 * HOP) / self.sr + need
@@ -148,7 +150,8 @@ class LiveSession:
                 f.schedule(1.0)  # 1 s for the audio to start, then the count-in
             if self.use_click and not self.remote:
                 metro = Metronome(self.opts.output_device, src, f.clicks,
-                                  backing=getattr(f, "backing", None) if self.opts.backing else None)
+                                  backing=getattr(f, "backing", None) if self.opts.backing or self.opts.record else None,
+                                  waves=self.opts.record.waves if self.opts.record else None)
             if metro:
                 metro.start()
             last_ui = 0.0
@@ -272,7 +275,7 @@ class LiveSession:
         f = self.follower
         if f.t0 is None:
             return None
-        return f.bar0 + (self.now - f._bar_start()) * f.speed
+        return f.ref_time(self.now)
 
     def _improv_now(self) -> dict:
         """The chord you're over now and the next one, and what your notes were so far."""

@@ -150,8 +150,8 @@ export function inputSocket(path, params = {}) {
 }
 
 /** Plays sounds given in seconds of the stream once t0 (the context time of sample 0) is known.
- *  `sound(at, key)` makes one at context time `at`. */
-function scheduler(ctx, sound) {
+ *  `sound(at, key)` makes one at context time `at`; one that's already late is skipped, unless `evenLate(at, key)`. */
+function scheduler(ctx, sound, evenLate = () => false) {
   const queue = [];
   let t0 = null, got = 0;
   const timer = setInterval(() => {
@@ -159,7 +159,7 @@ function scheduler(ctx, sound) {
     const horizon = ctx.currentTime + 0.3;
     while (queue.length && t0 + queue[0][0] < horizon) {
       const [ct, key] = queue.shift(), at = t0 + ct;
-      if (at >= ctx.currentTime) sound(at, key);       // too late to play: skip it
+      if (at >= ctx.currentTime || evenLate(at, key)) sound(at, key);       // too late to play: skip it
     }
   }, 50);
   return {
@@ -216,15 +216,33 @@ export function backingPlayer(ctx, volume = 0.5) {
     src.buffer = noise; hp.type = "highpass"; hp.frequency.value = cutoff;
     src.connect(hp).connect(g); src.start(at); src.stop(end);
   };
-  return scheduler(ctx, (at, key) => {
-    if (key === "kick") tone(at, 120, 0.9, 0.09, 0.25, 45);
+  const records = {};            // "rec:<speed>": the original recording, stretched by the server
+  const fetchRecord = key => records[key] ||= fetch(`/api/live/record/${key}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+    .then(b => ctx.decodeAudioData(b)).catch(() => null);
+  const playRecord = async (at, key) => {
+    const buffer = await fetchRecord(key);
+    if (!buffer || ctx.state === "closed" || stopped) return;
+    const src = playing = ctx.createBufferSource(), late = Math.max(0, ctx.currentTime + 0.02 - at);     // it took long to arrive: joins where the song is
+    src.buffer = buffer;
+    src.connect(out);
+    if (late < buffer.duration) src.start(at + late, late);
+  };
+  let playing = null, stopped = false;
+  const plays = scheduler(ctx, (at, key) => {
+    if (key.startsWith("rec:")) playRecord(at, key);
+    else if (key === "kick") tone(at, 120, 0.9, 0.09, 0.25, 45);
     else if (key === "snare") { hiss(at, 0.35, 0.05, 0.18, 1500); tone(at, 185, 0.3, 0.03, 0.18); }
     else if (key === "hat") hiss(at, 0.12, 0.012, 0.05, 7000);
     else if (key.startsWith("bass:")) {
       const f = 440 * 2 ** ((+key.slice(5) - 69) / 12);
       [[1, 0.7], [2, 0.245], [3, 0.084]].forEach(([h, a]) => tone(at, f * h, a, 0.35, 0.7));
     }
-  });
+  }, (at, key) => key.startsWith("rec:"));
+  return {
+    ...plays,
+    add(items, from) { items.forEach(([, key]) => key.startsWith("rec:") && fetchRecord(key)); plays.add(items, from); },
+    stop() { stopped = true; plays.stop(); if (playing) playing.disconnect(); },
+  };
 }
 
 /** /api/live/start, with the guitar coming from this browser when this is the web service. */

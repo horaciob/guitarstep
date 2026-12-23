@@ -32,6 +32,7 @@ from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, li
 from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
+from .recording_api import for_session, get_ready, router as _recording_routes
 from .song_api import router as _song_routes
 
 app = FastAPI(title="guitarr", docs_url=None, redoc_url=None)
@@ -383,6 +384,7 @@ from .service_api import router as _service_routes   # noqa: E402  (signing in, 
 
 app.include_router(_service_routes)
 app.include_router(_song_routes)               # the library, loops, corrections to the tab
+app.include_router(_recording_routes)          # playing over the original recording
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -1283,10 +1285,14 @@ def live_start(body: dict):
         mode = ctx.get("mode") or body.get("mode", "wait")
         speed = ctx.get("speed") or _float(body.get("speed")) or 1.0
         chart = ropts.chart is not None
+        try:
+            rec = for_session(body, browser, a.get("output_device")) if mode == "tempo" and not sim and ctx["type"] == "practice" else None
+        except AudioError as e:
+            fail(400, "audio", str(e))
         opts = LiveOptions(
             mode=mode, speed=speed,
             device=a.get("device"), channel=a.get("channel") or 1, output_device=a.get("output_device"),
-            samplerate=a.get("samplerate"), click=body.get("click", True),
+            samplerate=a.get("samplerate"), click=body.get("click", True) or rec is not None, record=rec,
             count_in=_int(body.get("count_in")),
             latency_ms=latency.for_browser(body.get("input_name"), _float(body.get("latency_ms")) or 0.0) if browser
             else (a.get("latency_ms") or 0.0),
@@ -1309,6 +1315,8 @@ def live_start(body: dict):
             sess = LiveSession(ref, opts, src=StreamSource(sr) if browser else None)
         except AudioError as e:
             fail(400, "audio", str(e))
+        if rec:
+            get_ready(rec, sess)
         if not body.get("simulate"):
             plan.pause_timer()          # it started: the session counts its own time
         section = _section(body)
@@ -1527,7 +1535,8 @@ async def ws_stream(ws: WebSocket):
     Then binary frames (see STREAM_HEADER), and {"type": "stop"} to finish; {"type": "ping", "t"} is
     answered with a pong. The clicks to play come as {"type": "clicks", "clicks": [[t, accent]...]},
     in seconds of the stream (sample index / sr), appended as the session schedules them; with "backing"
-    the bass & drums likewise as {"type": "backing", "items": [[t, "kick" | "snare" | "hat" | "bass:<midi>"]...]}."""
+    the bass & drums likewise as {"type": "backing", "items": [[t, "kick" | "snare" | "hat" | "bass:<midi>"]...]},
+    and the original recording as one item, "rec:<speed>" (GET /api/live/record/rec:<speed>)."""
     await ws.accept()
     probe = False
     try:
@@ -1589,7 +1598,7 @@ async def ws_stream(ws: WebSocket):
                     cpu_s=round(out.get("cpu_s", 0.0), 3),
                     cpu_per_audio_s=round(out["cpu_s"] / heard, 4) if "cpu_s" in out and heard else None)
 
-    backing_on = bool(sess and sess.opts.backing and sess.use_click)
+    backing_on = bool(sess and (sess.opts.backing or sess.opts.record) and sess.use_click)
 
     async def send_updates():
         sent = sent_b = 0

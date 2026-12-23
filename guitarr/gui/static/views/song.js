@@ -34,7 +34,8 @@ export async function mount(el, { segs }) {
     <label class="field-inline small wrap song-tone">${esc(t("song.tone"))} <select id="songTone">${await toneOptions(f.tone || "")}</select></label>
     <section class="panel sec-progress" id="secProgress" aria-labelledby="secTitle"></section>
     <section class="panel" aria-labelledby="slowTitle"><h2 id="slowTitle">${esc(t("slow.title"))}</h2>
-      ${AUDIO.test(name) ? `<p class="muted small">${esc(t("song.slow_hint"))}</p>` : ""}<div id="slowBox"></div>
+      ${AUDIO.test(name) ? `<p class="muted small">${esc(t("song.slow_hint"))}</p>
+        <label class="field-inline small">${esc(t("record.key"))} <select id="recKey">${[...Array(13)].map((_, i) => 6 - i).map(n => `<option value="${n}"${n ? "" : " selected"}>${n > 0 ? "+" : ""}${n}</option>`).join("")}</select></label>` : ""}<div id="slowBox"></div>
       ${AUDIO.test(name) ? `<p class="row left"><button class="btn small" id="toChart">${esc(t("song.to_chart"))}</button><span class="small muted" id="toChartMsg" aria-live="polite"></span></p>` : ""}</section>
     <section class="panel song-theory" id="songTheory" aria-labelledby="thTitle"><h2 id="thTitle">${esc(t("songtheory.title"))}</h2>
       <p class="muted">${esc(t("songtheory.loading"))}</p></section>
@@ -50,6 +51,12 @@ export async function mount(el, { segs }) {
     </section>`;
   if (slow) slow.stop();
   slow = slowPlayer($("#slowBox", el), AUDIO.test(name) ? { src: `/api/songs/${encodeURIComponent(name)}/audio` } : {});
+  const key = $("#recKey", el);
+  if (key) key.onchange = () => {
+    const a = $("#slowAudio", el), at = a.currentTime, playing = !a.paused;
+    a.src = `/api/songs/${encodeURIComponent(name)}/recording/audio?semitones=${key.value}`;
+    a.addEventListener("loadedmetadata", () => { a.currentTime = at; if (playing) a.play().catch(() => {}); }, { once: true });
+  };
   api(`/api/songs/${encodeURIComponent(name)}/theory`).then(a => theoryPanel($("#songTheory", el), a))
     .catch(e => { $("#songTheory", el).innerHTML = `<h2 id="thTitle">${esc(t("songtheory.title"))}</h2><p class="muted">${esc(e.message)}</p>`; });
   renderSections($("#secProgress", el), { base: `/api/songs/${encodeURIComponent(name)}`, practice, queue: `song:${name}`,

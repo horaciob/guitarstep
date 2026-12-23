@@ -185,6 +185,15 @@ class StreamSource:
         self.end()
 
 
+def output_rate(device) -> int:
+    """The sample rate the metronome will play at."""
+    sd = _sd()
+    try:
+        return int(sd.query_devices(parse_device(device), "output")["default_samplerate"])
+    except (ValueError, sd.PortAudioError) as e:
+        raise AudioError(f"Output device '{device}' not found.") from e
+
+
 class Metronome:
     """Clicks scheduled in input time (aligned with the ADC clock).
 
@@ -194,7 +203,7 @@ class Metronome:
 
     def __init__(self, device, src: MicSource, clicks: list[tuple[float, bool]], volume: float = 1.0,
                  backing: list[tuple[float, str]] | None = None, backing_volume: float = 0.5,
-                 tones: dict | None = None):
+                 tones: dict | None = None, waves: dict | None = None):
         sd = _sd()
         dev = parse_device(device)
         try:
@@ -210,7 +219,7 @@ class Metronome:
         self.wave = tone_waves(sr, tones, volume) if tones else click_waves(sr, volume)
         self.backing = backing if backing is not None else []
         self.bidx = 0
-        self.sounds = BackingSounds(sr, backing_volume)
+        self.sounds = BackingSounds(sr, backing_volume, waves)
 
         def mix(outdata, frames, lo, hi, items, start, wave_of):
             """Adds the items that sound in [lo, hi) and returns the first index still needed."""
@@ -261,10 +270,13 @@ class Metronome:
 class BackingSounds:
     """Synthesized drums and bass for the chart backing (made once per sound)."""
 
-    def __init__(self, sr: int, volume: float = 0.5):
-        self.sr, self.volume, self.cache = sr, volume, {}
+    def __init__(self, sr: int, volume: float = 0.5, waves: dict | None = None):
+        """`waves`: sounds already made, at `sr` (the original recording, recording.py)."""
+        self.sr, self.volume, self.cache, self.waves = sr, volume, {}, waves if waves is not None else {}
 
     def get(self, key: str) -> np.ndarray:
+        if key in self.waves:
+            return self.waves[key]
         w = self.cache.get(key)
         if w is None:
             w = self.cache[key] = (self.volume * self._make(key)).astype(np.float32)

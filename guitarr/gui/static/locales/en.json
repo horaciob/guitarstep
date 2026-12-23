@@ -235,7 +235,13 @@
    "few_strums": "Record at least 6 right chords and 4 wrong ones first.",
    "nothing_heard": "There's no sound of that one.",
    "unreadable": "That file can't be read, or has no notes.",
-   "not_in_trash": "That isn't in the trash any more."
+   "not_in_trash": "That isn't in the trash any more.",
+   "recording_short": "The recording is much shorter than the song: is it the right one?",
+   "recording_unreadable": "That recording can't be read, or it's empty",
+   "already_recording": "This song is a recording already",
+   "no_recording": "This song has no recording",
+   "not_separated": "The guitar hasn't been taken out of this recording yet",
+   "no_demucs": "Taking the guitar out needs Demucs, where guitarr runs: pip install 'guitarr[separate]'"
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -3498,7 +3504,9 @@
   "jobs": {
    "prepare": "Transcribing this recording: the first time takes a few minutes.",
    "analyze": "Analyzing your take…",
-   "working": "Working on it…"
+   "working": "Working on it…",
+   "recording": "Finding each beat of the tab in the recording…",
+   "separate": "Taking the guitar out: this takes several minutes…"
   },
   "account": {
    "usage": "{{used}} of {{quota}} MB used",
@@ -4131,6 +4139,33 @@
    "empty": "Empty the trash",
    "restored": "It's back where it was.",
    "other_browser": "This song's file was kept in another browser: bring it back from there."
+  },
+  "record": {
+   "title": "The original recording",
+   "yes": "Remove",
+   "no": "Keep it",
+   "why": "Attach the song's recording (MP3, WAV…) and play over it: the tab finds its place in it, even if its tempo drifts or it's in another key.",
+   "attach": "Attach the recording…",
+   "finding": "Finding each beat of the tab in the recording…",
+   "fit": "matched ({{pct}}% alike)",
+   "fit_poor": "hardly matches ({{pct}}% alike): it may be another version of the song",
+   "raised_one": "raised {{count}} semitone to match the tab",
+   "raised_other": "raised {{count}} semitones to match the tab",
+   "lowered_one": "lowered {{count}} semitone to match the tab",
+   "lowered_other": "lowered {{count}} semitones to match the tab",
+   "over": "With the metronome mode: play over the recording instead of the click (use headphones)",
+   "no_guitar": "Without its guitar: you're the guitarist",
+   "separate": "Take the guitar out (minutes, only once)",
+   "separating": "Taking the guitar out: this takes several minutes…",
+   "needs_demucs": "To take the guitar out of a recording, install Demucs where guitarr runs: pip install 'guitarr[separate]'",
+   "listen": "▶ Listen to the recording",
+   "nudge": "Move it (ms)",
+   "remove": "Remove the recording",
+   "remove_sure": "Remove the recording from this song?",
+   "hint": "It counts you in and then the record plays, at the speed you chose and in the same key. If it sounds before or after the tab, move it a few ms.",
+   "hint_own": "It counts you in and then the song itself plays, at the speed you chose and in the same key.",
+   "cant_play": "The browser couldn't play the recording",
+   "key": "Key (semitones)"
   }
  },
  "content": {}

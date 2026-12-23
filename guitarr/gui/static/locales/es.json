@@ -235,7 +235,13 @@
    "few_strums": "Primero grabá al menos 6 acordes bien tocados y 4 equivocados.",
    "nothing_heard": "De esa no hay sonido.",
    "unreadable": "Ese archivo no se puede leer, o no tiene notas.",
-   "not_in_trash": "Eso ya no está en la papelera."
+   "not_in_trash": "Eso ya no está en la papelera.",
+   "recording_short": "La grabación es mucho más corta que el tema: ¿es la correcta?",
+   "recording_unreadable": "Esa grabación no se puede leer, o está vacía",
+   "already_recording": "Este tema ya es una grabación",
+   "no_recording": "Este tema no tiene grabación",
+   "not_separated": "Todavía no se le sacó la guitarra a esta grabación",
+   "no_demucs": "Para sacar la guitarra hace falta Demucs, donde corre guitarr: pip install 'guitarr[separate]'"
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -3498,7 +3504,9 @@
   "jobs": {
    "prepare": "Transcribiendo esta grabación: la primera vez tarda unos minutos.",
    "analyze": "Analizando tu toma…",
-   "working": "Trabajando en eso…"
+   "working": "Trabajando en eso…",
+   "recording": "Buscando cada tiempo de la tablatura en la grabación…",
+   "separate": "Sacando la guitarra: tarda varios minutos…"
   },
   "account": {
    "usage": "{{used}} de {{quota}} MB usados",
@@ -4131,6 +4139,33 @@
    "empty": "Vaciar la papelera",
    "restored": "Volvió a su lugar.",
    "other_browser": "El archivo de esta canción se guardó en otro navegador: recuperala desde ahí."
+  },
+  "record": {
+   "title": "La grabación original",
+   "yes": "Quitarla",
+   "no": "Dejarla",
+   "why": "Agregá la grabación del tema (MP3, WAV…) y tocá encima: la tablatura encuentra su lugar en ella, aunque el tempo se mueva o esté en otro tono.",
+   "attach": "Agregar la grabación…",
+   "finding": "Buscando cada tiempo de la tablatura en la grabación…",
+   "fit": "encontrada (parecido: {{pct}}%)",
+   "fit_poor": "casi no coincide (parecido: {{pct}}%): puede ser otra versión del tema",
+   "raised_one": "subida {{count}} semitono para coincidir con la tablatura",
+   "raised_other": "subida {{count}} semitonos para coincidir con la tablatura",
+   "lowered_one": "bajada {{count}} semitono para coincidir con la tablatura",
+   "lowered_other": "bajada {{count}} semitonos para coincidir con la tablatura",
+   "over": "En el modo con metrónomo: tocar sobre la grabación en vez del clic (usá auriculares)",
+   "no_guitar": "Sin su guitarra: el guitarrista sos vos",
+   "separate": "Sacarle la guitarra (minutos, una sola vez)",
+   "separating": "Sacando la guitarra: tarda varios minutos…",
+   "needs_demucs": "Para sacarle la guitarra a una grabación, instalá Demucs donde corre guitarr: pip install 'guitarr[separate]'",
+   "listen": "▶ Escuchar la grabación",
+   "nudge": "Moverla (ms)",
+   "remove": "Quitar la grabación",
+   "remove_sure": "¿Quitar la grabación de este tema?",
+   "hint": "Te cuenta la entrada y después suena el disco, a la velocidad que elegiste y en el mismo tono. Si suena antes o después que la tablatura, movela unos ms.",
+   "hint_own": "Te cuenta la entrada y después suena el tema mismo, a la velocidad que elegiste y en el mismo tono.",
+   "cant_play": "El navegador no pudo reproducir la grabación",
+   "key": "Tono (semitonos)"
   }
  },
  "content": {

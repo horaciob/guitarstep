@@ -12,6 +12,7 @@ import { bindTakePlayers, grooveHtml, takePlayer, timingVerdictHtml } from "./li
 import { toneSuggestion } from "./lib/tone.js";
 import { bindMix, mixHtml } from "./lib/mixdown.js";
 import { barPlayerHtml, bindBarPlayer, stopBarPlayer } from "./lib/bar-player.js";
+import { songRecording } from "./lib/recording.js";
 import { keepAwake } from "./lib/awake.js";
 import { initPedal } from "./lib/pedal.js";
 import { renderLoops } from "./lib/loops.js";
@@ -232,6 +233,7 @@ async function onSongChange(prefix) {
   if (prefix === "p") {
     const s = App.songs.find(x => x.name === $("#pSong").value);
     toneSuggestion($("#pTone"), s && s.preset && s.preset.tone);
+    record.load(song);
     await loadBand(song);
     if ($("#pSong").value === song && !App.chart) loadPreview();
   }
@@ -244,6 +246,7 @@ async function useChart(id) {
     const info = { ...chart, bars: chart.bars.length };
     App.chart = info;
     closeBand();
+    record.load("");
     showEmptyPractice();
     $("#pBackingWrap").hidden = false;
     $("#pChartBanner").hidden = false;
@@ -541,6 +544,7 @@ async function startStop() {
     loop: $("#pLoop").checked, trainer: $("#pTrainer").checked, speed_step: $("#pStep").value,
     target: $("#pTarget").value, max_speed: $("#pMax").value, legato: $("#pLegato").checked,
     simulate: $("#pSimulate").value || null, backing: !!App.chart && $("#pBacking").checked && $("#pClick").checked,
+    record: App.mode === "tempo" && !App.chart && !App.fix ? record.body() : null,
   };
   if (!body.song && !body.chart) return toast(t("practice.pick_song_first"));
   try {
@@ -780,7 +784,38 @@ $("#pSound").addEventListener("change", () => {
   try { localStorage.setItem("guitarr.songSound", $("#pSound").value); } catch { /* private mode */ }
   if (hearing) { hearing.guitar.stop(); hearing.guitar = new SongGuitar(chosenSound()); }      // goes on with the new one
 });
+const record = songRecording($("#pRecording"), { onListen: toggleRecord, track: () => $("#pTrackWrap").hidden ? "" : $("#pTrack").value });
+/** The original recording, with the tab following it. */
+function toggleRecord() {
+  if (hearing && hearing.record) return stopHearing();
+  if (App.live || starting || !App.layout) return;
+  stopHearing();
+  const lane = App.lane, bars = App.preview.downbeats, whole = !$("#pStart").value && !$("#pEnd").value;
+  hearing = { time: bars[0], raf: 0, record: true, guitar: { stop: () => record.stop() } };
+  App.k = 0;
+  if (cv.getBoundingClientRect().top < 60) cv.closest(".tabpanel").scrollIntoView({ behavior: "smooth" });
+  record.listen({
+    from: bars[0], to: whole ? Infinity : bars[bars.length - 1], speed: App.mode === "tempo" ? $("#pSpeed").value / 100 : 1,
+    transpose: +$("#pTranspose").value || 0, loop: () => $("#pLoop").checked, end: stopHearing,
+    frame: time => {
+      if ($("#view-practice").hidden || !hearing) return;
+      hearing.time = Math.max(bars[0], time);
+      if (App.k >= lane.length || lane[App.k].time > time + 0.03) App.k = 0;
+      while (App.k + 1 < lane.length && lane[App.k + 1].time <= time + 0.03) App.k++;
+      App.x = targetX();
+      drawTab();
+    },
+  });
+}
 function stopHearing() {
+  if (hearing && hearing.record) {
+    hearing = null;
+    record.stop();
+    App.k = 0;
+    App.x = targetX();
+    if (band) band.at = 0;
+    return drawTab();
+  }
   if (band) return pauseBand();
   if (!hearing) return;
   cancelAnimationFrame(hearing.raf);
@@ -879,7 +914,7 @@ function followBand() {
   if (time > 0) $("#nowNote").firstChild.textContent = time >= lane[App.k].time - 0.03 && time <= Math.max(...lane[App.k].ends) + 0.1 ? lane[App.k].label : "—";
 }
 const bandRange = () => { const bars = band.info.bars, [a, z] = App.preview ? pickedBars() : [1, bars.length - 1]; return $("#pStart").value || $("#pEnd").value ? [bars[a - 1] ?? 0, bars[z] ?? band.info.duration] : [0, band.info.duration]; };
-function toggleBand() { band.playing || bandLoading ? pauseBand() : playBand(); }
+function toggleBand() { if (hearing) stopHearing(); band.playing || bandLoading ? pauseBand() : playBand(); }
 function pauseBand() {
   cancelAnimationFrame(bandRaf);
   band.pause();

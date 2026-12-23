@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalog, config, library, store
+from . import catalog, config, library, recording, store
 from .errors import CodedError
 
 _lock = store.Lock("trash")
@@ -91,7 +91,12 @@ def restore(tid: str) -> dict:
             if not x.get("private"):
                 name = free_name(config.SONGS_DIR, name)
                 config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
-                (d / x["files"][0]).rename(config.SONGS_DIR / name)
+                (d / x["files"].pop(0)).rename(config.SONGS_DIR / name)
+            if x["files"]:                                    # its recording
+                to = recording.folder(name)
+                to.mkdir(parents=True, exist_ok=True)
+                for f in x["files"]:
+                    (d / f).replace(to / f)
             library.adopt(f"song:{name}", x.get("entry") or {})
             if x.get("preset"):
                 with config.editing():

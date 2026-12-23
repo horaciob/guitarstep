@@ -2265,3 +2265,27 @@ def test_the_pedal_works_on_every_page(app_page):
     app_page.keyboard.press("PageDown")                        # yours wins over the page's own keys
     expect(app_page.locator("[data-a=click]")).to_have_attribute("aria-pressed", "true")
     app_page.keyboard.press("PageDown")
+
+
+def test_the_original_recording(app_page, tmp_path):
+    """Practice: attach the record of a song, hear it with the tab following, and remove it."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from test_recording import _performed, _song, _wav
+    p = app_page
+    midi, notes = _song(6)
+    (tmp_path / "record.wav").write_bytes(_wav(_performed(notes, lambda s: 1 + s * 1.05)))
+    p.request.post(f"{p.base}/api/songs", multipart={"file": dict(name="tune.mid", mimeType="audio/midi", buffer=midi)})
+    p.goto(f"{p.base}/#/practice?song=tune.mid")
+    p.set_input_files("#recFile", tmp_path / "record.wav")
+    p.wait_for_selector("#recListen")
+    assert "record.wav" in p.inner_text("#pRecording") and p.is_checked("#recOver") and p.is_disabled("#recNoGuitar")
+    p.click("#recListen")
+    p.wait_for_function("() => document.querySelector('#tabCanvas').getAttribute('aria-label').includes('6')")     # the tab moves with it
+    p.click("#recListen")
+    assert p.inner_text("#recListen") == "▶ Listen to the recording"
+    p.fill("#recNudge", "30"); p.press("#recNudge", "Tab")
+    p.wait_for_function("async () => (await (await fetch('/api/songs/tune.mid/recording')).json()).nudge_ms === 30")
+    p.click("#recRemove"); p.click("#recRemoveBox .danger")
+    p.wait_for_selector("#recFile", state="attached")

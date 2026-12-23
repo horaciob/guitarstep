@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, UploadFile
 
-from .. import catalog, config, history, library, progress, trash
+from .. import catalog, config, history, library, progress, recording, trash
 from ..reference import GP_EXT, MIDI_EXT
 from .common import _float, _int, _safe_name, fail, song_path
 
@@ -64,8 +64,9 @@ def song_delete(name: str):
     p, name = song_path(name), _safe_name(name)
     ref, private = f"song:{name}", p.parent != config.SONGS_DIR
     entry = library.entry(ref)
-    tid = trash.put("song", entry.get("title") or file_facts(p)["title"], [] if private else [p], name=name, entry=entry,
+    tid = trash.put("song", entry.get("title") or file_facts(p)["title"], ([] if private else [p]) + recording.files(name), name=name, entry=entry,
                     private=private, preset=config.load()["songs"].get(name))
+    recording.remove(name)
     if private:
         from .. import private_songs
         private_songs.forget(name)

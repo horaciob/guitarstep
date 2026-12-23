@@ -552,6 +552,7 @@ class TempoFollower:
         self.clicks: list[tuple[float, bool]] = []  # append-only (read by the metronome)
         self.backing: list[tuple[float, str]] = []  # append-only: (time, sound) for bass & drums (charts)
         self.capo = 0                               # set by the session for charts with a capo
+        self.record = None                          # recording.Record: you play over the original, on its clock
         self.pass_end = np.inf
         self.finished = False
         self.bar0 = grid.bar_time(grid.bar_index(events[0].time))  # start of the first note's bar
@@ -559,17 +560,27 @@ class TempoFollower:
 
     # -- scheduling a pass
     def beat_len(self) -> float:
-        return self.grid.beat_len(self.events[0].time) / self.speed
+        k = self.grid.beat_pos(self.events[0].time)
+        return self._span(self.grid.beat_time(k - 0.5), self.grid.beat_time(k + 0.5)) / self.speed
+
+    def _span(self, a: float, b: float) -> float:
+        """Seconds from `a` to `b` of the score, at 100%: the score's own, or the recording's."""
+        return self.record.clock.to(b) - self.record.clock.to(a) if self.record else b - a
+
+    def ref_time(self, now: float) -> float:
+        """The second of the score that `now` (input clock) falls on."""
+        at = (now - self._bar_start()) * self.speed
+        return self.record.clock.back(self.record.clock.to(self.bar0) + at) if self.record else self.bar0 + at
 
     def _set_dues(self, bar_start: float) -> None:
         times = np.array([e.time for e in self.events])
         for i, e in enumerate(self.events):
-            e.due = bar_start + (e.time - self.bar0) / self.speed
+            e.due = bar_start + self._span(self.bar0, e.time) / self.speed
             gaps = [abs(times[i] - times[j]) for j in (i - 1, i + 1) if 0 <= j < len(times)]
             gap = min(gaps) / self.speed if gaps else 1.0
             e.win = float(min(self.window, max(0.06, 0.5 * gap)))
         last = self.events[-1]
-        self.pass_end = max(bar_start + (self.section_end - self.bar0) / self.speed, last.due + last.win)
+        self.pass_end = max(bar_start + self._span(self.bar0, self.section_end) / self.speed, last.due + last.win)
 
     def schedule(self, count_start: float) -> None:
         """Schedules count-in + the section, starting at `count_start` (input clock)."""
@@ -579,15 +590,16 @@ class TempoFollower:
         self.t0 = self.events[0].due
         clicks = [(count_start + i * bl, i == 0) for i in range(self.count_in)]
         g = self.grid
-        for bi, b in enumerate(g.beats):
+        original = self.record.at(bar_start, self.bar0, self.speed) if self.record else []
+        for bi, b in enumerate(g.beats if not original else []):          # over the recording, its drummer keeps the time
             if self.bar0 - 1e-3 <= b < self.section_end - 1e-3:
-                clicks.append((bar_start + (b - self.bar0) / self.speed, g.is_downbeat(bi)))
+                clicks.append((bar_start + self._span(self.bar0, b) / self.speed, g.is_downbeat(bi)))
         self.clicks.extend(sorted(clicks))
-        self.backing.extend(backing_track(self.events, g, self.bar0, self.section_end, bar_start, self.speed, self.capo))
+        self.backing.extend(original or backing_track(self.events, g, self.bar0, self.section_end, bar_start, self.speed, self.capo))
 
     def start(self, t_first: float) -> None:
         """Without a metronome: your first note sets the start."""
-        self._set_dues(t_first - (self.events[0].time - self.bar0) / self.speed)
+        self._set_dues(t_first - self._span(self.bar0, self.events[0].time) / self.speed)
         self.t0 = t_first
 
     @property
@@ -600,7 +612,7 @@ class TempoFollower:
 
     def _bar_start(self) -> float:
         """Input-clock time where the current pass starts (after the count-in)."""
-        return self.events[0].due - (self.events[0].time - self.bar0) / self.speed
+        return self.events[0].due - self._span(self.bar0, self.events[0].time) / self.speed
 
     def countdown(self, now: float) -> int | None:
         if self.t0 is None:
@@ -614,8 +626,7 @@ class TempoFollower:
         """Beats since the start of the section at `now` (negative during the count-in), for the UI's playhead."""
         if self.t0 is None:
             return None
-        ref = self.bar0 + (now - self._bar_start()) * self.speed
-        return self.grid.beat_pos(ref) - self.grid.beat_pos(self.bar0)
+        return self.grid.beat_pos(self.ref_time(now)) - self.grid.beat_pos(self.bar0)
 
     # -- judging
     def _extra(self, det: Detection) -> dict | None:
