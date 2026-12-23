@@ -2,6 +2,7 @@
 import { lang, t } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
+import { renderImport } from "../lib/import-folder.js";
 import { fold, matcher } from "../lib/search.js";
 
 const SORTS = ["added", "title", "artist", "last"], KEY = "guitarr.library";
@@ -12,13 +13,14 @@ export async function mount(el) {
   let data = await api("/api/library");
   state.editing = state.removing = null;
   el.innerHTML = `<div class="gl-head"><h1>${esc(t("library.title"))}</h1><p class="muted">${esc(t("library.subtitle"))}</p></div>
-    ${data.songs.length ? `<div class="panel lib-bar">
+    <div id="libImport"></div>
+    <div class="panel lib-bar">
       <label class="field"><span>${esc(t("library.search"))}</span><input type="search" id="libQ" value="${esc(state.q)}" placeholder="${esc(t("library.search_ph"))}"></label>
       <label class="field"><span>${esc(t("library.show"))}</span><select id="libShow">${["all", "favorite", "new", "learning", "ready"].map(s =>
         `<option value="${s}"${s === state.show ? " selected" : ""}>${esc(t(`library.show_${s}`))}</option>`).join("")}</select></label>
       <label class="field" id="libTagWrap"><span>${esc(t("library.tag"))}</span><select id="libTag"></select></label>
       <label class="field"><span>${esc(t("library.sort"))}</span><select id="libSort">${SORTS.map(s =>
-        `<option value="${s}"${s === state.sort ? " selected" : ""}>${esc(t(`library.sort_${s}`))}</option>`).join("")}</select></label></div>` : ""}
+        `<option value="${s}"${s === state.sort ? " selected" : ""}>${esc(t(`library.sort_${s}`))}</option>`).join("")}</select></label></div>
     <p class="muted small" id="libCount" role="status"></p>
     <ul class="lib-list" id="libList"></ul>`;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ show: state.show, tag: state.tag, sort: state.sort })); } catch { /* private mode */ } };
@@ -54,7 +56,9 @@ export async function mount(el) {
         <div class="row left"><button class="btn small primary" type="submit">${esc(t("library.save"))}</button><button class="btn small" type="button" data-cancel>${esc(t("library.cancel"))}</button></div></form>` : ""}</li>`;
 
   function draw(focus) {
+    $(".lib-bar", el).hidden = !data.songs.length;
     if (!data.songs.length) {
+      $("#libCount", el).textContent = "";
       $("#libList", el).innerHTML = `<li class="panel empty">${esc(t("library.empty"))} <a class="btn small" href="#/practice">${esc(t("library.go_upload"))}</a></li>`;
       return;
     }
@@ -77,8 +81,8 @@ export async function mount(el) {
       on("[data-no]", () => { state.removing = null; draw([s.name, "[data-del]"]); });
       on("[data-yes]", async () => {
         try {
-          await api(url(s), { method: "DELETE" });
-          if (s.private) await (await import("../lib/private-songs.js")).forget(s.name);
+          const r = await api(url(s), { method: "DELETE" });
+          if (s.private) await (await import("../lib/private-songs.js")).forget(s.name, r.trash);
           state.removing = null;
           window.dispatchEvent(new CustomEvent("guitarr:songs"));
           toast(t("library.deleted", { title: s.title }), true);
@@ -105,4 +109,5 @@ export async function mount(el) {
   const bind = (id, ev, k) => { const x = $(id, el); if (x) x.addEventListener(ev, () => { state[k] = x.value; save(); draw(); }); };
   bind("#libQ", "input", "q"); bind("#libShow", "change", "show"); bind("#libTag", "change", "tag"); bind("#libSort", "change", "sort");
   draw();
+  renderImport($("#libImport", el), reload);
 }

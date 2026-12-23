@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import File, UploadFile
 
-from .. import catalog, history, plan, progress
+from .. import catalog, history, plan, progress, trash
 from ..reference import AUDIO_EXT
 
 from fastapi import APIRouter
@@ -137,8 +137,9 @@ def api_chart_save(body: dict):
 
 @router.delete("/api/charts/{cid}")
 def api_chart_delete(cid: str):
+    text = catalog.user_charts().get(cid)
     _catalog(catalog.delete_chart, cid)
-    return dict(ok=True)
+    return dict(ok=True, trash=trash.put("chart", catalog.parse_chart(text, cid)["title"], name=cid, text=text))
 
 
 def _figure(f: dict) -> dict:

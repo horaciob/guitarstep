@@ -160,7 +160,7 @@ export async function mount(el, { segs, params = {} }) {
     }
     try {
       await api(`/api/charts/${encodeURIComponent(id)}`, { method: "DELETE" });
-      toast(t("chart.deleted"), true);
+      toast(t("chart.deleted_trash"), true);
       location.hash = "#/charts";
     } catch (e) { toast(e.message); }
   };

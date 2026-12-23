@@ -1,13 +1,13 @@
 """Recorded takes in ~/.guitarr/takes: how much room they use, and clearing old ones.
 
 Every listening session keeps what you played as a WAV, so the folder only grows. Nothing is
-deleted on its own: you choose to clear takes older than some days from Settings.
+deleted on its own: you choose to clear takes older than some days from Settings, and they wait in the trash.
 """
 from __future__ import annotations
 
 import time
 
-from . import config, takeclick
+from . import config, takeclick, trash
 from .errors import CodedError
 from .reference import AUDIO_EXT
 
@@ -30,7 +30,7 @@ def usage(now: float | None = None) -> dict:
 
 
 def cleanup(days, now: float | None = None) -> dict:
-    """Deletes takes (and their click files) older than `days`; 0 deletes them all."""
+    """Takes (and their click files) older than `days` go to the trash; 0 means all of them."""
     try:
         days = int(days)
     except (TypeError, ValueError):
@@ -38,13 +38,14 @@ def cleanup(days, now: float | None = None) -> dict:
     if days not in AGES:
         raise CodedError("bad_days", "Choose how old the takes to delete are")
     now = time.time() if now is None else now
-    deleted = freed = 0
+    gone, freed = [], 0
     for p in files():
         st = p.stat()
         if now - st.st_mtime <= days * DAY:
             continue
         freed += st.st_size
-        p.unlink(missing_ok=True)
-        takeclick.click_path(p).unlink(missing_ok=True)
-        deleted += 1
-    return dict(deleted=deleted, freed=freed, **usage(now))
+        gone.append(p)
+    if gone:
+        clicks = [c for c in map(takeclick.click_path, gone) if c.exists()]
+        trash.put("takes", gone[0].name, gone + clicks, count=len(gone))
+    return dict(deleted=len(gone), freed=freed, **usage(now))

@@ -209,9 +209,9 @@ def test_old_takes_can_be_deleted(app_page):
     go(app_page, "settings")
     expect(app_page.locator("#tkUsage")).to_contain_text("2 takes · 4.0 MB")
     app_page.locator("#tkDel").click()                       # older than a month: asks first
-    expect(app_page.locator("#tkConfirm")).to_contain_text("Delete 1 take (2.0 MB)?")
+    expect(app_page.locator("#tkConfirm")).to_contain_text("Move 1 take (2.0 MB) to the trash?")
     app_page.locator("#tkYes").click()
-    expect(app_page.locator("#tkStatus")).to_contain_text("Deleted 1 take")
+    expect(app_page.locator("#tkStatus")).to_contain_text("1 take in the trash")
     expect(app_page.locator("#tkUsage")).to_contain_text("1 take · 2.0 MB")
     assert not (config.TAKES_DIR / "old.wav").exists() and (config.TAKES_DIR / "new.wav").exists()
 
@@ -572,7 +572,7 @@ def test_accessibility_audit(browser, server_url, scheme):
     for route in ["home", "plan", "course", "course/styles", "course/metal", "lesson/strings", "lesson/first-change", "chords", "practice", "charts", "rig", "rig/gear", "rig/gear/guitar", "rig/gear/pedals", "rig/gear/cab", "rig/tools", "tuner",
                   "tools", "tools?tab=drill", "tools?tab=fretboard", "tools?tab=improv", "tools?tab=neck", "tools?tab=slow",
                   "theory", "theory/play/intervals", "theory/play/chords", "theory/play/caged",
-                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "ear", "sheet/chart/06-blues-in-a", "setup"]:
+                  "library", "setlists", "chart/new", "report", "analyze", "history", "settings", "ear", "trash", "sheet/chart/06-blues-in-a", "setup"]:
         page.goto(f"{server_url}/#/{route}")
         page.locator("h1:visible").first.wait_for()
         page.wait_for_timeout(500)
@@ -1594,6 +1594,25 @@ def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypa
     private_songs.clear()                                   # the server lost it (a restart)
     n = page.evaluate("async () => (await (await import('/static/lib/ui.js')).api('/api/songs/mine.mid/tracks')).length")
     assert n >= 1
+    page.base = server_url
+    # deleted and brought back: the file waits in this browser, what you added to it in the server's trash
+    go(page, "library")
+    page.locator("[data-del]").click()
+    page.locator("[data-yes]").click()
+    expect(page.locator(".lib-row")).to_have_count(0)
+    go(page, "trash")
+    page.locator("[data-back]").click()
+    expect(page.locator("#view .empty")).to_be_visible()
+    go(page, "library")
+    expect(page.locator(".lib-row")).to_have_count(1)
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "again.mid").write_bytes(midi_bytes)
+    (folder / "broken.mid").write_bytes(b"no")
+    page.locator("#impFolder").set_input_files(str(folder))
+    page.locator("#impGo").click()
+    expect(page.locator("#impPanel")).to_contain_text("1 was already here")
+    expect(page.locator("#impPanel")).to_contain_text("broken.mid")
     page.goto("about:blank")                                # no more requests once its database is gone
 
 
@@ -2193,3 +2212,36 @@ def test_a_take_mixed_with_the_band(app_page, tmp_path):
     for k in range(1, 8):                                      # each beat (0.625 s) is louder than the gap before it
         i = round(k * 62.5)
         assert e[i:i + 6].max() > 1.5 * e[i - 6:i - 1].max(), (k, e[i - 8:i + 8])
+
+
+def test_import_a_folder_and_the_trash(page, server_url, tmp_path):
+    """With the plain page: the browser logs the refused file."""
+    page.base = server_url
+    onboarded(page)
+    folder = tmp_path / "MIDIs"
+    (folder / "Rock").mkdir(parents=True)
+    _band_file(folder / "one.mid")
+    (folder / "Rock" / "copy.mid").write_bytes((folder / "one.mid").read_bytes())
+    from tests.test_band import _save, _track
+    _save(folder / "Rock" / "one.mid", _track("Lead", 0, 30, [60, 62]))
+    (folder / "broken.mid").write_bytes(b"nope")
+    (folder / "notes.docx").write_bytes(b"x")
+    (folder / "riff.tab").write_text("e|--0--1--|\nB|--------|\nG|--------|\nD|--------|\nA|--------|\nE|--------|\n")
+    go(page, "library")
+    page.locator("#impFolder").set_input_files(str(folder))
+    panel = page.locator("#impPanel")
+    expect(panel).to_contain_text("4 MIDI files found")
+    expect(panel).to_contain_text("1 other file is left out")
+    panel.locator("#impGo").click()
+    expect(panel).to_contain_text("2 songs added")
+    expect(panel).to_contain_text("1 was already here")
+    expect(panel).to_contain_text("MIDIs/broken.mid: That file can't be read")
+    expect(page.locator(".lib-row")).to_have_count(2)
+    page.locator("[data-del]").first.click()
+    page.locator("[data-yes]").click()
+    expect(page.locator(".lib-row")).to_have_count(1)
+    go(page, "trash")
+    page.locator("[data-back]").click()
+    expect(page.locator("#view .empty")).to_have_text("The trash is empty.")
+    go(page, "library")
+    expect(page.locator(".lib-row")).to_have_count(2)

@@ -3,14 +3,18 @@ the tab. (Uploading and reading songs is in server.py.)"""
 from __future__ import annotations
 
 import functools
+import threading
+import uuid
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, UploadFile
 
-from .. import catalog, config, history, library, progress
-from .common import _float, _int, _safe_name, fail, service, song_path
+from .. import catalog, config, history, library, progress, trash
+from ..reference import GP_EXT, MIDI_EXT
+from .common import _float, _int, _safe_name, fail, song_path
 
 router = APIRouter()
+_importing = threading.Lock()
 
 
 @functools.lru_cache(maxsize=1000)
@@ -56,21 +60,77 @@ def song_details(name: str, body: dict):
 
 @router.delete("/api/songs/{name}")
 def song_delete(name: str):
-    """Deletes the file and what you added to it. Your scores stay in History."""
+    """The file and what you added to it go to the trash. Your scores stay in History."""
     p, name = song_path(name), _safe_name(name)
-    if p.parent == config.SONGS_DIR:
-        p.unlink(missing_ok=True)
-    elif service():
+    ref, private = f"song:{name}", p.parent != config.SONGS_DIR
+    entry = library.entry(ref)
+    tid = trash.put("song", entry.get("title") or file_facts(p)["title"], [] if private else [p], name=name, entry=entry,
+                    private=private, preset=config.load()["songs"].get(name))
+    if private:
         from .. import private_songs
         private_songs.forget(name)
-    ref = f"song:{name}"
     with config.editing():
         data = config.load()
         if data["songs"].pop(name, None) is not None:
             config.save(data)
     progress.queue_remove(ref)
     library.forget(ref)
-    return dict(ok=True)
+    return dict(ok=True, trash=tid)
+
+
+@router.post("/api/songs/import")
+def song_import(file: UploadFile = File(...)):
+    """One of a folder's songs. It never replaces one you have: the same file again is skipped, and another one with
+    the same name gets a number. → {name, status: added | same}"""
+    from ..reference import REFERENCE_EXT, list_tracks
+    from .server import _save_upload
+
+    name, folder = _safe_name(file.filename), config.SONGS_DIR
+    if Path(name).suffix.lower() not in REFERENCE_EXT:
+        fail(400, "bad_format", "Unsupported format: upload MIDI, Guitar Pro, MusicXML, a text tab or audio")
+    part = folder / f".{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    _save_upload(file, part)
+    try:
+        if part.suffix in MIDI_EXT | GP_EXT:
+            try:
+                readable = bool(list_tracks(part))
+            except Exception:                       # whatever is wrong inside the file
+                readable = False
+            if not readable:
+                fail(400, "unreadable", "That file can't be read, or has no notes")
+        with _importing:                            # the page sends several at once
+            data = part.read_bytes()
+            for p in folder.iterdir():
+                if not p.name.startswith(".") and p.suffix.lower() == part.suffix and p.stat().st_size == len(data) and p.read_bytes() == data:
+                    return dict(name=p.name, status="same")
+            name = trash.free_name(folder, name)
+            part.rename(folder / name)
+    finally:
+        part.unlink(missing_ok=True)
+    return dict(name=name, status="added")
+
+
+# ---------------------------------------------------------------- the trash
+@router.get("/api/trash")
+def trash_view():
+    return trash.view()
+
+
+@router.post("/api/trash/{tid}/restore")
+def trash_restore(tid: str):
+    return trash.restore(tid)
+
+
+@router.delete("/api/trash/{tid}")
+def trash_remove(tid: str):
+    trash.remove(tid)
+    return trash.view()
+
+
+@router.delete("/api/trash")
+def trash_empty():
+    trash.empty()
+    return trash.view()
 
 
 # ---------------------------------------------------------------- loops and where you left off

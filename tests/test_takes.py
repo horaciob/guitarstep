@@ -27,6 +27,8 @@ def test_usage_and_cleanup():
     assert u["older"]["30"]["count"] == 2 and u["older"]["90"]["count"] == 1 and u["older"]["0"]["count"] == 3
     r = takes.cleanup(30)
     assert r["deleted"] == 2 and r["freed"] == 2000 and r["count"] == 1
+    from guitarr import trash
+    assert trash.view()["items"][0]["count"] == 2 and trash.view()["bytes"] == 2004
     assert not old.exists() and not takeclick.click_path(old).exists() and not mid.exists() and new.exists()
 
 

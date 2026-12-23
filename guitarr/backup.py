@@ -1,7 +1,7 @@
 """Backup and restore of your guitarr data (~/.guitarr) as a zip file.
 
 What goes in: settings, progress, practice plan, tone rig presets, history, your songs and
-charts, and the impulse responses you uploaded. Recorded takes are optional (they can be big).
+charts, the strums recorded to fit the judge to your guitars, and the impulse responses you uploaded. Recorded takes are optional (they can be big).
 The transcription cache is never included: it is rebuilt when needed.
 
 Restoring replaces the files that are in the backup and keeps a copy of what was there
@@ -21,8 +21,8 @@ from . import __version__, catalog, config, history, store
 from .errors import CodedError
 
 FILES = tuple(store.FILES.values())       # documents (store.py)
-DIRS = ("history", "songs", "charts", "irs")
-DISK_DIRS = ("songs", "irs")              # files in your folder either way
+DIRS = ("history", "songs", "charts", "irs", "strums")
+DISK_DIRS = ("songs", "irs", "strums")              # files in your folder either way
 OPTIONAL_DIRS = ("takes",)
 MANIFEST = "guitarr-backup.json"
 MAX_BYTES = 2 * 1024 ** 3          # unpacked size limit on restore

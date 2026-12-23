@@ -82,6 +82,15 @@ def forget(ref: str) -> None:
         store.write("songs", d)
 
 
+def adopt(ref: str, saved: dict) -> None:
+    """The song came back from the trash with what you had added to it."""
+    with _lock:
+        d = _read()
+        _entry(d, ref)
+        d["songs"][ref] = {**saved, **d["songs"][ref]}
+        store.write("songs", d)
+
+
 # ---------------------------------------------------------------- loops with a name
 def loops(ref: str) -> list[dict]:
     return sorted(entry(ref).get("loops", []), key=lambda x: (x["start_bar"], x["end_bar"], x["name"]))

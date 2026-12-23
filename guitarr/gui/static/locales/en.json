@@ -233,7 +233,9 @@
    "too_many_guitars": "You can keep up to 12 guitars.",
    "too_many_strums": "There are already 300 strums of this guitar.",
    "few_strums": "Record at least 6 right chords and 4 wrong ones first.",
-   "nothing_heard": "There's no sound of that one."
+   "nothing_heard": "There's no sound of that one.",
+   "unreadable": "That file can't be read, or has no notes.",
+   "not_in_trash": "That isn't in the trash any more."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -797,7 +799,6 @@
    "text_label": "Chart",
    "delete": "Delete",
    "confirm_delete": "Sure? Click again to delete",
-   "deleted": "Chart deleted",
    "saved": "Saved: {{title}}",
    "headers": "Possible headers",
    "headers_html": "<code>title</code>, <code>bpm</code>, <code>time</code> (4/4, 3/4, 6/8), <code>capo</code>, <code>strum</code> (D down, U up, . rest, _ hold, ^ the next chord early; one slot per eighth note), <code>swing</code> (light, medium, hard), <code>voicing</code> (shell, drop2, drop3, triad: voices any chord symbol, like <code>C#m7b5</code>), <code>level</code>, <code>note</code>. Sections go in brackets: <code>[Chorus]</code>. A <code>#</code> after a space starts a comment. Lyrics go on a line starting with <code>&gt;</code> right under the chords, one piece per bar: <code>&gt; Here I am | on the road</code>. <code>tone</code> names a rig sound to offer when you play it (e.g. <code>tone: blues_crunch</code>).",
@@ -825,7 +826,8 @@
    "capo_barres_one": "{{count}} barre chord",
    "capo_barres_other": "{{count}} barre chords",
    "capo_now": "what you have",
-   "capo_use": "Use it"
+   "capo_use": "Use it",
+   "deleted_trash": "Chart moved to the trash"
   },
   "tools": {
    "title": "Tools",
@@ -2020,7 +2022,7 @@
   },
   "data": {
    "title": "Your data",
-   "hint": "Progress, practice plan, sound presets, history, songs and charts in one file: keep it safe or move it to another computer.",
+   "hint": "Progress, practice plan, sound presets, history, songs, charts and the strums of each guitar in one file: keep it safe or move it to another computer.",
    "include_takes": "Include recorded takes (bigger file)",
    "download": "Download a backup",
    "restore": "Restore from a file…",
@@ -2039,10 +2041,10 @@
    "age_0": "any age (all of them)",
    "takes_delete": "Delete…",
    "takes_none_older": "No takes are that old.",
-   "takes_q_one": "Delete {{count}} take ({{mb}} MB)? Your scores and history stay.",
-   "takes_q_other": "Delete {{count}} takes ({{mb}} MB)? Your scores and history stay.",
-   "takes_deleted_one": "Deleted {{count}} take: {{mb}} MB free.",
-   "takes_deleted_other": "Deleted {{count}} takes: {{mb}} MB free."
+   "takes_q_one": "Move {{count}} take ({{mb}} MB) to the trash? Your scores and history stay.",
+   "takes_q_other": "Move {{count}} takes ({{mb}} MB) to the trash? Your scores and history stay.",
+   "takes_deleted_one": "{{count}} take in the trash. Empty it to free {{mb}} MB now.",
+   "takes_deleted_other": "{{count}} takes in the trash. Empty it to free {{mb}} MB now."
   },
   "today": {
    "title": "Today's practice",
@@ -3943,10 +3945,10 @@
    "favorite": "Favorite: {{title}}",
    "edit": "Edit",
    "delete": "Delete",
-   "delete_ask": "Delete it?",
+   "delete_ask": "Move it to the trash?",
    "delete_yes": "Yes",
    "delete_no": "No",
-   "deleted": "Deleted: {{title}}. Its scores stay in History.",
+   "deleted": "In the trash: {{title}}. Its scores stay in History.",
    "f_title": "Title",
    "f_artist": "Artist",
    "f_tags": "Tags",
@@ -4087,6 +4089,47 @@
    "making": "Mixing… it takes a few seconds",
    "download": "Download it (WAV)",
    "file": "my take with the band"
+  },
+  "import": {
+   "folder": "Import a folder",
+   "files": "Import files",
+   "found_one": "{{count}} MIDI file found",
+   "found_other": "{{count}} MIDI files found",
+   "others_one": "Also {{count}} Guitar Pro, MusicXML or tab file",
+   "others_other": "Also {{count}} Guitar Pro, MusicXML or tab files",
+   "skipped_one": "{{count}} other file is left out.",
+   "skipped_other": "{{count}} other files are left out.",
+   "nothing": "There are no songs in there: I look for MIDI, Guitar Pro, MusicXML and tabs, in its subfolders too.",
+   "go": "Import",
+   "now": "{{n}} of {{total}}",
+   "added_one": "{{count}} song added",
+   "added_other": "{{count}} songs added",
+   "same_one": "{{count}} was already here.",
+   "same_other": "{{count}} were already here.",
+   "left_one": "{{count}} wasn't imported.",
+   "left_other": "{{count}} weren't imported.",
+   "bad_one": "{{count}} couldn't be added",
+   "bad_other": "{{count}} couldn't be added"
+  },
+  "trash": {
+   "open": "Trash",
+   "title": "Trash",
+   "subtitle": "What you delete waits here for {{days}} days.",
+   "none": "The trash is empty.",
+   "k_song": "song",
+   "k_chart": "chord chart",
+   "k_takes": "recorded takes",
+   "takes_one": "{{count}} take",
+   "takes_other": "{{count}} takes",
+   "when_one": "deleted {{day}}, {{count}} day left",
+   "when_other": "deleted {{day}}, {{count}} days left",
+   "restore": "Bring back",
+   "remove": "Delete for good",
+   "sure": "Delete it for good?",
+   "sure_all": "Delete everything for good?",
+   "empty": "Empty the trash",
+   "restored": "It's back where it was.",
+   "other_browser": "This song's file was kept in another browser: bring it back from there."
   }
  },
  "content": {}

@@ -25,7 +25,10 @@ async function tx(mode, fn) {
   } finally { db.close(); }
 }
 
-const all = () => tx("readonly", s => s.getAll()).catch(() => []);
+// a deleted one waits under this prefix, with the id it has in the trash (guitarr/trash.py)
+const TRASH = "\u0000trash/", TRASH_DAYS = 30;
+const every = () => tx("readonly", s => s.getAll()).catch(() => []);
+const all = async () => (await every()).filter(s => !s.name.startsWith(TRASH));
 
 async function send(song) {
   const fd = new FormData();
@@ -49,15 +52,51 @@ export async function keep(file) {
   return name;
 }
 
+/** One of a folder's songs: like keep(), but it never replaces another one. → { name, status: "added" | "same" } */
+export async function keepNew(file) {
+  const data = await file.arrayBuffer(), mine = await all(), bytes = new Uint8Array(data), dot = file.name.lastIndexOf(".");
+  const twin = mine.find(s => s.data.byteLength === data.byteLength && new Uint8Array(s.data).every((b, i) => b === bytes[i]));
+  if (twin) return { name: twin.name, status: "same" };
+  const stem = file.name.slice(0, dot), ext = file.name.slice(dot).replace(/^\.txt$/i, ".tab"), have = new Set(mine.map(s => s.name));
+  let name = stem + ext;
+  for (let k = 2; have.has(name); k++) name = `${stem} (${k})${ext}`;
+  name = await send({ name, data });
+  if (/\.(mid|midi|gp|gpx|gp3|gp4|gp5|gtp)$/i.test(name)) {
+    const r = await fetch(`/api/songs/${encodeURIComponent(name)}/tracks`);
+    if (!r.ok || !(await r.json()).length) {
+      await fetch(`/api/songs/private/${encodeURIComponent(name)}`, { method: "DELETE" }).catch(() => {});
+      throw Object.assign(new Error("unreadable"), { code: "unreadable" });
+    }
+  }
+  await tx("readwrite", s => s.put({ name, data, added: Date.now() }));
+  return { name, status: "added" };
+}
+
 /** Hands every song kept here to the server (when the app opens, or after it lost them). */
 export async function handOver() {
+  for (const s of await every()) if (s.name.startsWith(TRASH) && Date.now() - s.deleted > TRASH_DAYS * 864e5) await tx("readwrite", x => x.delete(s.name));
   const songs = await all();
   const done = await Promise.allSettled(songs.map(send));
   return done.some(d => d.status === "fulfilled");
 }
 
-/** Forgets a song here and on the server. */
-export async function forget(name) {
-  await tx("readwrite", s => s.delete(name));
+/** Brings a song back from the trash; false when this browser isn't the one that has it. */
+export async function bringBack(id, name) {
+  const s = await tx("readonly", x => x.get(TRASH + id));
+  if (!s) return false;
+  await send({ name, data: s.data });
+  await tx("readwrite", x => { x.put({ name, data: s.data, added: s.added }); return x.delete(TRASH + id); });
+  return true;
+}
+export const inTrash = async id => !!(await tx("readonly", x => x.get(TRASH + id)).catch(() => null));
+/** For good; without an id, everything in the trash. */
+export async function discard(id) {
+  for (const s of await every()) if (s.name.startsWith(TRASH) && (!id || s.name === TRASH + id)) await tx("readwrite", x => x.delete(s.name));
+}
+
+/** Takes a song out, here and on the server; with its id in the trash, it can come back. */
+export async function forget(name, id) {
+  const s = id && await tx("readonly", x => x.get(name));
+  await tx("readwrite", x => { if (s) x.put({ ...s, name: TRASH + id, deleted: Date.now() }); return x.delete(name); });
   await fetch(`/api/songs/private/${encodeURIComponent(name)}`, { method: "DELETE" }).catch(() => {});
 }

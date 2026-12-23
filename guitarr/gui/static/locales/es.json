@@ -233,7 +233,9 @@
    "too_many_guitars": "Podés guardar hasta 12 guitarras.",
    "too_many_strums": "Ya hay 300 rasgueos de esta guitarra.",
    "few_strums": "Primero grabá al menos 6 acordes bien tocados y 4 equivocados.",
-   "nothing_heard": "De esa no hay sonido."
+   "nothing_heard": "De esa no hay sonido.",
+   "unreadable": "Ese archivo no se puede leer, o no tiene notas.",
+   "not_in_trash": "Eso ya no está en la papelera."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -797,7 +799,6 @@
    "text_label": "Cifrado",
    "delete": "Borrar",
    "confirm_delete": "¿Seguro? Tocá de nuevo para borrar",
-   "deleted": "Cifrado borrado",
    "saved": "Guardado: {{title}}",
    "headers": "Encabezados posibles",
    "headers_html": "<code>title</code>, <code>bpm</code>, <code>time</code> (4/4, 3/4, 6/8), <code>capo</code>, <code>strum</code> (D abajo, U arriba, . nada, _ sostener, ^ el acorde siguiente antes de tiempo; una casilla por corchea), <code>swing</code> (light, medium, hard), <code>voicing</code> (shell, drop2, drop3, triad: arma cualquier acorde, como <code>C#m7b5</code>), <code>level</code>, <code>note</code>. Las secciones van entre corchetes: <code>[Estribillo]</code>. Un <code>#</code> después de un espacio empieza un comentario. (Los encabezados del formato van en inglés.) La letra va en una línea que empieza con <code>&gt;</code> justo debajo de los acordes, un pedazo por compás: <code>&gt; Aquí estoy | en el camino</code>. <code>tone</code> nombra un sonido del rig para ofrecerlo al tocarlo (por ejemplo <code>tone: blues_crunch</code>).",
@@ -825,7 +826,8 @@
    "capo_barres_one": "{{count}} acorde con cejilla de dedo",
    "capo_barres_other": "{{count}} acordes con cejilla de dedo",
    "capo_now": "lo que tenés",
-   "capo_use": "Usarla"
+   "capo_use": "Usarla",
+   "deleted_trash": "Cifrado en la papelera"
   },
   "tools": {
    "title": "Herramientas",
@@ -2020,7 +2022,7 @@
   },
   "data": {
    "title": "Tus datos",
-   "hint": "Progreso, plan de práctica, presets de sonido, historial, canciones y cifrados en un archivo: guardalo o llevalo a otra compu.",
+   "hint": "Progreso, plan de práctica, sonidos, historial, canciones, cifrados y los rasgueos de cada guitarra en un archivo: guardalo o llevalo a otra computadora.",
    "include_takes": "Incluir las tomas grabadas (archivo más grande)",
    "download": "Descargar un respaldo",
    "restore": "Restaurar desde un archivo…",
@@ -2039,10 +2041,10 @@
    "age_0": "cualquier fecha (todas)",
    "takes_delete": "Borrar…",
    "takes_none_older": "No hay tomas tan viejas.",
-   "takes_q_one": "¿Borrar {{count}} toma ({{mb}} MB)? Tus puntajes y el historial quedan.",
-   "takes_q_other": "¿Borrar {{count}} tomas ({{mb}} MB)? Tus puntajes y el historial quedan.",
-   "takes_deleted_one": "Se borró {{count}} toma: {{mb}} MB libres.",
-   "takes_deleted_other": "Se borraron {{count}} tomas: {{mb}} MB libres."
+   "takes_q_one": "¿Mando {{count}} toma ({{mb}} MB) a la papelera? Tus puntajes y tu historial quedan.",
+   "takes_q_other": "¿Mando {{count}} tomas ({{mb}} MB) a la papelera? Tus puntajes y tu historial quedan.",
+   "takes_deleted_one": "{{count}} toma en la papelera. Vaciala para liberar {{mb}} MB ahora.",
+   "takes_deleted_other": "{{count}} tomas en la papelera. Vaciala para liberar {{mb}} MB ahora."
   },
   "today": {
    "title": "Tu práctica de hoy",
@@ -3943,10 +3945,10 @@
    "favorite": "Favorita: {{title}}",
    "edit": "Editar",
    "delete": "Borrar",
-   "delete_ask": "¿La borro?",
+   "delete_ask": "¿La mando a la papelera?",
    "delete_yes": "Sí",
    "delete_no": "No",
-   "deleted": "Borrada: {{title}}. Sus puntajes quedan en el Historial.",
+   "deleted": "En la papelera: {{title}}. Sus puntajes quedan en el Historial.",
    "f_title": "Título",
    "f_artist": "Artista",
    "f_tags": "Etiquetas",
@@ -4087,6 +4089,47 @@
    "making": "Mezclando… tarda unos segundos",
    "download": "Descargarla (WAV)",
    "file": "mi toma con la banda"
+  },
+  "import": {
+   "folder": "Importar una carpeta",
+   "files": "Importar archivos",
+   "found_one": "Encontré {{count}} archivo MIDI",
+   "found_other": "Encontré {{count}} archivos MIDI",
+   "others_one": "También {{count}} archivo de Guitar Pro, MusicXML o tab",
+   "others_other": "También {{count}} archivos de Guitar Pro, MusicXML o tab",
+   "skipped_one": "Queda afuera {{count}} archivo de otro tipo.",
+   "skipped_other": "Quedan afuera {{count}} archivos de otro tipo.",
+   "nothing": "Ahí no hay canciones: busco MIDI, Guitar Pro, MusicXML y tabs, también en las subcarpetas.",
+   "go": "Importar",
+   "now": "{{n}} de {{total}}",
+   "added_one": "{{count}} canción agregada",
+   "added_other": "{{count}} canciones agregadas",
+   "same_one": "{{count}} ya estaba.",
+   "same_other": "{{count}} ya estaban.",
+   "left_one": "{{count}} quedó sin importar.",
+   "left_other": "{{count}} quedaron sin importar.",
+   "bad_one": "{{count}} no se pudo agregar",
+   "bad_other": "{{count}} no se pudieron agregar"
+  },
+  "trash": {
+   "open": "Papelera",
+   "title": "Papelera",
+   "subtitle": "Lo que borrás espera acá {{days}} días.",
+   "none": "La papelera está vacía.",
+   "k_song": "canción",
+   "k_chart": "cifrado",
+   "k_takes": "tomas grabadas",
+   "takes_one": "{{count}} toma",
+   "takes_other": "{{count}} tomas",
+   "when_one": "borrado el {{day}}, queda {{count}} día",
+   "when_other": "borrado el {{day}}, quedan {{count}} días",
+   "restore": "Recuperar",
+   "remove": "Borrar del todo",
+   "sure": "¿Lo borro del todo?",
+   "sure_all": "¿Borro todo definitivamente?",
+   "empty": "Vaciar la papelera",
+   "restored": "Volvió a su lugar.",
+   "other_browser": "El archivo de esta canción se guardó en otro navegador: recuperala desde ahí."
   }
  },
  "content": {

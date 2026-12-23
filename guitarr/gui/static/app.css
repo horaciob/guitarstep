@@ -1662,3 +1662,4 @@ body.is-live .band { display: none; }
   .gl .sheet { --text: #000; --muted: #444; --bg: #fff; --gl-bg: #fff; --border: #999; --gl-panel: #fff; --gl-panel-2: #fff; --accent: #000; color: #000; }
   .gl .sheet .bars, .gl .sheet .mini-chord { break-inside: avoid; } .gl .sheet .bar-cell { background: #fff; color: #000; border: 1px solid #999; }
 }
+.gl #impBar { width: 100%; height: 10px; accent-color: var(--accent); } .gl #libImport { margin-bottom: 14px; } .gl #impPanel { margin-top: 12px; }
