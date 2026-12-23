@@ -31,7 +31,7 @@ _lock = store.Lock("plan")       # one read-modify-write at a time (across proce
 
 BUILTIN = ("technique", "repertoire", "theory", "free")
 DEFAULT_MINUTES = dict(technique=10, repertoire=15, theory=5, free=0)
-AUTO_CATEGORY = dict(exercise="technique", chord="technique", drill="technique", warmup="technique", improv="technique", neck="technique",
+AUTO_CATEGORY = dict(exercise="technique", chord="technique", drill="technique", warmup="technique", improv="technique", neck="technique", dictation="technique",
                      practice="repertoire")
 AUTO_IDS = ("technique", "repertoire", "free")     # counted on their own (free = playing with the tone rig on)
 MAX_FREE_CHUNK_S = 120                             # the page reports free play every ~30 s

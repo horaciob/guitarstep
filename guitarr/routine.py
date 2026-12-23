@@ -11,7 +11,7 @@ from datetime import date, datetime
 from urllib.parse import quote
 
 from . import warmup
-from . import catalog, history, placement, plan, progress
+from . import catalog, checkup, comeback, goals, history, placement, plan, progress
 
 TUNE_MIN = 2
 REVIEW_MIN = 3
@@ -19,6 +19,7 @@ BARS_MIN = 5
 CHART_MIN = 8
 DRILL_MIN = 2
 WARMUP_MIN = 3
+CHECKUP_MIN = 6
 MAX_REVIEWS = 3
 # by stage (placement.stage): the warm-up drills someone who already plays starts with, and a change worth a minute
 WARMUP_LEVEL = {1: 1, 2: 2, 3: 4}
@@ -74,6 +75,12 @@ def build(today: date | None = None) -> dict:
     add("warmup", "warmup", WARMUP_MIN, "#/tools?tab=warmup", any(v.get("day") == t for v in d.get("warmup", {}).values()),
         "technique", drill=w["drill"], key=w["key"])
 
+    for g in goals.view(today):                         # songs with a date: today's share of them
+        x = g["today"]
+        if g["state"] != "over":
+            add(f"goal:{g['ref']}:{g['track'] or ''}", "goal_whole" if x["whole"] else "goal", x["minutes"], x["route"], x["done"], "repertoire",
+                name=g["name"], days=g["days"], start=x.get("from"), end=x.get("to"), speed=x["speed"])
+
     # sections you pinned yourself: they stay on the plan until you clear them
     for q in d.get("queue", []):
         kind, ref = q["ref"].split(":", 1)
@@ -97,8 +104,18 @@ def build(today: date | None = None) -> dict:
     # due reviews, plus the ones you already did today (so they stay on the list, ticked)
     due = [k for k, _ in progress.due_reviews(d, today)]
     did = [k for k, r in d["reviews"].items() if r.get("last") == t and k not in due]
-    for key in (did + due)[:MAX_REVIEWS]:
+    gone = {k for k in did + due if (d["reviews"][k].get("what") or {}).get("ref") and not comeback.exists(d["reviews"][k]["what"]["ref"])}
+    due = [k for k in due if k not in gone]
+    mine = next((k for k in due if d["reviews"][k].get("what")), None)
+    due.sort(key=lambda k: k != mine)                  # one of your songs first
+    for key in ([k for k in did if k not in gone] + due)[:MAX_REVIEWS]:
         r = d["reviews"][key]
+        if r.get("what"):                              # a song you learned, or bars you fixed or memorized
+            w = r["what"]
+            add(f"review:{key}", "review_bars" if w.get("from") else "review_song", REVIEW_MIN,
+                comeback.route(w["ref"], w.get("track"), w.get("from"), w.get("to")), r.get("last") == t, "repertoire",
+                name=w["name"], start=w.get("from"), end=w.get("to"))
+            continue
         kind, ref = key.split(":", 1)
         done = r.get("last") == t
         if kind == "chord":
@@ -169,6 +186,10 @@ def build(today: date | None = None) -> dict:
     add(f"drill:{pk}", "drill", DRILL_MIN, f"#/tools?tab=drill&pair={quote(pk, safe='')}", d["drill_days"].get(pk) == t,
         "technique", chords=pair)
 
+    c = checkup.view(d, today)
+    if c["due"]:
+        add("checkup", "checkup", CHECKUP_MIN, "#/checkup", False, "technique", left=len(c["parts"]) - c["done"])
+
     budget = d.get("budget")
     if budget:
         steps = fit_budget(steps, budget)
@@ -179,8 +200,8 @@ def build(today: date | None = None) -> dict:
 
 
 # what grows when there's time left over, and how much of the extra each one takes
-GROW = {"lesson": 0.4, "chart": 0.35, "bars": 0.15, "drill": 0.1}
-SHRINKABLE = {"lesson", "chart", "bars"}
+GROW = {"goal": 0.4, "lesson": 0.4, "chart": 0.35, "bars": 0.15, "drill": 0.1}
+SHRINKABLE = {"goal", "goal_whole", "lesson", "chart", "bars"}
 
 
 def fit_budget(steps: list[dict], budget: int) -> list[dict]:

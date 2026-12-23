@@ -84,6 +84,10 @@ async function openPractice(params) {
     const r = await api("/api/resume").catch(() => null);
     return r ? resume(r) : toast(t("resume.gone"));
   }
+  if (params.speed) {                            // a goal or a review: these bars, this way, at this speed
+    history.replaceState(null, "", "#/practice");
+    return resume({ song: params.song, chart: params.chart, start_bar: params.from, end_bar: params.to, track: params.track, mode: params.mode || "tempo", speed: params.speed / 100 });
+  }
   if (params.from) {
     history.replaceState(null, "", "#/practice");
     return practiceBars(params.chart ? `chart:${params.chart}` : params.song, +params.from, +(params.to || params.from));
@@ -699,6 +703,7 @@ function onReport(r) {
   if (r && r.award && App.rewarded !== r.date) {
     App.rewarded = r.date;
     if (r.award.xp) toast(t("practice.xp_practice", { xp: r.award.xp }), true);
+    if (r.award.learned) toast(t("comeback.learned"), true);
     progressChanged();
   }
   if (r && r.level && r.level.up) loadPreview();

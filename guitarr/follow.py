@@ -94,6 +94,8 @@ def _text(code: str, p: dict) -> str:
         return f"✗ {describe(p['detail'])} — expected {p['label']}"
     if code == "skip":
         return f"∅ skipped {p['skipped']} · ✓ {p['label']}"
+    if code == "heard":
+        return f"♪ {p['note']}"
     if code == "extra":
         return f"+ extra note: {p['played']}"
     if code == "pass":
@@ -387,6 +389,32 @@ class WaitFollower:
 
     def tick(self, now: float) -> None:
         pass
+
+
+class FreeFollower(WaitFollower):
+    """Dictation: writes down what you play, in your own time, until you've been quiet for a while."""
+
+    mode = "free"
+    QUIET = 2.5
+
+    def __init__(self, events: list[Event], judge: Judge):
+        super().__init__(events, judge)
+        self.notes: list[dict] = []            # {t, midi}
+
+    @property
+    def done(self) -> bool:
+        return self.finished
+
+    def on_detection(self, det: Detection) -> dict | None:
+        if det.midi is None:
+            return None
+        midi = int(round(det.midi + self.judge.transpose))
+        self.notes.append(dict(t=round(det.t, 3), midi=midi))
+        return message("heard", note=note_name(midi))
+
+    def tick(self, now: float) -> None:
+        if self.notes and now - self.notes[-1]["t"] > self.QUIET:
+            self.finished = True
 
 
 # ---------------------------------------------------------------- bend mode

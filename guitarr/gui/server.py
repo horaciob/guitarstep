@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify
+from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
@@ -34,6 +34,7 @@ from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, serv
 from .learn_api import _strums, router as _learn_routes
 from .recording_api import for_session, get_ready, router as _recording_routes
 from .score_api import router as _score_routes
+from .study_api import router as _study_routes
 from .song_api import router as _song_routes
 
 app = FastAPI(title="guitarr", docs_url=None, redoc_url=None)
@@ -207,6 +208,12 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
     a chart, a single chord, a course exercise or the chord-change minute (drill)."""
     common = dict(start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")))
     ctx = dict(type="practice")
+    if body.get("checkup"):                           # a part of the monthly checkup: always asked the same way
+        from .. import checkup
+        if body["checkup"] not in checkup.PARTS:
+            fail(400, "bad_part", "Unknown part")
+        opts, ctx = ref_options(checkup.PARTS[body["checkup"]][0])
+        return opts, dict(ctx, checkup=body["checkup"], first=True)
     if body.get("fix"):                               # one of the passages you keep missing (repair.py), on its own
         try:
             common = dict(spot=(float(body["fix"]["from"]), float(body["fix"]["to"])))
@@ -254,6 +261,11 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             from .. import quiz
             ex = quiz.TOOLS_ECHO
             return RefOptions(timed=quiz.drawn_timed("__tools__", ex), bpm=float(ex["bpm"])), dict(type="echo", mode="tempo")
+        if body.get("dictation"):                     # the phrase drawn in /api/dictation/draw, looked for by ear
+            from .. import dictation, quiz
+            w = body["dictation"]
+            return RefOptions(timed=quiz.drawn_timed("__tools__", dict(quiz.TOOLS_ECHO, id="dictation")), bpm=dictation.BPM), dict(
+                type="dictation", mode="free", level="song" if w.get("song") else _int(w.get("level")) or 1, first=bool(w.get("first")))
         if body.get("strum"):                         # a strumming pattern over two chords, graded on the changes
             pat = next((p for p in _strums() if p["id"] == body["strum"].get("pattern")), None)
             chords = [c for c in (body["strum"].get("chords") or ["G", "C"]) if catalog.get_chord(c)][:4]
@@ -390,6 +402,7 @@ from .service_api import router as _service_routes   # noqa: E402  (signing in, 
 app.include_router(_service_routes)
 app.include_router(_song_routes)               # the library, loops, corrections to the tab
 app.include_router(_score_routes)              # standard notation
+app.include_router(_study_routes)              # reviews, goals, the monthly checkup, dictation
 app.include_router(_recording_routes)          # playing over the original recording
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -1338,6 +1351,8 @@ def live_start(body: dict):
         section = _section(body)
         what = f"chart:{body['chart']}" if body.get("chart") else f"song:{_safe_name(body['song'])}" if body.get("song") else None
         spot = dict(track=body.get("track") or None, start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")), mode=mode)
+        if ctx["type"] == "practice" and what:
+            ctx.update(ref=what, track=spot["track"], start_bar=spot["start_bar"], end_bar=spot["end_bar"])
         if ctx["type"] == "practice" and what and not opts.simulate:
             library.started(what, speed=speed, **spot)
         if ctx["type"] == "teach":
@@ -1359,11 +1374,15 @@ def live_start(body: dict):
                             rep["level"] = library.grow(what, spot["track"], rep)
                         if (rep.get("memory") or {}).get("done") and ctx.get("level", 3) == 3:
                             library.by_heart(what, spot["track"], sess.follower.memory.bars[0], sess.follower.memory.bars[-1], section is None)
+                            comeback.learned_bars(what, spot["track"], sess.follower.memory.bars[0], sess.follower.memory.bars[-1], rep["reference"]["name"])
                 if ctx["type"] == "teach":
                     rep["teach"] = _teach(sess, ctx)
                 rep["award"] = progress.on_session(ctx, rep)
                 if ctx["type"] == "fix" and not opts.simulate:
                     rep["fix"] = library.repaired(what, ctx["spot"], rep)
+                    if rep["fix"]["done"]:            # fixed: it comes back, so it stays fixed
+                        inside = [sess.grid.bar_index(e.time) for e in sess.events]
+                        comeback.learned_bars(what, spot["track"], min(inside), max(inside), rep["reference"]["name"])
                 if ctx and ctx.get("type") == "exercise":
                     rep["award"]["next"] = catalog.next_step(ctx["lesson"], ctx["exercise"], rep["award"], progress.get())
                 rep["award"]["practice_s"] = plan.record_session(ctx, rep)

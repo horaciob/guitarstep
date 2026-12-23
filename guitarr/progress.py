@@ -55,6 +55,8 @@ def _empty() -> dict:
                 weekly={},        # this week's challenges → {week: {counts: {award code: n}, done: [ids]}}
                 facts={},         # weak spots: facts you missed → {label, lesson, exercise, misses, step, due}
                 budget=None,      # minutes you chose for today's plan (15, 30, 60, 120)
+                goals=[],         # songs ready by a date (goals.py)
+                checkups={},      # the monthly checkup → {month: {part: result}} (checkup.py)
                 queue=[])         # song or chart sections you pinned to today's plan
 
 
@@ -505,6 +507,16 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                 if score >= 75:
                     _award(d, 5, "ear", kind="echo", score=score)
                     out["xp"] = 5
+        elif kind == "dictation":
+            if score is not None:
+                k = f"dictation-{ctx['level']}"
+                prev = d["ear"].get(k, {}).get("best")
+                out.update(passed=score >= 75, score=score, need=75)
+                if ctx.get("first"):                  # only the first try counts: after it you've seen what was wrong
+                    d["ear"][k] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
+                    if score >= 75:
+                        _award(d, 5, "ear", kind="dictation", score=score)
+                        out["xp"] = 5
         elif kind == "chord":
             ok = s.get("judged", 0) > 0 and (s.get("first_try", 0) > 0 or s.get("fixed", 0) > 0)
             out["passed"] = ok
@@ -545,6 +557,13 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             if xp:
                 _award(d, xp, "practice", name=report.get("reference", {}).get("name", ""), score=score)
                 out["xp"] = xp
+            if kind == "practice" and s.get("judged"):
+                from . import comeback
+                if comeback.played(d, ctx, report):
+                    out["learned"] = True
+        if (ctx or {}).get("checkup"):
+            from . import checkup
+            out["checkup"] = checkup.record(d, ctx["checkup"], checkup.result(ctx["checkup"], s, out))
         _write(d)
         out["progress"] = view(d)
         return out

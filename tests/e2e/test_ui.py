@@ -2335,3 +2335,54 @@ def test_how_you_played_them(app_page):
     for part in ("missing", "added", "2/8", "String 4 (D)", "E3 in bar 3 (+9 dB)", "3 of 12 kept ringing", "accents"):
         assert part in text
     assert "touch." not in text and "{{" not in text
+
+
+DICTATION = """async () => {
+  const { dictation } = await import('/static/views/dictation.js');
+  const box = document.querySelector('#view'), real = window.fetch;
+  const rep = { summary: { score: 60 }, award: { passed: false, xp: 0 }, dictation: { right: 2, extra: [57], notes: [
+    { pitch: 57, heard: 57, off: 0, what: 'ok' }, { pitch: 60, heard: 61, off: 1, what: 'high' }, { pitch: 62, heard: null, off: null, what: 'missing' }, { pitch: 64, heard: 76, off: 12, what: 'octave' }] } };
+  const json = x => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } });
+  window.fetch = (u, o) => String(u).includes('/live/start') ? Promise.resolve(json({ session: 7 })) : String(u).includes('/live/state') ? Promise.resolve(json({ session: 7, report: rep })) : real(u, o);
+  dictation(box, { level: 2 });
+}"""
+
+
+def test_dictation_corrects_each_note(app_page):
+    """Hear a phrase, play it, and each note says what was wrong; the answer only when you ask for it."""
+    p = app_page
+    p.goto(f"{p.base}/#/tools?tab=ear&ear=dictation")
+    p.wait_for_selector("#dcNew")
+    assert p.locator("#dcWhat option").count() >= 5 and p.is_hidden("#dcGo")
+    p.evaluate(DICTATION)
+    p.click("#dcNew")
+    p.wait_for_selector("#dcGo:visible")
+    assert "4 notes" in p.inner_text("#dcStart")
+    p.click("#dcGo")
+    p.wait_for_selector(".dict-notes li")
+    text = p.inner_text("#view")
+    for part in ("2 of 4 notes right", "1 extra note", "1 fret too high", "missing", "right, in another octave"):
+        assert part in text
+    assert "D4" not in text
+    p.click("#dcShow")
+    assert "D4" in p.inner_text(".dict-notes") and p.inner_text("#dcGo") == "Try again"
+
+
+def test_a_date_for_a_song_and_the_checkup(app_page):
+    """A chart gets a date, today's plan and the practice plan show it, and Practice opens on its bars and speed."""
+    p = app_page
+    p.goto(f"{p.base}/#/chart/02-d-a-e")
+    p.wait_for_selector("#goalForm")
+    p.click("#goalForm button")
+    p.wait_for_selector(".goal")
+    assert "On track" in p.inner_text(".goal")
+    p.goto(f"{p.base}/#/home"); p.wait_for_selector(".today-steps")
+    assert "at 60%" in p.inner_text(".today-steps") and "{{" not in p.inner_text(".today-steps")
+    p.goto(f"{p.base}/#/plan"); p.wait_for_selector("#planGoals .goal")
+    p.click("#planGoals .goal a")
+    p.wait_for_function("() => document.querySelector('#pSpeed').value === '60' && document.querySelector('#pStart').value === '1'")
+    p.goto(f"{p.base}/#/plan"); p.wait_for_selector("#planGoals .goal")
+    p.click("[data-goal-remove]"); p.click("#planGoals [data-yes]")
+    p.wait_for_selector("#planGoals .goal", state="detached")
+    p.goto(f"{p.base}/#/checkup"); p.wait_for_selector(".checkup-part")
+    assert p.locator(".checkup-part").count() == 5 and "checkup." not in p.inner_text("#view")

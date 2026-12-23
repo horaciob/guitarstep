@@ -2,6 +2,7 @@
 // rest, the week at a glance and a streak of days that met their goal.
 import { lang, t } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { studyPanels } from "../lib/goal.js";
 import { icon } from "../lib/icons.js";
 import { catName, fmtClock, fmtDay, fmtHM, ring, weekStrip } from "../lib/plan.js";
 
@@ -11,10 +12,13 @@ export async function mount(el) {
   root = el;
   editing = null;
   el.innerHTML = `<div class="gl-head"><h1>${esc(t("plan.title"))}</h1><p class="muted">${esc(t("plan.subtitle"))}</p>
-    <a class="btn small" href="#/report">${esc(t("report_week.open"))}</a></div><div id="planBody"></div>
+    <a class="btn small" href="#/report">${esc(t("report_week.open"))}</a>
+    <a class="btn small" href="#/checkup">${esc(t("checkup.title"))}</a></div><div id="planBody"></div>
+    <div id="planStudy"></div>
     <div id="planStats"></div>`;
   await load();
   if (root !== el) return;
+  studyPanels($("#planStudy", el));
   renderStats($("#planStats", el));
   tick = setInterval(liveTick, 1000);
   window.addEventListener("guitarr:plan", onExternal);

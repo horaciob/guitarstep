@@ -116,6 +116,7 @@ export function msgText(m) {
     }
     case "wrong": return `✗ ${t("msg.wrong", { detail: detailText(p.detail), label: p.label, ...raw })}`;
     case "skip": return `∅ ${t("msg.skip", { skipped: p.skipped, label: p.label, ...raw })}`;
+    case "heard": return `♪ ${p.note}`;
     case "extra": return `+ ${t("msg.extra", { note: p.played, ...raw })}`;
     case "pass": return `↻ ${p.new_speed != null
       ? t("msg.pass_speed", { n: p.n, score: Math.round(p.score), from: Math.round(p.old_speed * 100), to: Math.round(p.new_speed * 100) })

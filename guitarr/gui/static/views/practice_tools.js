@@ -7,6 +7,7 @@ import { listen } from "../lib/listen.js";
 import { runAnswers, say } from "../lib/answer.js";
 import { tabText } from "../lib/tab.js";
 import { playChart, strumHtml } from "./charts.js";
+import { dictation } from "./dictation.js";
 
 const running = new Set();      // things to stop when you leave the page: { stop() }
 export function stopAll() { running.forEach(r => { try { r.stop(); } catch { /* already stopped */ } }); running.clear(); }
@@ -295,10 +296,10 @@ function histogram(r) {
 export async function earTrainer(box, params) {
   const kind = params.ear || "chord_quality";
   const prog = await api("/api/progress");
-  const best = k => (prog.ear || {})[k]?.best;
+  const best = k => k === "dictation" ? Object.entries(prog.ear || {}).filter(([x]) => x.startsWith("dictation-")).map(([, r]) => r.best).sort((a, b) => b - a)[0] : (prog.ear || {})[k]?.best;
   box.innerHTML = `
     <div class="panel">
-      <div class="seg" id="earKind">${["chord_basic", "chord_quality", "interval", "cycle", "echo"].map(k =>
+      <div class="seg" id="earKind">${["chord_basic", "chord_quality", "interval", "cycle", "echo", "dictation"].map(k =>
         `<button data-k="${k}" class="${k === kind ? "active" : ""}">${esc(t(`ear.kind_${k}`))}${best(k) != null ? ` · ${Math.round(best(k))}%` : ""}</button>`).join("")}</div>
       <p class="muted">${esc(t(`ear.intro_${kind}`))}</p>
       <div class="q-box" id="earBox"></div>
@@ -308,6 +309,11 @@ export async function earTrainer(box, params) {
     </div>`;
   $$("#earKind button", box).forEach(b => b.onclick = () => { location.hash = `#/tools?tab=ear&ear=${b.dataset.k}`; });
   if (kind === "echo") return echo(box);
+  if (kind === "dictation") {
+    $("#earGo", box).parentElement.remove();
+    running.add(dictation($("#earBox", box)));
+    return;
+  }
   if (kind === "cycle") return intervalCycle(box, params, prog);
   let task = null;
   const go = $("#earGo", box), msg = $("#earMsg", box), out = $("#earBox", box);

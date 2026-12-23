@@ -1155,6 +1155,12 @@ ANSWER_KINDS = ("quiz", "pick", "tap")
 TOOLS_ECHO = dict(id="echo", kind="echo", key="A", scale="minor_pentatonic", frets=[5, 8], bpm=80, count=1)
 
 
+def keep_phrase(eid: str, timed: list[dict]) -> None:
+    """A phrase drawn somewhere else (dictation.py), for the session that will listen to it."""
+    with _lock:
+        _latest[_mine("__tools__", eid)] = dict(notes=[n["pitch"] for n in timed], items=[], timed=timed)
+
+
 def drawn_timed(lid: str, ex: dict) -> list[dict]:
     """The rhythm of the latest echo phrase (drawing one if the UI didn't)."""
     drawn_notes(lid, ex)

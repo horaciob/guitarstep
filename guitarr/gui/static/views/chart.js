@@ -3,6 +3,7 @@ import { t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { barsHtml, strumHtml } from "./charts.js";
 import { renderSections } from "../lib/sections.js";
+import { goalPanel } from "../lib/goal.js";
 import { chipsHtml } from "../lib/chips.js";
 
 const TEMPLATE = `title: My chart
@@ -67,8 +68,10 @@ export async function mount(el, { segs, params = {} }) {
       </div>
       <div class="panel" id="preview"></div>
     </div>
-    ${id ? `<section class="panel sec-progress" id="secProgress" aria-labelledby="secTitle"></section>` : ""}`;
+    ${id ? `<section class="panel sec-progress" id="secProgress" aria-labelledby="secTitle"></section>
+    <section class="panel" id="chartGoal" aria-labelledby="goalTitle"></section>` : ""}`;
   if (id) renderSections($("#secProgress", el), { base: `/api/charts/${encodeURIComponent(id)}`, practice: `#/practice?chart=${encodeURIComponent(id)}`, queue: `chart:${id}` });
+  if (id) goalPanel($("#chartGoal", el), { chart: id });
   const txt = $("#txt", el), pv = $("#preview", el);
   let timer;
   const pickS = $("#strumPick", el);

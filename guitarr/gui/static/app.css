@@ -1674,3 +1674,18 @@ body.is-live .band { display: none; }
   .gl .sheet .bars, .gl .sheet .mini-chord { break-inside: avoid; } .gl .sheet .bar-cell { background: #fff; color: #000; border: 1px solid #999; }
 }
 .gl #impBar { width: 100%; height: 10px; accent-color: var(--accent); } .gl #libImport { margin-bottom: 14px; } .gl #impPanel { margin-top: 12px; }
+
+/* ---------- goals, dictation and the monthly checkup */
+.gl .goal + .goal { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+.gl .goal .pbar i { background: var(--gl-accent); }
+.gl .goal-more { margin-top: 10px; }
+.gl .dict-notes { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; padding: 0; }
+.gl .dict-notes li { display: grid; justify-items: center; gap: 2px; min-width: 84px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.gl .dict-notes b { font-size: 20px; }
+.gl .dict-notes .ok { border-color: var(--gl-ok); }
+.gl .dict-notes .bad { border-color: var(--gl-err); }
+.gl .checkup-part .row-between { gap: 14px; align-items: flex-start; flex-wrap: nowrap; }
+.gl .checkup-part .row-between .btn { flex: none; }
+.gl .checkup-part, .gl #planGoals { margin-bottom: 12px; }
+.gl #planStudy { margin: 12px 0; }
+.gl #earBox .row + .row, .gl .checkup-run .row + .row { margin-top: 12px; }

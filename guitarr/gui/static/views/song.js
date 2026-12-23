@@ -5,6 +5,7 @@ import { $, api, esc, toast, youtubeSearch } from "../lib/ui.js";
 import { renderSections } from "../lib/sections.js";
 import { chipsHtml, readinessRing } from "../lib/chips.js";
 import { slowPlayer } from "../lib/slowplayer.js";
+import { goalPanel } from "../lib/goal.js";
 import { toneOptions } from "../lib/tone.js";
 
 const AUDIO = /\.(wav|mp3|flac|ogg|m4a|aiff?)$/i;
@@ -33,6 +34,7 @@ export async function mount(el, { segs }) {
     </div>
     <label class="field-inline small wrap song-tone">${esc(t("song.tone"))} <select id="songTone">${await toneOptions(f.tone || "")}</select></label>
     <section class="panel sec-progress" id="secProgress" aria-labelledby="secTitle"></section>
+    <section class="panel" id="songGoal" aria-labelledby="goalTitle"></section>
     <section class="panel" aria-labelledby="slowTitle"><h2 id="slowTitle">${esc(t("slow.title"))}</h2>
       ${AUDIO.test(name) ? `<p class="muted small">${esc(t("song.slow_hint"))}</p>
         <label class="field-inline small">${esc(t("record.key"))} <select id="recKey">${[...Array(13)].map((_, i) => 6 - i).map(n => `<option value="${n}"${n ? "" : " selected"}>${n > 0 ? "+" : ""}${n}</option>`).join("")}</select></label>` : ""}<div id="slowBox"></div>
@@ -61,6 +63,7 @@ export async function mount(el, { segs }) {
     .catch(e => { $("#songTheory", el).innerHTML = `<h2 id="thTitle">${esc(t("songtheory.title"))}</h2><p class="muted">${esc(e.message)}</p>`; });
   renderSections($("#secProgress", el), { base: `/api/songs/${encodeURIComponent(name)}`, practice, queue: `song:${name}`,
     onChange: m => { $("#songRing", el).innerHTML = readinessRing(m); } });
+  goalPanel($("#songGoal", el), { song: name });
   $("#vidForm", el).onsubmit = async ev => {
     ev.preventDefault();
     const err = $("#vidErr", el), url = $("#vidUrl", el).value.trim();

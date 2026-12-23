@@ -24,6 +24,11 @@ function stepTitle(s) {
     case "queued": return t("today.step_queued", { section: p.section, name: p.name });
     case "review_exercise": return t("today.step_review_exercise", { title: tc(`exercises.${p.lesson}/${p.exercise}`, p.title || p.exercise) });
     case "bars": return t("today.step_bars", { name: p.name, from: p.start, to: p.end });
+    case "review_bars": return t("today.step_bars", { name: p.name, from: p.start, to: p.end });
+    case "review_song": return t("today.step_review_song", { name: p.name });
+    case "goal": return t("today.step_goal", { name: p.name, from: p.start, to: p.end, speed: p.speed });
+    case "goal_whole": return t("today.step_goal_whole", { name: p.name });
+    case "checkup": return t("today.step_checkup", { count: p.left });
     case "chart": return t("today.step_chart", { title: tc(`charts.${p.chart}.title`, p.title) });
     case "drill": return t("today.step_drill", { a: p.chords[0], b: p.chords[1] });
     case "warmup": return t("today.step_warmup", { drill: t(`warmup.${p.drill}`), key: p.key });

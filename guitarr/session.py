@@ -20,7 +20,7 @@ from .audio_io import FileSource, Metronome, MicSource
 from .core import Reference
 from .plan import active_seconds
 from .dsp import CHROMA_LEN, CHROMA_OFF, HOP, MIN_GAP, NFFT, PITCH_LEN, PITCH_OFF, Detector, Recorder, db, yin
-from .follow import (BendFollower, ImprovFollower, Judge, Memory, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
+from .follow import (BendFollower, FreeFollower, ImprovFollower, Judge, Memory, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
                      group_events, min_repeat_gap, pass_score, snapshot_events)
 
 PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (samples) and step (s)
@@ -28,7 +28,7 @@ PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (sam
 
 @dataclass
 class LiveOptions:
-    mode: str = "wait"               # wait | tempo | bend | improv
+    mode: str = "wait"               # wait | tempo | bend | improv | free
     speed: float = 1.0
     device: str | int | None = None
     channel: int = 1
@@ -95,6 +95,8 @@ class LiveSession:
         elif opts.mode == "improv":
             self.follower = ImprovFollower(self.events, self.judge, opts.speed, self.grid, opts.improv_key,
                                            opts.improv_scale, click=self.use_click)
+        elif opts.mode == "free":
+            self.follower = FreeFollower(self.events, self.judge)
         elif opts.mode == "bend":
             src = ref.notes[0].glide_from
             self.follower = BendFollower(self.events, self.judge, src if src is not None else ref.notes[0].pitch - 2,
@@ -306,8 +308,21 @@ class LiveSession:
                     take=str(saved) if saved else None, take_info=takeclick.info(saved) if saved else None,
                     overflows=self.src.overflows, simulated=bool(self.opts.simulate))
 
+    def _free_report(self, saved: Path | None) -> dict:
+        from . import dictation
+
+        f = self.follower
+        got = dictation.grade([e.pitches[0] for e in self.events], [n["midi"] for n in f.notes])
+        summary = dict(events=len(self.events), judged=len(self.events) if f.notes else 0, score=got["score"] if f.notes else None,
+                       played_s=active_seconds(self.note_times))
+        return dict(kind="live", mode="free", speed=1.0, reference=dict(name=self.ref.name, path=self.ref.path, track=self.ref.track),
+                    date=self.started.isoformat(timespec="seconds"), summary=summary, dictation=got, passes=[], issues=[], bars=[],
+                    take=str(saved) if saved else None, take_info=None, overflows=self.src.overflows, simulated=bool(self.opts.simulate))
+
     def build_report(self, saved: Path | None) -> dict:
         f, grid, opts = self.follower, self.grid, self.opts
+        if f.mode == "free":
+            return self._free_report(saved)
         if f.mode == "improv":
             return self._improv_report(saved)
         evs = self.events
