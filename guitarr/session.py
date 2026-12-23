@@ -20,7 +20,7 @@ from .audio_io import FileSource, Metronome, MicSource
 from .core import Reference
 from .plan import active_seconds
 from .dsp import CHROMA_LEN, CHROMA_OFF, HOP, MIN_GAP, NFFT, PITCH_LEN, PITCH_OFF, Detector, Recorder, db, yin
-from .follow import (BendFollower, ImprovFollower, Judge, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
+from .follow import (BendFollower, ImprovFollower, Judge, Memory, TempoFollower, Trainer, WaitFollower, describe, fmt_dt,
                      group_events, min_repeat_gap, pass_score)
 
 PITCH_WIN, PITCH_STEP = 2048, 0.03   # continuous pitch (bend mode): window (samples) and step (s)
@@ -52,6 +52,7 @@ class LiveOptions:
     simulate: Path | None = None
     fast: bool = False
     backing: bool = False            # bass & drums with the metronome (chord charts)
+    memory: bool = False             # the tab is hidden bar by bar (follow.Memory)
     record: object | None = None     # recording.Record: the original recording under you, instead of the metronome
     hum_hz: int | None = None        # mains hum to filter out (50 / 60), from the signal check
     hold: float = 1.0                # bend mode: seconds to hold the target
@@ -106,6 +107,9 @@ class LiveSession:
                                           count_extras=opts.count_extras)
             self.follower.capo = getattr(ref, "capo", 0) or 0
             self.follower.record = opts.record
+        if opts.memory and opts.mode in ("wait", "tempo"):
+            self.follower.memory = Memory(self.grid, self.events)
+            self.follower.loop = True
         # analysis lag: detector frame + pitch window after the onset
         need = max(PITCH_OFF + PITCH_LEN, CHROMA_OFF + CHROMA_LEN / self.sr)
         self.analysis_lag = (NFFT + 2 * HOP) / self.sr + need
@@ -259,7 +263,8 @@ class LiveSession:
                 clip=self.det.peak >= 0.98, gate_db=self.opts.gate_db, tuning=self.judge.tuning(),
                 k=f.k, total=len(evs), bar=bar, beat=round(beat, 2),
                 pos=None if pos is None else round(pos, 3),
-                lane=[dict(i=i, label=e.label(), status=e.status, detail=e.detail, tab=e.tab,
+                memory=f.memory.view() if getattr(f, "memory", None) else None,
+                lane=[dict(i=i, label=e.label(), status=e.status, errors=e.errors, detail=e.detail, tab=e.tab,
                            pitches=e.pitches, time=round(e.time, 3), current=i == f.k,
                            dt=None if e.dt is None else round(e.dt * 1000)) for i, e in enumerate(evs[lo:hi], lo)],
                 waiting_first=f.mode in TIMED and f.t0 is None, countdown=countdown,
@@ -379,6 +384,7 @@ class LiveSession:
             reference=dict(name=self.ref.name, path=self.ref.path, track=self.ref.track),
             date=self.started.isoformat(timespec="seconds"), summary=summary, passes=list(f.passes),
             issues=issues, bars=[bars[b] for b in sorted(bars)],
+            memory=f.memory.view() if getattr(f, "memory", None) else None,
             take=str(saved) if saved else None, take_info=takeclick.info(saved) if saved else None,
             audio=str(saved or opts.simulate or "") or None, spans=self._spans(judged, speed) if saved or opts.simulate else [],
             overflows=self.src.overflows,

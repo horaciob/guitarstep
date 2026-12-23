@@ -2289,3 +2289,28 @@ def test_the_original_recording(app_page, tmp_path):
     p.wait_for_function("async () => (await (await fetch('/api/songs/tune.mid/recording')).json()).nudge_ms === 30")
     p.click("#recRemove"); p.click("#recRemoveBox .danger")
     p.wait_for_selector("#recFile", state="attached")
+
+
+def test_versions_and_notation(app_page):
+    """Practice: an easier version of a song keeps fewer strokes; its sheet shows notation, tab or both."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from test_simplify import _midi
+    p = app_page
+    p.request.post(f"{p.base}/api/songs", multipart={"file": dict(name="tune.mid", mimeType="audio/midi", buffer=_midi())})
+    p.goto(f"{p.base}/#/practice?song=tune.mid")
+    p.wait_for_function("() => document.querySelector('#nowWhere').textContent.includes('32')")
+    p.select_option("#pLevel", "grow")
+    p.wait_for_function("() => document.querySelector('#nowWhere').textContent.includes('16')")
+    assert "16 of the song's 32" in p.inner_text("#pLevelHint") and p.is_hidden("#tabEditRow")
+    p.goto(f"{p.base}/#/sheet/song/tune.mid")
+    p.wait_for_selector(".staff-system")
+    assert p.locator(".score-system .tab-system").count() == 2 * p.locator(".staff-system").count()
+    p.select_option("#sheetWay", "staff")
+    assert p.locator(".score-system").count() == 0 and p.locator(".staff-system ellipse").count() == 32
+    p.select_option("#sheetWay", "tab")
+    assert p.locator(".staff-system").count() == 0
+    with p.expect_download() as d:
+        p.click("text=MusicXML")
+    assert d.value.suggested_filename == "tune.musicxml" and b"<score-partwise" in Path(d.value.path()).read_bytes()

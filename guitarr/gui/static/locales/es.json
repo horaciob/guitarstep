@@ -373,7 +373,20 @@
    "sound_electro": "Guitarra electroacústica",
    "sound_classical": "Guitarra clásica",
    "sound_clean": "Eléctrica limpia",
-   "sound_distorted": "Eléctrica distorsionada"
+   "sound_distorted": "Eléctrica distorsionada",
+   "level": "Versión",
+   "level_full": "El tema como es",
+   "level_easy": "Fácil",
+   "level_medium": "Media",
+   "level_grow": "Crece conmigo",
+   "level_hint": "{{level}}: {{kept}} de los {{of}} golpes del tema, cada uno donde va.",
+   "level_next": "Tocala entera con 90% o más, a velocidad completa, y se abre la siguiente.",
+   "level_up": "Esta versión ya te queda chica. Sigue: {{level}}",
+   "memory": "De memoria: la tablatura se va, compás por compás",
+   "chip_memory": "{{n}} de {{total}} compases de memoria",
+   "tab_hidden": "Nota {{k}} de {{total}}: de memoria",
+   "memory_done": "Te lo sabés de memoria: los {{total}} compases sin la tablatura.",
+   "memory_so_far": "De memoria: {{n}} de {{total}} compases. Después de cada pasada con 85% o más, se esconden algunos más."
   },
   "report": {
    "title": "Resultado",
@@ -507,7 +520,8 @@
    "then": "Tu primera toma",
    "now": "Tu última toma",
    "then_now_up": "{{n}} puntos mejor que tu primera toma grabada, después de {{sessions}} sesiones. Escuchá las dos.",
-   "then_now_down": "{{n}} puntos debajo de tu primera toma grabada (quizás más rápido o una sección más difícil). Escuchá las dos."
+   "then_now_down": "{{n}} puntos debajo de tu primera toma grabada (quizás más rápido o una sección más difícil). Escuchá las dos.",
+   "version": "versión {{level}}"
   },
   "settings": {
    "title": "Ajustes de audio",
@@ -4091,7 +4105,13 @@
   "sheet": {
    "open": "Imprimir o PDF",
    "bars": "Compases {{from}} a {{to}}",
-   "none": "Acá no hay nada para imprimir"
+   "none": "Acá no hay nada para imprimir",
+   "way": "Mostrar",
+   "way_tab": "Tablatura",
+   "way_both": "Partitura y tablatura",
+   "way_staff": "Partitura",
+   "notation": "Partitura",
+   "musicxml": "MusicXML"
   },
   "mix": {
    "make": "⬇ Mi toma con la banda",

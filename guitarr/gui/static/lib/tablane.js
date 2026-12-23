@@ -51,7 +51,7 @@ export const laneAt = (cv, x, px, active) => x + px - playhead(cv.clientWidth, a
 const playhead = (W, active) => active ? Math.min(W * 0.28, 260) : 72;
 
 /** Draws the lane. o: { layout, lane, k (the event to play now), x (what sits on the playhead), active (playing or
- * sounding), beat (the beat lit up, or null), tuning, colors, text: { bar(n), empty } , big } */
+ * sounding), beat (the beat lit up, or null), hidden(event): play it from memory, tuning, colors, text: { bar(n), empty } , big } */
 export function drawLane(cv, o) {
   const W = cv.clientWidth;
   if (!W) return;
@@ -110,6 +110,7 @@ export function drawLane(cv, o) {
   for (const e of o.lane) {
     const x = sx(xAt(e.time));
     if (x > W + 40) break;
+    if (o.hidden && o.hidden(e)) continue;
     const col = e.i === o.k && o.active ? c.accent : c[e.status] || c.pending;
     (e.tab || []).forEach((tb, j) => {
       if (!tb || !tb[0] || !e.ends) return;
@@ -131,6 +132,11 @@ export function drawLane(cv, o) {
     if (x > W + 40) break;
     if (!seen(x)) continue;
     const now = e.i === o.k && (o.active || o.picking), col = c[e.status] || c.pending;
+    if (o.hidden && o.hidden(e)) {
+      font(800, 16); g.fillStyle = now ? c.accent : c.muted;
+      g.fillText("?", x, (top + bottom) / 2 + 5 * z);
+      continue;
+    }
     const tab = (e.tab || []).filter(tb => tb && tb[0]);
     for (const [s, f, marks] of tab) {
       const y = rowY(s), txt = fretText(f, marks || []);

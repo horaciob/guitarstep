@@ -3,9 +3,10 @@ import { t } from "../lib/i18n.js";
 import { $, api, chordSvg, esc, instrument, NOTE_NAMES, stringRow } from "../lib/ui.js";
 import { chipsHtml } from "../lib/chips.js";
 import { fretText } from "../lib/tablane.js";
+import { barNotes, clef, keyWidth, reach, staffLines, time } from "../lib/score.js";
 import { barsHtml, strumHtml } from "./charts.js";
 
-const W = 1000, LEFT = 26, GAP = 15, TOP = 34, MIN = 27, BEAT = 40;
+const W = 1000, GAP = 15, TOP = 34, MIN = 27, BEAT = 40;
 
 /** The bars with their notes placed: [{ bar, w, notes: [{ x, tab }], beats: [{ x, n }] }]; x from the bar line. */
 function barsOf(pv) {
@@ -28,11 +29,11 @@ function barsOf(pv) {
     const xOf = b => { let k = 1; while (k < B.length - 1 && B[k] < b) k++; return X[k - 1] + (X[k] - X[k - 1]) * (b - B[k - 1]) / (B[k] - B[k - 1]); };
     const beats = [];
     for (let b = Math.round(b0), n = 1; b < b1 - 0.01; b++, n++) beats.push({ x: xOf(b), n });
-    return { bar: pv.first_bar + i, w: X[X.length - 1], beats, notes: stops.map(s => ({ x: xOf(at(s.time)), tab: s.tab })) };
+    return { bar: pv.first_bar + i, w: X[X.length - 1], xOf: k => xOf(b0 + k), beats, notes: stops.map(s => ({ x: xOf(at(s.time)), tab: s.tab })) };
   });
 }
 
-function systems(bars) {
+function systems(bars, LEFT) {
   const rows = [];
   let row = [], w = 0;
   for (const b of bars) {
@@ -43,7 +44,22 @@ function systems(bars) {
   return rows.map(([r, sum], i) => [r, i === rows.length - 1 ? Math.min(1.25, (W - LEFT) / sum) : (W - LEFT) / sum]);
 }
 
-function systemSvg([row, k], tuning) {
+/** One row. `score`: its standard notation goes over the tab (or alone, with `only`). */
+function systemSvg([row, k], tuning, LEFT, score, only) {
+  const written = score && row.map(b => score.bars.find(x => x.bar === b.bar)).filter(Boolean);
+  if (score) {
+    const { up, down } = reach(written), mid = up + 14, H = mid + down + (only ? 8 : 0);
+    let x = LEFT, notes = "";
+    for (const b of row) {
+      const w = score.bars.find(s => s.bar === b.bar), x0 = x;
+      if (w) notes += barNotes(w, tick => x0 + b.xOf(tick / w.beat) * k, mid) + (b.first || w.time !== score.bars[score.bars.indexOf(w) - 1].time ? time(x0 + (x0 === LEFT ? -9 : 8), mid, w.time) : "");
+      notes += `<path class="bl" d="M${x0} ${mid - 16}V${mid + 16}"/>` + (only ? `<text class="bn" x="${x0 + 3}" y="${mid - 22}">${b.bar}</text>` : "");
+      x += b.w * k;
+    }
+    const label = esc(t("sheet.bars", { from: row[0].bar, to: row[row.length - 1].bar }));
+    const staff = `<svg class="tab-system staff-system" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("sheet.notation"))}, ${label}">${staffLines(4, x, mid)}${clef(4, mid, score.fifths)}${notes}<path class="bl" d="M${x} ${mid - 16}V${mid + 16}"/></svg>`;
+    return only ? staff : `<div class="score-system">${staff}${systemSvg([row, k], tuning, LEFT)}</div>`;
+  }
   const n = tuning.length, bottom = TOP + (n - 1) * GAP, y = s => TOP + stringRow(s, n) * GAP, H = bottom + 26;
   let x0 = LEFT, out = "";
   for (const b of row) {
@@ -66,6 +82,9 @@ const page = (back, title, sub, chips, body, extra = "") => `<div class="report-
     <span class="row">${extra}<button class="btn primary" id="sheetPrint">${esc(t("report_week.print"))}</button></span></div>
   <header class="gl-head"><h1>${esc(title)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ""}${chips}</header>${body}</div>`;
 
+const WAYS = ["tab", "both", "staff"];
+const way = v => { try { if (v) localStorage.setItem("guitarr.sheet", v); return WAYS.find(w => w === localStorage.getItem("guitarr.sheet")) || "both"; } catch { return v || "both"; } };
+
 export async function mount(el, { segs, params = {} }) {
   const kind = segs[0], id = decodeURIComponent(segs[1] || "");
   try {
@@ -79,12 +98,21 @@ export async function mount(el, { segs, params = {} }) {
       const base = `/api/songs/${encodeURIComponent(id)}`;
       const [f, tracks] = await Promise.all([api(`${base}/facts`), api(`${base}/tracks`).catch(() => [])]);
       const track = params.track != null && params.track !== "" ? params.track : null;
-      const pv = await api("/api/preview", { json: { song: id, ...(track != null ? { track } : {}) } });
+      const body = { song: id, ...(track != null ? { track } : {}) };
+      const [pv, score] = await Promise.all([api("/api/preview", { json: body }), api("/api/score", { json: body })]);
       const name = tracks.find(x => String(x.index) === String(track)) || tracks.find(x => x.name === pv.track) || tracks[0];
       const pick = tracks.length > 1 ? `<label class="field-inline small">${esc(t("practice.track"))} <select id="sheetTrack">${tracks.map(x =>
         `<option value="${x.index}"${x === name ? " selected" : ""}>${esc(x.name || `#${x.index}`)}</option>`).join("")}</select></label>` : "";
       el.innerHTML = page(`#/song/${encodeURIComponent(id)}`, f.title, [f.artist, tracks.length > 1 && name && name.name].filter(Boolean).join(" · "),
-        chipsHtml({ tuning: f.tuning, key: f.key, bpm: f.bpm, time: f.time, capo: f.capo }), systems(barsOf(pv)).map(s => systemSvg(s, pv.tuning || instrument.strings)).join(""), pick);
+        chipsHtml({ tuning: f.tuning, key: f.key, bpm: f.bpm, time: f.time, capo: f.capo }), `<div id="sheetBars"></div>`,
+        `${pick}<label class="field-inline small">${esc(t("sheet.way"))} <select id="sheetWay">${WAYS.map(w => `<option value="${w}"${w === way() ? " selected" : ""}>${esc(t(`sheet.way_${w}`))}</option>`).join("")}</select></label>
+         <a class="btn small" href="${base}/score.musicxml${track != null ? `?track=${encodeURIComponent(track)}` : ""}" download>${esc(t("sheet.musicxml"))}</a>`);
+      const draw = () => {
+        const w = way(), left = w === "tab" ? 26 : keyWidth(score.fifths) + 18, bars = barsOf(pv);
+        $("#sheetBars", el).innerHTML = (bars[0].first = true, systems(bars, left)).map(s => systemSvg(s, pv.tuning || instrument.strings, left, w !== "tab" && score, w === "staff")).join("");
+      };
+      draw();
+      $("#sheetWay", el).onchange = e => { way(e.target.value); draw(); };
       if (pick) $("#sheetTrack", el).onchange = e => { location.hash = `#/sheet/song/${encodeURIComponent(id)}?track=${e.target.value}`; };
     }
   } catch (e) {

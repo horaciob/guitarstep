@@ -12,14 +12,15 @@ from pathlib import Path
 from . import config, db, store
 
 
-def song_id(ref_path: str, track: str | None = None) -> str:
-    base = Path(ref_path).stem + (f"--{track}" if track else "")
+def song_id(ref_path: str, track: str | None = None, level: str | None = None) -> str:
+    """`level`: an easier version of a song has its own history (simplify.py)."""
+    base = Path(ref_path).stem + (f"--{track}" if track else "") + (f"--{level}" if level else "")
     return re.sub(r"[^\w\-]+", "_", base).strip("_").lower() or "song"
 
 
 def save(result: dict, section: dict | None = None) -> Path | int:
     ref = result.get("reference", {})
-    sid = song_id(ref.get("path", "song"), ref.get("track"))
+    sid = song_id(ref.get("path", "song"), ref.get("track"), ref.get("level"))
     data = dict(result)
     data.pop("roll", None)  # the piano roll is heavy and can be regenerated
     data.setdefault("date", datetime.now().isoformat(timespec="seconds"))
@@ -147,6 +148,7 @@ def songs() -> list[dict]:
     out = []
     for sid, n, last in _last_sessions():
         out.append(dict(id=sid, name=last.get("reference", {}).get("name", sid),
+                        level=last.get("reference", {}).get("level"),
                         path=last.get("reference", {}).get("path"), track=last.get("reference", {}).get("track"),
                         sessions=n, last_date=last.get("date"),
                         last_score=session_score(last)))

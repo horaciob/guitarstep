@@ -48,6 +48,7 @@ class RefOptions:
     frame_threshold: float = 0.3
     min_amp: float = 0.2
     edits: dict | None = None       # your corrections (library.edits); then every note gets an id
+    level: int = 3                  # 1 easy, 2 medium, 3 as it is (simplify.py)
     spot: tuple[float, float] | None = None   # only the notes from one second of the song to another (see cut)
     chart: dict | None = None       # chord chart instead of a file
     notes: list[int] | None = None  # MIDI note sequence (course exercises)
@@ -619,6 +620,9 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
     if opts.edits is not None:
         from .library import apply_edits
         apply_edits(ref, opts.edits)
+    if opts.level < 3:
+        from .simplify import simplify
+        simplify(ref, opts.level)
     return _slice(ref, opts, log)
 
 

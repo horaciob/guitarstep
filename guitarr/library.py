@@ -172,6 +172,41 @@ def repaired(ref: str, spot: str, report: dict) -> dict:
     return dict(best_speed=best or None, done=best >= 1, record=best > before)
 
 
+# ---------------------------------------------------------------- the version that grows with you
+GROW_SPEED = 0.95                          # clean at (nearly) full speed: on to the next one
+
+
+def level(ref: str, track: str | None) -> int:
+    """The version you're on when a song grows with you: 1 easy, 2 medium, 3 the song as it is."""
+    return entry(ref).get("level", {}).get(str(track or ""), 1)
+
+
+def grow(ref: str, track: str | None, report: dict) -> dict:
+    """After a session on a song that grows with you: {now, up}."""
+    passes = [p for p in report.get("passes") or [] if p.get("score") is not None] or \
+        [dict(speed=report.get("speed") if report.get("mode") == "tempo" else None, score=report["summary"].get("score") or 0)]
+    whole = report["summary"]["judged"] >= 0.9 * report["summary"]["events"] or len(report.get("passes") or []) > 0
+    with _lock:
+        d = _read()
+        levels = _entry(d, ref).setdefault("level", {})
+        now = levels.get(str(track or ""), 1)
+        up = now < 3 and whole and any(p["score"] >= PASS_SCORE and (p.get("speed") or 1) >= GROW_SPEED for p in passes)
+        if up:
+            now = levels[str(track or "")] = now + 1
+            store.write("songs", d)
+    return dict(now=now, up=up)
+
+
+# ---------------------------------------------------------------- what you know by heart
+def by_heart(ref: str, track: str | None, first_bar: int, last_bar: int, whole: bool) -> None:
+    with _lock:
+        d = _read()
+        known = _entry(d, ref).setdefault("heart", [])
+        known[:] = [k for k in known if (k["track"], k["from"], k["to"]) != (track, first_bar, last_bar)][-MAX_LOOPS:]
+        known.append({"track": track, "from": first_bar, "to": last_bar, "whole": whole, "at": datetime.now().isoformat(timespec="seconds")})
+        store.write("songs", d)
+
+
 def last() -> dict | None:
     return _read().get("last")
 

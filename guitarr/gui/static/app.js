@@ -294,6 +294,7 @@ function pickedBody(prefix) {
   }
   const tw = $(`#${prefix}TrackWrap`);
   return {
+    ...(prefix === "p" && $("#pLevel").value !== "full" ? { level: $("#pLevel").value } : {}),
     song: $(`#${prefix}Song`).value,
     track: tw.hidden ? null : $(`#${prefix}Track`).value,
     start_bar: $(`#${prefix}Start`).value || null,
@@ -348,7 +349,8 @@ async function loadPreview() {
     renderBars();
     showLoops();
     showSpots();
-    $("#tabEditRow").hidden = !!body.chart || editing || !!App.fix;
+    showLevel();
+    $("#tabEditRow").hidden = !!body.chart || !!body.level || editing || !!App.fix;
     if (editing && (body.chart || body.song !== editor?.song || (body.track || null) !== editor.track)) closeEditor();
     laneHint();
     soundHint();
@@ -435,6 +437,28 @@ $("#tabEditBtn").addEventListener("click", async () => {
     drawTab();
   } catch (e) { closeEditor(); toast(e.message); }
 });
+
+/** The version of the song you play: as it is, with fewer notes, or the one that grows with you. */
+function showLevel() {
+  const box = $("#pLevel"), v = App.preview && App.preview.level;
+  if (!box.options.length || box.dataset.lang !== document.documentElement.lang) {
+    const was = box.value || "full";
+    box.dataset.lang = document.documentElement.lang;
+    box.innerHTML = ["full", "easy", "medium", "grow"].map(l => `<option value="${l}">${esc(t(`practice.level_${l}`))}</option>`).join("");
+    box.value = was;
+  }
+  $("#pLevelWrap").hidden = !!App.chart || !!App.fix;
+  $("#pLevelHint").hidden = !v;
+  if (v) $("#pLevelHint").textContent = t("practice.level_hint", { level: t(`practice.level_${v.now}`), kept: v.kept, of: v.of }) + (box.value === "grow" && v.now !== "full" ? ` ${t("practice.level_next")}` : "");
+}
+$("#pLevel").addEventListener("change", () => { if (!App.live) loadPreview(); });
+/** Bars you play from memory: the ones hidden so far. */
+const isHidden = e => {
+  const m = App.live && App.snap && App.snap.memory;
+  if (!m || !m.hidden.length || e.status !== "pending" || (e.errors || 0) >= 3) return false;       // stuck on it: there it is
+  const d = App.preview.downbeats, i = d.findLastIndex(x => x <= e.time + 0.02);
+  return m.hidden.includes(App.preview.first_bar + Math.max(0, i));
+};
 
 /** Above the tab, when nothing is playing: the first note and what the piece is. */
 function showWhat() {
@@ -544,6 +568,7 @@ async function startStop() {
     loop: $("#pLoop").checked, trainer: $("#pTrainer").checked, speed_step: $("#pStep").value,
     target: $("#pTarget").value, max_speed: $("#pMax").value, legato: $("#pLegato").checked,
     simulate: $("#pSimulate").value || null, backing: !!App.chart && $("#pBacking").checked && $("#pClick").checked,
+    memory: $("#pMemory").checked && !App.fix,
     record: App.mode === "tempo" && !App.chart && !App.fix ? record.body() : null,
   };
   if (!body.song && !body.chart) return toast(t("practice.pick_song_first"));
@@ -603,7 +628,7 @@ function onState(s) {
   markLane(s);
   if (!s.running) { if (s.done && App.live) setLive(false); return; }
   const cur = s.lane.find(e => e.current) || s.lane[s.lane.length - 1];
-  $("#nowNote").firstChild.textContent = cur ? cur.label : "✓";
+  $("#nowNote").firstChild.textContent = cur ? App.lane && App.lane[cur.i] && isHidden(App.lane[cur.i]) ? "?" : cur.label : "✓";
   $("#nowWhere").textContent = t("practice.position", { bar: s.bar, beat: s.beat.toFixed(2), k: Math.min(s.k + 1, s.total), total: s.total });
   const lm = $("#lastMsg");
   lm.textContent = s.last ? msgText(s.last) : (s.mode === "tempo" ? "" : t("practice.play_first"));
@@ -613,6 +638,7 @@ function onState(s) {
   if (st.pct != null) chips.push(t("practice.chip_hits", { pct: st.pct }));
   chips.push(t("practice.chip_mistakes", { n: st.errors }));
   if (st.extras) chips.push(t("practice.chip_extra", { n: st.extras }));
+  if (s.memory) chips.push(t("practice.chip_memory", { n: s.memory.hidden.length, total: s.memory.total }));
   $("#chips").innerHTML = chips.map(c => `<span class="chip">${esc(c)}</span>`).join("") +
     `<span class="chip"><span class="mono">${esc(s.source)}</span></span>`;
   $("#speedBadge").hidden = s.mode !== "tempo";
@@ -647,9 +673,9 @@ function markLane(s) {
   if (s.k < App.k) clearMarks();                      // a new pass: a clean tab
   App.k = s.k;
   if (!App.lane || App.lane.length !== s.total) return;
-  for (const e of s.lane) Object.assign(App.lane[e.i], { status: e.status, dt: e.dt });
+  for (const e of s.lane) Object.assign(App.lane[e.i], { status: e.status, dt: e.dt, errors: e.errors });
 }
-function clearMarks() { (App.lane || []).forEach(e => { e.status = "pending"; e.dt = null; }); }
+function clearMarks() { (App.lane || []).forEach(e => { e.status = "pending"; e.dt = null; e.errors = 0; }); }
 
 /** The notes of a bar as they should sound, from its start. */
 function rightBar(bar) {
@@ -674,6 +700,7 @@ function onReport(r) {
     if (r.award.xp) toast(t("practice.xp_practice", { xp: r.award.xp }), true);
     progressChanged();
   }
+  if (r && r.level && r.level.up) loadPreview();
   if (App.preview) showWhat();
   App.k = 0;                                          // the tab from its first note, with what happened marked on it
   App.x = targetX();
@@ -734,7 +761,7 @@ function drawTab() {
   const beat = hearing ? App.layout.beatAt(hearing.time) : band && band.playing && App.layout ? App.layout.beatAt(band.time)
     : App.live && s && s.running && s.mode === "tempo" ? s.pos + (App.preview.lead || 0) : null;
   drawLane(cv, {
-    layout: App.layout, lane: App.lane, k: App.k, x: App.x, active, picking: editing, big: App.live, icons: ICON,
+    layout: App.layout, lane: App.lane, hidden: isHidden, k: App.k, x: App.x, active, picking: editing, big: App.live, icons: ICON,
     beat: beat == null || beat < -0.05 ? null : Math.floor(beat + 0.05),
     muted: App.preview && App.preview.muted, tuning: (App.preview && App.preview.tuning) || instrument.strings,
     colors: { ...STATUS_COLOR(), text: css("--text"), muted: css("--muted"), panel: css("--gl-panel"), string: css("--gl-string"),
@@ -1022,7 +1049,8 @@ strip.addEventListener("keydown", e => {
 const MARK_KEYS = { h: "hammer", p: "pull", "/": "slide", "\\": "slide", b: "bend", "~": "vibrato", PM: "mute", harm: "harmonic", ring: "ring", tr: "trill" };
 function describeTab(lane) {
   let label = t("practice.tab_placeholder");
-  if (lane && lane.length) {
+  if (lane && lane.length && isHidden(lane[Math.min(App.k, lane.length - 1)])) label = t("practice.tab_hidden", { k: App.k + 1, total: lane.length });
+  else if (lane && lane.length) {
     const e = lane[Math.min(App.k, lane.length - 1)];
     const where = (e.tab || []).filter(tb => tb && tb[0]).map(([s, f, m]) => [t("practice.string_fret", { s, f }), ...(m || []).filter(x => MARK_KEYS[x]).map(x => t(`practice.mark_${MARK_KEYS[x]}`))].join(" ")).join(", ");
     label = t("practice.tab_now", { label: e.label, where: where || "—", k: e.i + 1, total: lane.length });
@@ -1054,7 +1082,10 @@ function renderReport(r) {
   const worst = rated.filter(b => b.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 2)
     .filter((b, _, two) => Math.abs(b.bar - two[0].bar) < 4);          // far apart: only the worst one
   const a = Math.min(...worst.map(w => w.bar)), z = Math.max(...worst.map(w => w.bar));
-  let html = live ? liveVerdict(r, worst, a, z) + `<details class="r-more"><summary>${esc(t("report.more"))}</summary>` : `<h2>${esc(t("report.title"))}</h2>`;
+  const news = [r.level && r.level.up && t("practice.level_up", { level: t(`practice.level_${["easy", "medium", "full"][r.level.now - 1]}`) }),
+    r.memory && t(r.memory.done ? "practice.memory_done" : "practice.memory_so_far", { n: r.memory.hidden.length, total: r.memory.total })].filter(Boolean)
+    .map(x => `<p class="callout">${esc(x)}</p>`).join("");
+  let html = live ? liveVerdict(r, worst, a, z) + news + `<details class="r-more"><summary>${esc(t("report.more"))}</summary>` : `<h2>${esc(t("report.title"))}</h2>`;
   html += `<div class="summary">`;
   if (live) {
     html += stat(s.score != null ? Math.round(s.score) : "—", t("report.score"), s.score >= 85 ? "good" : s.score >= 60 ? "warn" : "bad");
@@ -1379,7 +1410,7 @@ async function loadHistory() {
         <a class="btn small" href="#/analyze">${esc(t("history.go_analyze"))}</a></div>`;
     return;
   }
-  el.innerHTML = songs.map(s => `<button data-id="${esc(s.id)}"><b>${esc(s.name)}</b>${s.track ? ` <span class="muted">· ${esc(s.track)}</span>` : ""}
+  el.innerHTML = songs.map(s => `<button data-id="${esc(s.id)}"><b>${esc(s.name)}</b>${s.track ? ` <span class="muted">· ${esc(s.track)}</span>` : ""}${s.level ? ` <span class="muted">· ${esc(t("history.version", { level: t(`practice.level_${s.level}`).toLowerCase() }))}</span>` : ""}
      <small>${esc(t("history.song_meta", { count: s.sessions, date: (s.last_date || "").slice(0, 10), score: fmtPct(s.last_score) }))}</small></button>`).join("");
   $$("button", el).forEach(b => b.onclick = () => {
     $$("button", el).forEach(x => x.classList.toggle("active", x === b));

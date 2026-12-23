@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -285,6 +286,33 @@ def pass_score(events: list[Event], extras: int, timing_tol: float) -> float:
     return round(max(0.0, 100 * (pts - 0.5 * extras) / max(1, len(events))), 1)
 
 
+# ---------------------------------------------------------------- from memory
+class Memory:
+    """The tab goes bar by bar: after a good pass some more bars are hidden, the ones you play best first; after a bad
+    one, those you missed come back. All of them hidden and a good pass: you know it by heart."""
+    GOOD, BAD = 85.0, 60.0
+
+    def __init__(self, grid: Grid, events: list[Event]):
+        self.bar = {e.time: grid.bar_index(e.time + 0.02) for e in events}
+        self.bars = sorted(set(self.bar.values()))
+        self.hidden: set[int] = set()
+        self.done = False
+
+    def after(self, events: list[Event], score: float) -> None:
+        missed = {b: 0 for b in self.bars}
+        for e in events:
+            missed[self.bar[e.time]] += e.status not in ("ok", "octave")
+        if score >= self.GOOD:
+            left = sorted((b for b in self.bars if b not in self.hidden), key=lambda b: (missed[b], b % 2, b))
+            self.done = self.done or not left
+            self.hidden |= set(left[:max(1, math.ceil(len(self.bars) / 5))])
+        elif score < self.BAD:
+            self.hidden -= {b for b in self.hidden if missed[b]}
+
+    def view(self) -> dict:
+        return dict(hidden=sorted(self.hidden), total=len(self.bars), done=self.done)
+
+
 # ---------------------------------------------------------------- wait mode
 class WaitFollower:
     """Waits until you play the current event correctly; tolerates skipping one."""
@@ -293,6 +321,8 @@ class WaitFollower:
 
     def __init__(self, events: list[Event], judge: Judge, loop: bool = False):
         self.events, self.judge, self.loop = events, judge, loop
+        self.memory: Memory | None = None
+        self.finished = False
         self.k = 0
         self.ignore_until = -1.0
         self.passes: list[dict] = []
@@ -345,6 +375,12 @@ class WaitFollower:
             ok = sum(e.status in ("ok", "octave") for e in self.events)
             self.passes.append(dict(speed=None, score=round(100 * ok / len(self.events), 1)))
             self.history.append(snapshot_events(self.events))
+            if self.memory:
+                self.memory.after(self.events, self.passes[-1]["score"])
+                self.loop = not self.memory.done
+            if not self.loop:
+                self.finished = True
+                return
             for e in self.events:
                 e.reset()
             self.k = 0
@@ -552,6 +588,7 @@ class TempoFollower:
         self.clicks: list[tuple[float, bool]] = []  # append-only (read by the metronome)
         self.backing: list[tuple[float, str]] = []  # append-only: (time, sound) for bass & drums (charts)
         self.capo = 0                               # set by the session for charts with a capo
+        self.memory: Memory | None = None
         self.record = None                          # recording.Record: you play over the original, on its clock
         self.pass_end = np.inf
         self.finished = False
@@ -684,6 +721,9 @@ class TempoFollower:
         score = pass_score(self.events, self.pass_extras, self.timing_tol)
         self.passes.append(dict(speed=self.speed, score=score))
         self.history.append(snapshot_events(self.events))
+        if self.memory:
+            self.memory.after(self.events, score)
+            self.loop = not self.memory.done
         if not self.loop:
             self.finished = True
             return None

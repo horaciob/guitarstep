@@ -1657,6 +1657,14 @@ body.is-live .band { display: none; }
 .gl .ear-chord { display: flex; gap: 20px; align-items: center; min-height: 160px; } .gl .ear-chord h2 { font-size: 26px; margin: 0 0 6px; }
 .gl .tab-system { display: block; width: 100%; margin: 6px 0; break-inside: avoid; } .gl .tab-system path { stroke: var(--muted); stroke-width: .8; fill: none; } .gl .tab-system .bl { stroke: var(--text); stroke-width: 1.4; }
 .gl .tab-system text { fill: var(--text); font: 11px system-ui; } .gl .tab-system .fr { font: 700 14px ui-monospace, Menlo, monospace; text-anchor: middle; } .gl .tab-system .bt { fill: var(--muted); text-anchor: middle; } .gl .tab-system .bn, .gl .tab-system .st { fill: var(--muted); } .gl .tab-system .bg { fill: var(--gl-bg, var(--bg)); }
+.gl .sheet .row-between > .btn, .gl .sheet .row-between .row { align-items: center; } .gl .sheet .row-between { align-items: center; flex-wrap: wrap; gap: 8px; }
+.gl .sheet .row-between .row { flex-wrap: wrap; } .gl .sheet .row-between .btn { flex: none; white-space: nowrap; }
+.gl .score-system { break-inside: avoid; margin-bottom: 16px; } .gl .score-system .tab-system { margin: 0; }
+.gl .staff-system .ln { stroke: var(--text); stroke-width: .8; stroke-opacity: .75; } .gl .staff-system .nl { stroke: var(--text); stroke-width: 1.3; fill: none; }
+.gl .staff-system .nf { fill: var(--text); stroke: none; } .gl .staff-system .nh { fill: none; stroke: var(--text); stroke-width: 1.7; }
+.gl .staff-system .nc { font: 50px "Bravura", "Noto Music", "Apple Symbols", "Segoe UI Symbol", serif; } .gl .staff-system .n8 { font: 700 9px system-ui; }
+.gl .staff-system .na { font: 15px "Bravura Text", "Noto Music", "Apple Symbols", "Segoe UI Symbol", serif; text-anchor: middle; } .gl .staff-system .nt { font: 800 18px Georgia, serif; text-anchor: middle; }
+.gl .staff-system .n3 { font: italic 700 10px Georgia, serif; text-anchor: middle; }
 .gl .sheet-chords { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; }
 @media print {
   .gl .sheet { --text: #000; --muted: #444; --bg: #fff; --gl-bg: #fff; --border: #999; --gl-panel: #fff; --gl-panel-2: #fff; --accent: #000; color: #000; }

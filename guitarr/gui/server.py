@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck
+from .. import __version__, accounts, backup, catalog, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
@@ -33,6 +33,7 @@ from . import common
 from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
 from .recording_api import for_session, get_ready, router as _recording_routes
+from .score_api import router as _score_routes
 from .song_api import router as _song_routes
 
 app = FastAPI(title="guitarr", docs_url=None, redoc_url=None)
@@ -322,11 +323,15 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
         fail(404, "catalog", str(e))
     if not body.get("song"):
         fail(400, "no_song", "Pick a song")
+    ref, track = f"song:{_safe_name(body['song'])}", body.get("track") or None
+    if body.get("level") and ctx["type"] == "practice":       # an easier version (simplify.py), or the one that grows with you
+        level = library.level(ref, track) if body["level"] == "grow" else simplify.LEVELS.get(body["level"], 3)
+        common["level"], ctx["level"], ctx["grow"] = level, level, body["level"] == "grow"
     return RefOptions(
-        path=song_path(body["song"]), track=body.get("track") or None,
+        path=song_path(body["song"]), track=track,
         bpm=_float(body.get("bpm")), first_beat=_float(body.get("first_beat")) or 0.0,
         beats_per_bar=_int(body.get("beats_per_bar")) or 4, separate=bool(body.get("separate")),
-        edits=library.edits(f"song:{_safe_name(body['song'])}", body.get("track") or None), **common,
+        edits=library.edits(ref, track), **common,
     ), ctx
 
 
@@ -384,6 +389,7 @@ from .service_api import router as _service_routes   # noqa: E402  (signing in, 
 
 app.include_router(_service_routes)
 app.include_router(_song_routes)               # the library, loops, corrections to the tab
+app.include_router(_score_routes)              # standard notation
 app.include_router(_recording_routes)          # playing over the original recording
 app.include_router(_learn_routes)              # chords, charts, course, quizzes, ear training, theory
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -1106,6 +1112,15 @@ def _band_song(name: str) -> Path:
     return p
 
 
+def _level_view(body: dict, ref) -> dict | None:
+    """Of an easier version: which one it is and how many of the song's strokes it keeps."""
+    if not body.get("level") or not body.get("song"):
+        return None
+    opts, ctx = ref_options(body)
+    whole = simplify.count(ref_from(dict(body, level=None)))
+    return dict(now=simplify.NAMES[ctx.get("level", 3)], kept=simplify.count(ref), of=whole)
+
+
 @app.post("/api/preview")
 def preview(body: dict):
     """The part as tab. With `until_bar`, placed inside the whole song: from bar 1 to that one, rests included."""
@@ -1119,6 +1134,7 @@ def preview(body: dict):
     whole = ref.all_notes or ref.notes
     beat0, beat1 = round(g.beat_pos(g.bar_time(first_bar))), round(g.beat_pos(g.bar_time(last_bar + 1)))
     return dict(
+        level=_level_view(body, ref),
         name=ref.name, track=ref.track, tuning=ref.tuning, first_bar=first_bar, last_bar=last_bar,
         song_bars=[first_bar, last_bar] if until else [g.bar_index(min(n.start for n in whole)), g.bar_index(max(n.start for n in whole))],
         lead=round(g.beat_pos(g.bar_time(own_first))) - beat0,      # beats before the part comes in
@@ -1304,7 +1320,7 @@ def live_start(body: dict):
             legato=body.get("legato", not chart) and not chart,
             count_extras=not chart, transpose=_int(body.get("transpose")) or 0,
             simulate=sim, fast=bool(body.get("fast")) and sim is not None,
-            backing=bool(body.get("backing")) and chart, hold=ctx.get("hold", 1.0),
+            memory=bool(body.get("memory")) and ctx["type"] == "practice", backing=bool(body.get("backing")) and chart, hold=ctx.get("hold", 1.0),
             hum_hz=None if sim else a.get("hum_hz"),
             improv_key=ctx.get("key", "A"), improv_scale=ctx.get("scale", "minor_pentatonic"),
             # swing is felt, not measured: a swung chart gets a wider timing window
@@ -1333,10 +1349,16 @@ def live_start(body: dict):
         def run():
             try:
                 rep = sess.run()
+                if ctx.get("level", 3) < 3:
+                    rep["reference"]["level"] = simplify.NAMES[ctx["level"]]
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
                     S.saved = history.save(rep, section)
                     if what:
                         library.finished(what, report=rep, **spot)
+                        if ctx.get("grow") and section is None:
+                            rep["level"] = library.grow(what, spot["track"], rep)
+                        if (rep.get("memory") or {}).get("done") and ctx.get("level", 3) == 3:
+                            library.by_heart(what, spot["track"], sess.follower.memory.bars[0], sess.follower.memory.bars[-1], section is None)
                 if ctx["type"] == "teach":
                     rep["teach"] = _teach(sess, ctx)
                 rep["award"] = progress.on_session(ctx, rep)

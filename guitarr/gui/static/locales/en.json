@@ -373,7 +373,20 @@
    "sound_electro": "Electro-acoustic guitar",
    "sound_classical": "Classical guitar",
    "sound_clean": "Clean electric guitar",
-   "sound_distorted": "Distorted electric guitar"
+   "sound_distorted": "Distorted electric guitar",
+   "level": "Version",
+   "level_full": "The song as it is",
+   "level_easy": "Easy",
+   "level_medium": "Medium",
+   "level_grow": "Grows with me",
+   "level_hint": "{{level}}: {{kept}} of the song's {{of}} strokes, each where the song has it.",
+   "level_next": "Play it whole at 90% or more, at full speed, and the next one opens.",
+   "level_up": "You outgrew this version. Next: {{level}}",
+   "memory": "From memory: the tab goes, bar by bar",
+   "chip_memory": "{{n}} of {{total}} bars from memory",
+   "tab_hidden": "Note {{k}} of {{total}}: from memory",
+   "memory_done": "You know it by heart: all {{total}} bars without the tab.",
+   "memory_so_far": "From memory: {{n}} of {{total}} bars. After each pass at 85% or more, some more are hidden."
   },
   "report": {
    "title": "Result",
@@ -507,7 +520,8 @@
    "then": "Your first take",
    "now": "Your latest take",
    "then_now_up": "{{n}} points better than your first recorded take, after {{sessions}} sessions. Listen to both.",
-   "then_now_down": "{{n}} points below your first recorded take (maybe a faster tempo or a harder section). Listen to both."
+   "then_now_down": "{{n}} points below your first recorded take (maybe a faster tempo or a harder section). Listen to both.",
+   "version": "{{level}} version"
   },
   "settings": {
    "title": "Audio settings",
@@ -4091,7 +4105,13 @@
   "sheet": {
    "open": "Print or PDF",
    "bars": "Bars {{from}} to {{to}}",
-   "none": "There's nothing to print here"
+   "none": "There's nothing to print here",
+   "way": "Show",
+   "way_tab": "Tab",
+   "way_both": "Notation and tab",
+   "way_staff": "Notation",
+   "notation": "Standard notation",
+   "musicxml": "MusicXML"
   },
   "mix": {
    "make": "⬇ My take with the band",
