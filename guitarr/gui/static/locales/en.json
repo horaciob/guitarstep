@@ -302,7 +302,8 @@
    "chart_missing": "That chart isn't here any more.",
    "chart_unknown": "Chords that aren't in the dictionary: {{chords}}.",
    "chart_not_yours": "Only your own charts can be deleted.",
-   "needs_https": "The browser only lets a page use the microphone and the camera at localhost or over https."
+   "needs_https": "The browser only lets a page use the microphone and the camera at localhost or over https.",
+   "theory": "guitarr doesn't know that chord or that scale, or it doesn't fit there. Check how it's written (Bb, F#m7, Cmaj7…)."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -3615,7 +3616,8 @@
    "analyze": "Analyzing your take…",
    "working": "Working on it…",
    "recording": "Finding each beat of the tab in the recording…",
-   "separate": "Taking the guitar out: this takes several minutes…"
+   "separate": "Taking the guitar out: this takes several minutes…",
+   "chords": "Listening for the chords…"
   },
   "account": {
    "usage": "{{used}} of {{quota}} MB used",

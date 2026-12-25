@@ -302,7 +302,8 @@
    "chart_missing": "Ese cifrado ya no está.",
    "chart_unknown": "Acordes que no están en el diccionario: {{chords}}.",
    "chart_not_yours": "Solo podés borrar tus propios cifrados.",
-   "needs_https": "El navegador sólo deja usar el micrófono y la cámara en localhost o por https."
+   "needs_https": "El navegador sólo deja usar el micrófono y la cámara en localhost o por https.",
+   "theory": "guitarr no conoce ese acorde o esa escala, o no entra ahí. Fijate cómo está escrito (Bb, F#m7, Cmaj7…)."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -3615,7 +3616,8 @@
    "analyze": "Analizando tu toma…",
    "working": "Trabajando en eso…",
    "recording": "Buscando cada tiempo de la tablatura en la grabación…",
-   "separate": "Sacando la guitarra: tarda varios minutos…"
+   "separate": "Sacando la guitarra: tarda varios minutos…",
+   "chords": "Buscando los acordes…"
   },
   "account": {
    "usage": "{{used}} de {{quota}} MB usados",

@@ -62,6 +62,23 @@ def test_analyzing_a_take_is_a_job_with_its_result(links):
     assert j["status"] == "failed" and j["error"]["code"] == "song_not_found"
 
 
+def test_the_chords_of_a_recording_are_a_job(links, tmp_path):
+    c = signed_in(links, "ana@example.com")
+    sr = 22050
+    t = np.arange(12 * sr) / sr
+    x = sum(np.sin(2 * np.pi * f * t) for f in (196.0, 246.9, 293.7)) * 0.2 * np.exp(-6 * (t % 0.5))       # G, 120 bpm
+    sf.write(tmp_path / "g.wav", x.astype(np.float32), sr)
+    files = lambda: dict(file=("g.wav", (tmp_path / "g.wav").read_bytes()))
+    assert c.post("/api/songs", files=files()).status_code == 200
+    for r in (c.post("/api/charts/from-audio", files=files()), c.post("/api/songs/g.wav/chart")):
+        assert r.status_code == 202, r.text
+        assert jobs.run_next()
+        j = c.get(f"/api/jobs/{r.json()['job']['id']}").json()
+        assert j["status"] == "done" and "title: g" in j["result"]["text"], j
+    assert not list(config.BASE.glob("users/*/.*.wav"))                                # the upload isn't kept
+    assert c.post("/api/songs/g.wav/chart").status_code == 202                         # the song is
+
+
 def test_one_user_cant_fill_the_queue(links, monkeypatch, tmp_path):
     monkeypatch.setenv("GUITARR_JOBS_PER_USER", "1")
     c = signed_in(links, "ana@example.com")

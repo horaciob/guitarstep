@@ -3,17 +3,17 @@ training, stats over time and the theory tools."""
 from __future__ import annotations
 
 import json
-import shutil
+import uuid
 from pathlib import Path
 
 from fastapi import File, UploadFile
 
-from .. import catalog, config, history, plan, progress, trash
+from .. import catalog, config, history, jobs, plan, progress, trash
 from ..reference import AUDIO_EXT
 
 from fastapi import APIRouter
 
-from .common import _catalog, _float, _int, fail, song_path
+from .common import _catalog, _float, _int, fail, service, song_path
 
 router = APIRouter()
 
@@ -66,34 +66,48 @@ def chart_import_text(body: dict):
 @router.post("/api/charts/from-audio")
 def chart_from_audio(file: UploadFile = File(...)):
     """A first-draft chart from a recording you upload (chords per bar, the tempo); nothing is kept."""
-    import tempfile
-
-    from .. import chordrec
     from ..reference import AUDIO_EXT
+    from .server import _save_upload
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in AUDIO_EXT:
         fail(400, "bad_format", "Upload an audio file (wav, mp3, flac, ogg, m4a)")
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d) / f"rec{suffix}"
-        with open(tmp, "wb") as f:
-            shutil.copyfileobj(file.file, f)
+    tmp = _save_upload(file, config.HOME / f".{uuid.uuid4().hex}{suffix}")
+    args = dict(file=tmp.name, title=Path(file.filename).stem, once=True)
+    if service():
         try:
-            return chordrec.from_audio(tmp, Path(file.filename).stem)
-        except ValueError as e:
-            fail(400, getattr(e, "code", "no_beat"), str(e))
+            job = jobs.enqueue("chords", args)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        raise jobs.JobPending(job)
+    return _chords(args)
+
+
+@jobs.handler("chords")
+def _chords(args: dict) -> dict:
+    """{file (in the user's folder), title, once (deleted after)} → the draft."""
+    from .. import chordrec
+    p = config.HOME / args["file"]
+    try:
+        return chordrec.from_audio(p, args["title"])
+    except ValueError as e:
+        fail(400, getattr(e, "code", "no_beat"), str(e))
+    finally:
+        if args.get("once"):
+            p.unlink(missing_ok=True)
 
 
 @router.post("/api/songs/{name}/chart")
 def song_chart(name: str):
     """A first-draft chart from one of your uploaded recordings."""
-    from .. import chordrec
+    from .server import _kept_in_browser
     p = song_path(name)
     if p.suffix.lower() not in AUDIO_EXT:
         fail(400, "not_audio", f"'{name}' is not a recording")
-    try:
-        return chordrec.from_audio(p, Path(name).stem)
-    except ValueError as e:
-        fail(400, getattr(e, "code", "no_beat"), str(e))
+    args = dict(file=str(p), title=Path(name).stem)
+    if service() and not _kept_in_browser(name):
+        raise jobs.JobPending(jobs.enqueue("chords", args))
+    return _chords(args)
 
 
 @router.post("/api/charts/validate")

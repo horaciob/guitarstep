@@ -41,7 +41,7 @@ class Stream:
                     return
                 if self.sd.blocks > 1000:             # as fast as it sounds
                     time.sleep(256 / self.sr)
-                self.cb(np.full((256, self.channels), 0.001, np.float32), 256, types.SimpleNamespace(inputBufferAdcTime=0.0, currentTime=0.0),
+                self.cb(np.full((256, self.channels), 0.001, np.float32), 256, types.SimpleNamespace(inputBufferAdcTime=0.0, outputBufferDacTime=0.0, currentTime=0.0),
                         types.SimpleNamespace(input_overflow=False))
         if self.sd.blocks:
             threading.Thread(target=feed, daemon=True).start()
