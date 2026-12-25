@@ -273,7 +273,14 @@
    "bad_section": "Esa sección ya no está.",
    "bad_strum": "Elegí un patrón y dos acordes.",
    "bad_drill": "Ejercicio desconocido.",
-   "browser_full": "No queda lugar en este navegador: borrá canciones que no necesites o liberá espacio en el dispositivo."
+   "browser_full": "No queda lugar en este navegador: borrá canciones que no necesites o liberá espacio en el dispositivo.",
+   "bad_channel": "La entrada elegida no tiene ese canal: elegí otro en Ajustes.",
+   "input_failed": "No se pudo abrir la entrada. Cerrá otras aplicaciones que la usen, o desenchufala y volvé a enchufarla.",
+   "input_lost": "Tu entrada dejó de mandar sonido: fijate que esté enchufada.",
+   "output_missing": "La salida elegida para el metrónomo no está conectada: enchufala o elegí otra en Ajustes.",
+   "output_failed": "No se pudo abrir la salida del metrónomo. Cerrá otras aplicaciones que la usen o elegí otra en Ajustes.",
+   "no_audio_system": "El sistema de audio de esta computadora no arrancó. Cerrá guitarr y volvé a abrirlo.",
+   "session_failed": "La escucha se cortó por un error nuestro. Probá de nuevo."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",
@@ -608,7 +615,8 @@
    "calibrate_how": "Medirlo ahora (2 minutos)",
    "calibrate_title_s2": "Latencia",
    "calibrate_why_s2": "La latencia es lo que tarda el sonido en llegar a la computadora. Medila una vez y los ms que te marco con metrónomo son reales.",
-   "calibrate_why_s3": "Latencia de ida y vuelta: salida del clic, conversores y buffers. Se resta de cada ataque antes de calcular tu timing."
+   "calibrate_why_s3": "Latencia de ida y vuelta: salida del clic, conversores y buffers. Se resta de cada ataque antes de calcular tu timing.",
+   "unplugged": "{{name}} (no conectada)"
   },
   "home": {
    "title": "¿Tocamos un rato?",
@@ -1041,7 +1049,7 @@
    "input_lead": "Elegí la entrada y tocá una cuerda: la barra se tiene que mover y caer en la zona verde.",
    "builtin_hint": "funciona, pero es menos preciso",
    "recommended": "recomendada",
-   "no_inputs": "No encontré entradas de audio. Conectá tu interfaz o cable y recargá la página.",
+   "no_inputs": "No encontré entradas de audio. Enchufá tu interfaz o tu cable; si no aparece acá, recargá la página.",
    "channel_q": "¿En qué entrada está enchufada la guitarra?",
    "connecting": "Conectando…",
    "meter_hint": "Zona sombreada = buen nivel mientras tocás (−30 a −10 dB).",

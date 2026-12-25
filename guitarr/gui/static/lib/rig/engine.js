@@ -391,7 +391,7 @@ class Rig extends EventTarget {
   async guessDevice() {
     try {
       const [cfg, dv] = await Promise.all([api("/api/config"), api("/api/devices")]);
-      const a = cfg.audio, d = dv.inputs.find(x => x.index === a.device || x.name === a.device);
+      const a = cfg.audio, d = dv.inputs.find(x => x.id === a.device);
       if (a.channel) this.source.channel = a.channel;
       if (!d) return;
       const name = d.name.toLowerCase();

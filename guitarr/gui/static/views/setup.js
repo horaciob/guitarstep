@@ -3,7 +3,7 @@ import { t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, instrument, markOnboarded, noteName, toast } from "../lib/ui.js";
 import { bindLevelChoices, levelChoicesHtml } from "../lib/level.js";
 import { icon } from "../lib/icons.js";
-import { levelVerdict, meterHtml, openInput, setMeter } from "../lib/input.js";
+import { levelVerdict, meterHtml, onPlugged, openInput, setMeter } from "../lib/input.js";
 import { browserInputs, chooseInput, chosenInput } from "../lib/browser-input.js";
 
 // open strings of your tuning, lowest first: [midi, string number, name]
@@ -11,25 +11,25 @@ const openStrings = () => instrument.strings.map((m, i) => [m, i + 1, noteName(m
 const STEPS = ["welcome", "level", "input", "tune", "done"];
 
 
-let root = null, input = null, retry = null;
+let root = null, input = null, retry = null, unwatch = () => {};
 
 export async function mount(el, { params }) {
   root = el;
-  let [dv, cfg] = await Promise.all([
-    api("/api/devices").catch(() => ({ inputs: [], outputs: [] })), api("/api/config")]);
-  // web service: this browser's inputs, and the choice is kept in this browser
+  let dv;
+  const look = async () => {
+    dv = await api("/api/devices").catch(() => ({ inputs: [], outputs: [] }));
+    // web service: this browser's inputs, and the choice is kept in this browser
+    if (dv.browser) try { dv = { ...dv, ...(await browserInputs()) }; } catch { /* microphone blocked: the meter says so */ }
+  };
+  const [cfg] = await Promise.all([api("/api/config"), look()]);
   const chosen = dv.browser ? chosenInput() : null;
-  if (dv.browser) {
-    try { dv = { ...dv, ...(await browserInputs()) }; } catch { /* microphone blocked: the meter says so */ }
-  }
+  const pick = (...ids) => [...ids, dv.suggested].find(id => dv.inputs.some(d => d.id === id)) ?? (dv.inputs[0] || {}).id;
   const st = {
     step: STEPS.includes(params.step) ? params.step : "welcome",
-    device: dv.browser ? (dv.inputs.some(d => d.index === chosen.deviceId) ? chosen.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index)
-      : cfg.saved.device ?? dv.suggested ?? (dv.inputs[0] && dv.inputs[0].index),
+    device: pick(dv.browser ? chosen.deviceId : cfg.saved.device), picked: null,
     channel: (dv.browser ? chosen.channel : cfg.saved.channel) || 1,
     tuned: new Set(),
   };
-  if (!dv.browser && typeof st.device === "string") st.device = (dv.inputs.find(d => d.name === st.device) || {}).index ?? st.device;
 
   const frame = body => {
     const i = STEPS.indexOf(st.step);
@@ -72,16 +72,16 @@ export async function mount(el, { params }) {
 
   function pickInput() {
     const devs = dv.inputs;
-    const cur = devs.find(d => d.index === st.device);
+    const cur = devs.find(d => d.id === st.device);
     const nch = Math.min(cur ? cur.channels : 1, 8);
     if (st.channel > nch) st.channel = 1;
     frame(`<h1>${esc(t("setup.input_title"))}</h1>
       <p class="lead">${esc(t("setup.input_lead"))}</p>
-      ${devs.length ? `<div class="dev-list" role="radiogroup" aria-label="${esc(t("settings.input"))}">${devs.map(d => {
-        const builtin = d.index !== dv.suggested && /micro|built-in|integrad|internal/i.test(d.name);
-        return `<button class="dev${d.index === st.device ? " on" : ""}" role="radio" aria-checked="${d.index === st.device}" data-i="${esc(d.index)}">
+      ${devs.length ? `<div class="dev-list" role="radiogroup" aria-label="${esc(t("settings.input"))}">${devs.map((d, i) => {
+        const builtin = d.id !== dv.suggested && /micro|built-in|integrad|internal/i.test(d.name);
+        return `<button class="dev${d.id === st.device ? " on" : ""}" role="radio" aria-checked="${d.id === st.device}" data-i="${i}">
           ${icon(builtin ? "mic" : "plug", 20)}<span><b>${esc(d.name)}</b><small class="muted">${esc(t("settings.n_channels", { count: d.channels }))}${builtin ? " · " + esc(t("setup.builtin_hint")) : ""}</small></span>
-          ${d.index === dv.suggested ? `<em class="pill ok">${esc(t("setup.recommended"))}</em>` : ""}</button>`;
+          ${d.id === dv.suggested ? `<em class="pill ok">${esc(t("setup.recommended"))}</em>` : ""}</button>`;
       }).join("")}</div>` : `<p class="callout">${esc(t("setup.no_inputs"))}</p>`}
       ${nch > 1 ? `<div class="field-inline"><span>${esc(t("setup.channel_q"))}</span><div class="seg" id="ch">${Array.from({ length: nch }, (_, k) =>
         `<button data-c="${k + 1}" class="${k + 1 === st.channel ? "active" : ""}">${k + 1}</button>`).join("")}</div></div>` : ""}
@@ -93,21 +93,19 @@ export async function mount(el, { params }) {
       <div class="setup-actions"><button class="btn ghost" id="back">← ${esc(t("common.back"))}</button>
         <a class="btn ghost" href="#/practice?demo=1" id="nogtr">${esc(t("setup.no_guitar"))}</a>
         <button class="btn primary" id="next" ${devs.length ? "" : "disabled"}>${esc(t("setup.use_input"))} →</button></div>`);
-    $$(".dev", el).forEach(b => b.onclick = () => { st.device = dv.browser ? b.dataset.i : +b.dataset.i; st.channel = 1; close(); pickInput(); });
+    $$(".dev", el).forEach(b => b.onclick = () => { st.device = st.picked = devs[+b.dataset.i].id; st.channel = 1; close(); pickInput(); });
     $$("#ch button", el).forEach(b => b.onclick = () => { st.channel = +b.dataset.c; close(); pickInput(); });
     $("#back", el).onclick = () => go("level");
     $("#nogtr", el).onclick = () => markOnboarded();
     $("#next", el).onclick = async () => {
       if (dv.browser) {
-        chooseInput({ deviceId: st.device, name: (devs.find(d => d.index === st.device) || {}).name || "", channel: st.channel });
+        chooseInput({ deviceId: st.device, name: (devs.find(d => d.id === st.device) || {}).name || "", channel: st.channel });
         window.dispatchEvent(new CustomEvent("guitarr:device"));
         return go("tune");
       }
       try {
         const saved = { ...cfg.saved, device: st.device, channel: st.channel };
-        if (cfg.saved.device !== st.device) delete saved.samplerate;   // the old rate may not fit the new device
-        await api("/api/config", { json: saved });
-        cfg.saved = saved;
+        cfg.saved = (await api("/api/config", { json: saved })).saved;
         window.dispatchEvent(new CustomEvent("guitarr:device"));
         go("tune");
       } catch (e) { toast(e.message); }
@@ -194,7 +192,16 @@ export async function mount(el, { params }) {
     });
   }
 
-  if (root === el) render();
+  if (root !== el) return;
+  render();
+  unwatch();
+  unwatch = onPlugged(async () => {
+    if (st.step === "input") close();                 // the list can't be read again while the meter listens
+    await look();
+    if (root !== el) return;
+    st.device = pick(st.picked);
+    if (st.step === "input") pickInput();
+  });
 }
 
 function close() {
@@ -202,4 +209,4 @@ function close() {
   if (input) { input.close(); input = null; }
 }
 
-export function unmount() { root = null; close(); }
+export function unmount() { root = null; unwatch(); close(); }

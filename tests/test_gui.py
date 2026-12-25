@@ -63,9 +63,9 @@ def test_bad_inputs_are_rejected():
 
 def test_config_api():
     c = client()
-    r = c.post("/api/config", json=dict(device="3", channel="2", latency_ms="11.5", gate_db="-55",
+    r = c.post("/api/config", json=dict(device="999", channel="2", latency_ms="11.5", gate_db="-55",
                                         sensitivity="", output_device="")).json()
-    assert r["saved"] == {"device": 3, "channel": 2, "latency_ms": 11.5, "gate_db": -55.0}
+    assert r["saved"] == {"device": 999, "channel": 2, "latency_ms": 11.5, "gate_db": -55.0}
 
 
 def test_rig_api():

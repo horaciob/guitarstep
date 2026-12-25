@@ -20,6 +20,7 @@ import shutil
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 import webbrowser
 from pathlib import Path
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
 from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify, theory, trash
-from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
+from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices, in_use, parse_device, to_save
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
 from . import common
@@ -91,11 +92,12 @@ ERRORS = dict(n=0)          # 5xx answers since this process started (for /api/m
 
 
 def _log_error(request, e: Exception | None, status: int = 500) -> None:
-    """One JSON line per server error, for the logs (docker compose logs guitarr | grep guitarr_error)."""
+    """One JSON line per server error, for the logs (docker compose logs guitarr | grep guitarr_error).
+    `request`: None for what goes wrong while listening."""
     import datetime
     ERRORS["n"] += 1
     print(json.dumps(dict(event="guitarr_error", at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                          status=status, method=request.method, path=request.url.path, user=_user.get(),
+                          status=status, method=request and request.method, path=request.url.path if request else "listening", user=_user.get(),
                           error=f"{type(e).__name__}: {e}" if e else None)), flush=True)
 
 
@@ -243,6 +245,21 @@ def audio_settings() -> dict:
             pass
     a.setdefault("channel", 1)
     return a
+
+
+def _name_devices() -> None:
+    """Devices used to be saved by their number in the list, which changes when something is plugged in or out."""
+    def fix(audio: dict) -> bool:
+        before = dict(audio)
+        for k, kind in (("device", "inputs"), ("output_device", "outputs")):
+            if isinstance(parse_device(audio.get(k)), int):
+                audio[k] = to_save(audio[k], kind)
+        return audio != before
+    with contextlib.suppress(AudioError), config.editing():
+        data = config.load()
+        if fix(data["audio"]):
+            config.save(data)
+        guitars.fix_audio(fix)
 
 
 def ref_options(body: dict) -> tuple[RefOptions, dict]:
@@ -559,10 +576,13 @@ def metrics(request: Request):
 def api_devices():
     if service():
         return dict(inputs=[], outputs=[], suggested=None, browser=True)
+    t0 = time.monotonic()                  # the list can't be read again while the meter you've just left is closing
+    while in_use() and not (S.session and S.session.running) and time.monotonic() - t0 < 1:
+        time.sleep(0.05)
     try:
         return devices()
     except AudioError as e:
-        return dict(inputs=[], outputs=[], suggested=None, error=str(e))
+        return dict(inputs=[], outputs=[], suggested=None, error=dict(code=e.code, message=str(e)))
 
 
 @app.get("/api/config")
@@ -578,12 +598,11 @@ def set_config(body: dict):
     for k in ("latency_ms", "gate_db", "sensitivity"):
         audio[k] = _float(audio[k])
     for k in ("device", "output_device"):
-        if audio[k] in ("", None):
-            audio[k] = None
-        else:
-            audio[k] = int(audio[k]) if str(audio[k]).lstrip("-").isdecimal() else str(audio[k])
+        audio[k] = None if audio[k] in ("", None) else str(audio[k]) if service() else to_save(str(audio[k]), f"{'in' if k == 'device' else 'out'}puts")
     with config.editing():
         data = config.load()
+        if audio["device"] != data["audio"].get("device") and audio["samplerate"] == data["audio"].get("samplerate"):
+            audio["samplerate"] = None                    # the other input's may not suit this one
         for k, v in audio.items():
             if v is None:
                 data["audio"].pop(k, None)
@@ -1399,7 +1418,7 @@ def live_start(body: dict):
         try:
             rec = for_session(body, browser, a.get("output_device")) if mode == "tempo" and not sim and ctx["type"] == "practice" else None
         except AudioError as e:
-            fail(400, "audio", str(e))
+            fail(400, e.code, str(e))
         opts = LiveOptions(
             mode=mode, speed=speed,
             device=a.get("device"), channel=a.get("channel") or 1, output_device=a.get("output_device"),
@@ -1425,7 +1444,7 @@ def live_start(body: dict):
         try:
             sess = LiveSession(ref, opts, src=StreamSource(sr) if browser else None)
         except AudioError as e:
-            fail(400, "audio", str(e))
+            fail(400, e.code, str(e))
         if rec:
             get_ready(rec, sess)
         if not body.get("simulate"):
@@ -1474,7 +1493,12 @@ def live_start(body: dict):
                 if S.session is sess:
                     S.final = rep
             except Exception as e:  # kept in sess.error for the UI
-                sess.error = sess.error or str(e)
+                full = isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+                sess.error_code = "disk_full" if full else getattr(e, "code", None) or "session_failed"
+                sess.error = str(e)
+                if sess.error_code == "session_failed":
+                    _log_error(None, e)
+                    traceback.print_exc()
             finally:
                 span[1] = time.time()
 
@@ -1568,7 +1592,7 @@ async def ws_live(ws: WebSocket):
                     await ws.send_json(dict(type="report", session=sess.id, report=final))
                 if sess.error and not sess.running and failed is not sess:      # once, not on every turn
                     failed = sess
-                    await ws.send_json(dict(type="error", session=sess.id, error=sess.error))
+                    await ws.send_json(dict(type="error", session=sess.id, error=sess.error, code=sess.error_code))
             await asyncio.sleep(0.05)
     except (WebSocketDisconnect, RuntimeError):
         pass
@@ -1622,6 +1646,9 @@ async def _send_readings(ws: WebSocket, th: threading.Thread, reading, every: fl
                     return
                 if msg.get("bytes") is not None:
                     _push_frame(src, msg["bytes"])
+        if src.lost:
+            gone = src.lost_error()
+            await ws.send_json(dict(error=dict(code=gone.code, message=str(gone))))
     finally:
         if recv is not None:
             recv.cancel()
@@ -1785,7 +1812,7 @@ async def ws_stream(ws: WebSocket):
             await asyncio.to_thread(th.join, 30)
             sender.cancel()
             if sess.error:
-                await ws.send_json(dict(type="error", detail=dict(code="audio", message=sess.error)))
+                await ws.send_json(dict(type="error", detail=dict(code=sess.error_code or "session_failed", message=sess.error)))
             else:
                 await ws.send_json(dict(type="report", report=out.get("report"), metrics=metrics()))
         else:
@@ -1842,7 +1869,7 @@ async def ws_tuner(ws: WebSocket):
     except (WebSocketDisconnect, RuntimeError):
         return
     except (AudioError, ValueError) as e:
-        await ws.send_json(dict(error=dict(code="audio", message=str(e))))
+        await ws.send_json(dict(error=dict(code=getattr(e, "code", "audio"), message=str(e))))
         await ws.close()
         return
     tuner = Tuner(src, tuning=config.instrument_tuning(), hum_hz=a.get("hum_hz"))
@@ -1895,7 +1922,7 @@ async def ws_signal(ws: WebSocket):
     except (WebSocketDisconnect, RuntimeError):
         return
     except (AudioError, ValueError) as e:
-        await ws.send_json(dict(error=dict(code="audio", message=str(e))))
+        await ws.send_json(dict(error=dict(code=getattr(e, "code", "audio"), message=str(e))))
         await ws.close()
         return
     probe = signalcheck.Probe(src)
@@ -2006,7 +2033,7 @@ def calibrate_start(body: dict | None = None):
             if r["ok"]:
                 r["status"] = latency.record(r["method"], r["latency_ms"], r["spread_ms"], *names)
         except Exception as e:
-            r = dict(ok=False, code="error", message=str(e))
+            r = dict(ok=False, code=getattr(e, "code", "error"), message=str(e))
         calib.update(running=False, result=r)
 
     threading.Thread(target=config.in_this_context(run), daemon=True).start()
@@ -2021,15 +2048,8 @@ def calibrate_state():
 
 
 def _device_names(a: dict) -> tuple[str | None, str | None]:
-    """The names of the input and of the metronome output (the system default when none is chosen)."""
-    try:
-        import sounddevice as sd
-        from ..audio_io import parse_device
-        inp = sd.query_devices(parse_device(a.get("device")), "input")["name"]
-        out = sd.query_devices(parse_device(a.get("output_device")), "output")["name"]
-        return inp, out
-    except Exception:
-        return None, None
+    from ..audio_io import names
+    return names(a.get("device"), a.get("output_device"))
 
 
 @app.get("/api/latency")
@@ -2105,8 +2125,9 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) 
     print(f"guitarr {__version__} — open {url}  (Ctrl+C to quit)")
     if open_browser:
         _later(1.0, lambda: webbrowser.open(url))
-    if not service():                         # desktop notifications: for the single-user app
-        reminder.start_loop()
+    if not service():
+        _name_devices()
+        reminder.start_loop()                 # desktop notifications: for the single-user app
     if service():
         import atexit
         from .. import private_songs

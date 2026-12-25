@@ -6,6 +6,7 @@ import re
 import sys
 import threading
 import time
+import weakref
 from pathlib import Path
 
 import numpy as np
@@ -16,16 +17,37 @@ BUILTIN_HINTS = re.compile(r"macbook|built-?in|internal|micr[oó]fono|microphone
                            r"airpods|teams|zoom|blackhole|soundflower|aggregate|virtual", re.I)
 
 
+STALL_S = 5.0          # an input that sends nothing for this long isn't there any more
+_open: weakref.WeakSet = weakref.WeakSet()       # inputs and outputs in use
+_ports = threading.RLock()                       # held while asking PortAudio: another request may be starting it again
+
+
 class AudioError(Exception):
-    pass
+    """`code`: the text the page has for it (errors.<code>)."""
+
+    def __init__(self, message: str, code: str = "audio"):
+        super().__init__(message)
+        self.code = code
 
 
-def _sd():
+def _sd(fresh: bool = False):
+    """`fresh`: with what's plugged in now. PortAudio lists the devices when it starts, so it's started again; not while
+    something is listening or sounding, which that would cut."""
     try:
         import sounddevice as sd
-    except OSError as e:  # PortAudio not available
-        raise AudioError(f"Could not open the audio system: {e}") from e
+        if fresh:
+            with _ports:
+                if not _open:
+                    if sd._initialized:
+                        sd._terminate()
+                    sd._initialize()
+    except Exception as e:  # PortAudio not available
+        raise AudioError(f"Could not open the audio system: {e}", "no_audio_system") from e
     return sd
+
+
+def in_use() -> bool:
+    return len(_open) > 0
 
 
 def parse_device(d):
@@ -35,30 +57,48 @@ def parse_device(d):
 
 
 def devices() -> dict:
-    sd = _sd()
+    """What's plugged in now. Each one's `id` is what to save: its name, which stays when others come and go; its number
+    in the list only when two have the same name."""
+    with _ports:
+        found = list(_sd(fresh=True).query_devices())
     ins, outs = [], []
-    for i, d in enumerate(sd.query_devices()):
+    for i, d in enumerate(found):
         if d["max_input_channels"] > 0:
             ins.append(dict(index=i, name=d["name"], channels=d["max_input_channels"],
                             samplerate=int(d["default_samplerate"])))
         if d["max_output_channels"] > 0:
             outs.append(dict(index=i, name=d["name"], channels=d["max_output_channels"]))
+    for ds in (ins, outs):
+        names = [d["name"] for d in ds]
+        for d in ds:
+            d["id"] = d["name"] if names.count(d["name"]) == 1 else d["index"]
     return dict(inputs=ins, outputs=outs, suggested=suggest_input(ins))
 
 
-def suggest_input(inputs: list[dict]) -> int | None:
+def suggest_input(inputs: list[dict]) -> int | str | None:
     """The first input that looks like an audio interface (not the built-in microphone)."""
     for d in inputs:
         if not BUILTIN_HINTS.search(d["name"]):
-            return d["index"]
+            return d["id"]
     return None
+
+
+def to_save(device, kind: str):
+    """The `id` of a device given by its number (`kind`: "inputs" or "outputs"); a name stays as it is."""
+    dev = parse_device(device)
+    if not isinstance(dev, int):
+        return dev
+    try:
+        return next((d["id"] for d in devices()[kind] if d["index"] == dev), dev)
+    except AudioError:
+        return dev
 
 
 def list_devices() -> None:
     info = devices()
     print("Audio inputs (use --device N --channel C):\n")
     for d in info["inputs"]:
-        star = "  ← looks like your interface" if d["index"] == info["suggested"] else ""
+        star = "  ← looks like your interface" if d["id"] == info["suggested"] else ""
         print(f"  {d['index']:2d}  {d['name']:40s} {d['channels']} channels  {d['samplerate']} Hz{star}")
     print("\nOutputs (for the metronome, --output-device N):\n")
     for d in info["outputs"]:
@@ -68,23 +108,17 @@ def list_devices() -> None:
 
 class MicSource:
     def __init__(self, device, channel: int = 1, samplerate: int | None = None):
-        sd = _sd()
         dev = parse_device(device)
-        try:
-            info = sd.query_devices(dev, "input")
-        except (ValueError, sd.PortAudioError) as e:
-            raise AudioError(f"Input device '{device}' not found. See: guitarr devices") from e
-        if channel > info["max_input_channels"]:
-            raise AudioError(f"'{info['name']}' has {info['max_input_channels']} inputs; "
-                             f"you asked for channel {channel}.")
-        self.sr = int(samplerate or info["default_samplerate"])
-        self.name = info["name"]
         self.q: queue.Queue = queue.Queue()
         self.adc0: float | None = None
         self.overflows = 0
+        self.lost = False           # it stopped sending (unplugged): whoever listens gets the end of it
+        self.heard_at = 0.0
+        self._closed = threading.Event()
         ch = channel - 1
 
         def cb(indata, frames, t, status):
+            self.heard_at = time.monotonic()
             if status.input_overflow:
                 self.overflows += 1
             if self.adc0 is None:
@@ -92,25 +126,59 @@ class MicSource:
                 self.adc0 = t.inputBufferAdcTime or (t.currentTime - (st.latency if st else 0.0))
             self.q.put(indata[:, ch].copy())
 
-        try:
-            self.stream = sd.InputStream(device=dev, channels=channel, samplerate=self.sr,
-                                         blocksize=BLOCK, dtype="float32", latency="low", callback=cb)
-        except sd.PortAudioError as e:
-            raise AudioError(f"Could not open '{self.name}': {e}") from e
+        with _ports:
+            sd = _sd(fresh=not isinstance(dev, int))        # a number is a place in the list we gave
+            try:
+                info = sd.query_devices(dev, "input")
+            except (ValueError, sd.PortAudioError) as e:
+                raise AudioError(f"Input device '{device}' not found. See: guitarr devices", "input_missing") from e
+            if channel > info["max_input_channels"]:
+                raise AudioError(f"'{info['name']}' has {info['max_input_channels']} inputs; "
+                                 f"you asked for channel {channel}.", "bad_channel")
+            self.sr = int(samplerate or info["default_samplerate"])
+            self.name = info["name"]
+            try:
+                self.stream = sd.InputStream(device=dev, channels=channel, samplerate=self.sr,
+                                             blocksize=BLOCK, dtype="float32", latency="low", callback=cb)
+            except sd.PortAudioError as e:
+                raise AudioError(f"Could not open '{self.name}': {e}", "input_failed") from e
+            _open.add(self)
 
     def start(self):
-        self.stream.start()
+        self.heard_at = time.monotonic()
+        try:
+            self.stream.start()
+        except Exception as e:
+            raise AudioError(f"Could not open '{self.name}': {e}", "input_failed") from e
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        while not self._closed.wait(0.5):
+            if time.monotonic() - self.heard_at > STALL_S:
+                self.lost = True
+                self.q.put(None)
+                return
+
+    def lost_error(self) -> AudioError:
+        return AudioError(f"No sound comes from '{self.name}' any more: check that it's plugged in.", "input_lost")
 
     def stop(self):
-        try:
-            self.stream.stop()
-            self.stream.close()
-        except Exception:
-            pass
+        self._closed.set()
+        _close(self)
+
+
+def _close(device) -> None:
+    try:
+        device.stream.stop()
+        device.stream.close()
+    except Exception:
+        pass
+    _open.discard(device)
 
 
 class FileSource:
     """Plays a WAV as if it were the live input (to test without a guitar)."""
+    lost = False
 
     def __init__(self, path: Path, realtime: bool = True):
         import soundfile as sf
@@ -152,6 +220,7 @@ class StreamSource:
 
     Each chunk carries the index of its first sample, so time is counted on the sender's
     audio clock: a lost chunk becomes silence instead of shifting everything after it."""
+    lost = False
 
     def __init__(self, sr: int, name: str = "browser"):
         self.sr = int(sr)
@@ -190,11 +259,23 @@ class StreamSource:
 
 def output_rate(device) -> int:
     """The sample rate the metronome will play at."""
-    sd = _sd()
+    dev = parse_device(device)
+    with _ports:
+        sd = _sd(fresh=not isinstance(dev, int))
+        try:
+            return int(sd.query_devices(dev, "output")["default_samplerate"])
+        except (ValueError, sd.PortAudioError) as e:
+            raise AudioError(f"Output device '{device}' not found.", "output_missing") from e
+
+
+def names(device, output_device) -> tuple[str | None, str | None]:
+    """The names of the input and of the metronome output (the system's when none is chosen)."""
     try:
-        return int(sd.query_devices(parse_device(device), "output")["default_samplerate"])
-    except (ValueError, sd.PortAudioError) as e:
-        raise AudioError(f"Output device '{device}' not found.") from e
+        with _ports:
+            sd = _sd()
+            return sd.query_devices(parse_device(device), "input")["name"], sd.query_devices(parse_device(output_device), "output")["name"]
+    except Exception:
+        return None, None
 
 
 class Metronome:
@@ -213,7 +294,7 @@ class Metronome:
             info = sd.query_devices(dev, "output")
             sr = int(info["default_samplerate"])
         except (ValueError, sd.PortAudioError) as e:
-            raise AudioError(f"Output device '{device}' not found.") from e
+            raise AudioError(f"Output device '{device}' not found.", "output_missing") from e
         nch = max(1, min(2, int(info.get("max_output_channels", 1) or 1)))   # both outputs (L and R) get the click
         self.sr, self.src = sr, src
         self.clicks = clicks
@@ -257,17 +338,17 @@ class Metronome:
             self.stream = sd.OutputStream(device=dev, channels=nch, samplerate=sr, blocksize=BLOCK,
                                           dtype="float32", latency="low", callback=cb)
         except sd.PortAudioError as e:
-            raise AudioError(f"Could not open the metronome output: {e}") from e
+            raise AudioError(f"Could not open the metronome output: {e}", "output_failed") from e
+        _open.add(self)
 
     def start(self):
-        self.stream.start()
+        try:
+            self.stream.start()
+        except Exception as e:
+            raise AudioError(f"Could not open the metronome output: {e}", "output_failed") from e
 
     def stop(self):
-        try:
-            self.stream.stop()
-            self.stream.close()
-        except Exception:
-            pass
+        _close(self)
 
 
 class BackingSounds:

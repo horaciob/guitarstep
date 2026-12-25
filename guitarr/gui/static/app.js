@@ -1,7 +1,7 @@
 /* guitarr — listening views: practice, analyze, tuner and history (settings in settings.js).
    Dependency-free ES module: vanilla JS + canvas + SVG. The router (main.js) calls
    showListenerView / hideListenerViews. All user-facing text goes through i18n. */
-import { issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
+import { errorText, issueText, msgIsError, msgText, t, tc } from "./lib/i18n.js";
 import { inputSocket, isService, sourceName, startLive, stopInput } from "./lib/browser-input.js";
 import { $, $$, api, audioCtx, esc, instrument, noteName, progressChanged, toast } from "./lib/ui.js";
 import { SongGuitar, soundOf } from "./lib/song-guitar.js";
@@ -529,7 +529,7 @@ function connectLive() {
     if (App.session && m.session !== App.session) return;
     if (m.type === "state") onState(m.state);
     else if (m.type === "report") onReport(m.report);
-    else if (m.type === "error") { toast(m.error); setLive(false); }
+    else if (m.type === "error") { toast(errorText({ code: m.code, message: m.error })); setLive(false); }
   };
   ws.onclose = () => {
     if (!App.live) return;

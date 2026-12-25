@@ -165,7 +165,7 @@ def resolve_audio(args, log=print) -> dict:
             info = devices()
             if info["suggested"] is not None:
                 out["device"] = info["suggested"]
-                name = next(d["name"] for d in info["inputs"] if d["index"] == info["suggested"])
+                name = next(d["name"] for d in info["inputs"] if d["id"] == info["suggested"])
                 log(f"Using input '{name}' (auto-detected; change it with --device or `guitarr config`)")
         except Exception:
             pass
@@ -344,6 +344,10 @@ def cmd_calibrate(args) -> None:
 def cmd_config(args) -> None:
     kw = {k: getattr(args, k, None) for k in config.AUDIO_KEYS}
     if any(v is not None for v in kw.values()):
+        from .audio_io import to_save
+        for k, kind in (("device", "inputs"), ("output_device", "outputs")):
+            if kw[k] is not None:
+                kw[k] = to_save(kw[k], kind)
         config.update_audio(**kw)
         print(f"Saved to {config.CONFIG_PATH}")
     data = config.load()

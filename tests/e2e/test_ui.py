@@ -2485,3 +2485,75 @@ def test_one_guitar_over_another(app_page):
     assert "layers." not in p.inner_text("#content" if p.locator("#content").count() else "body")
     p.reload()
     expect(p.locator("#lyTracks [data-remove]")).to_have_count(2)
+
+
+def test_an_input_that_is_unplugged_stays_chosen_and_says_what_happened(page, server_url, monkeypatch):
+    import sys
+
+    from guitarr import audio_io, config
+    from tests.test_audio_devices import FakeSD
+    page.base = server_url
+    fake = FakeSD("Built-in Microphone", "out:Speakers")
+    fake.blocks = 10 ** 9
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    monkeypatch.setattr(audio_io, "STALL_S", 0.5)
+    plugged = "() => navigator.mediaDevices.dispatchEvent(new Event('devicechange'))"
+    onboarded(page)
+    page.evaluate("localStorage.setItem('guitarr.lang', 'es')")
+    # plugged in during the setup, with the built-in microphone's meter running: it shows up and it's the one chosen
+    go(page, "setup?step=input")
+    expect(page.locator(".dev.on")).to_contain_text("Built-in Microphone")
+    expect(page.locator("#db")).to_contain_text("dB")
+    fake.plugged.append("Scarlett 2i2")
+    page.evaluate(plugged)
+    expect(page.locator(".dev.on")).to_contain_text("Scarlett 2i2")
+    page.locator("#next").click()
+    expect(page.locator("#deviceName")).to_have_text("Scarlett 2i2 · canal 1")
+    assert config.load()["audio"]["device"] == "Scarlett 2i2"
+    # plugged in after the app started, and before the other ones: it's still yours
+    go(page, "settings")
+    expect(page.locator("#sDevice option")).to_have_count(2)
+    fake.plugged.insert(0, "Pedal USB")
+    page.evaluate(plugged)
+    expect(page.locator("#sDevice option")).to_have_count(3)
+    expect(page.locator("#sDevice")).to_have_value("Scarlett 2i2")
+    # it goes while you play: what you played is kept, and you're told why it ended
+    fake.blocks = 60
+    go(page, "practice?chart=01-em-am")
+    page.locator("#pStartBtn").click()
+    expect(page.locator("#toast")).to_contain_text("Tu entrada dejó de mandar sonido", timeout=15000)
+    expect(page.locator("#liveReport h2")).to_be_visible()
+    # not connected: another setting doesn't lose your choice
+    fake.plugged.remove("Scarlett 2i2")
+    go(page, "settings")
+    page.reload()
+    expect(page.locator("#deviceName")).to_have_text("Scarlett 2i2 (no conectada)")
+    expect(page.locator("#sDevice")).to_have_value("Scarlett 2i2")
+    page.locator("#sGate").evaluate("el => { el.value = -44; el.dispatchEvent(new Event('change')); }")
+    expect(page.locator("#sState")).to_contain_text("✓")
+    assert config.load()["audio"]["device"] == "Scarlett 2i2" and config.load()["audio"]["gate_db"] == -44
+    go(page, "signal")
+    expect(page.locator("#sgSource")).to_contain_text("La entrada elegida en Ajustes no está conectada")
+    page.wait_for_timeout(300)                                                # closing it doesn't hide why
+    expect(page.locator("#sgSource")).to_contain_text("La entrada elegida en Ajustes no está conectada")
+
+
+def test_service_an_input_unplugged_while_you_play_ends_with_its_report(page, server_url, pg_url, monkeypatch):
+    sent = _service(pg_url, monkeypatch)
+    _sign_in(page, server_url, sent, "cable@example.com")
+    page.locator("#pSong option").first.wait_for(state="attached")
+    page.goto(f"{server_url}/#/practice?chart=01-em-am")
+    page.evaluate(FAKE_GUITAR.replace("return d.stream;", "window.fakeTrack = d.stream.getAudioTracks()[0]; return d.stream;"))
+    page.locator("#pStartBtn").click()
+    expect(page.locator("#pStartBtn")).to_contain_text("Stop")
+    page.wait_for_function("async () => ((await (await fetch('/api/live/state')).json()).state || {}).now > 1")
+    page.evaluate("fakeTrack.dispatchEvent(new Event('ended'))")
+    expect(page.locator("#toast")).to_contain_text("No sound comes from your input any more")
+    expect(page.locator("#liveReport h2")).to_be_visible(timeout=10000)
+    # the tuner says so too
+    page.goto(f"{server_url}/#/tuner")
+    page.locator("#tStart").click()
+    expect(page.locator("#tNote")).not_to_have_text("—")
+    page.evaluate("fakeTrack.dispatchEvent(new Event('ended'))")
+    expect(page.locator("#tStart")).to_have_text("Turn the tuner on")
+    page.goto("about:blank")                                # no more requests once its database is gone

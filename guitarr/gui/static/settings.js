@@ -1,12 +1,12 @@
 /* guitarr — Settings: audio input and output (this browser's, as a web service), the level and gate test,
    latency, instrument, reminder, where each setting comes from, and your data (backup, recorded takes).
    app.js shows it (loadSettings) as one of the listening views. */
-import { setStage, t } from "./lib/i18n.js";
+import { errorText, setStage, t } from "./lib/i18n.js";
 import { levelDialog } from "./lib/level.js";
 import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
 import { browserInputs, chooseInput, chosenInput, isService, lastInputName, startCalibration } from "./lib/browser-input.js";
 import { $, api, esc, instrument, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
-import { levelVerdict, meterHtml, openInput, setGate, setMeter } from "./lib/input.js";
+import { levelVerdict, meterHtml, onPlugged, openInput, setGate, setMeter } from "./lib/input.js";
 import { renderGuitars } from "./lib/guitars.js";
 import { renderPedal, stopLearning } from "./lib/pedal.js";
 import { renderInstall } from "./lib/install.js";
@@ -129,7 +129,7 @@ export async function loadSettings({ guitars = true } = {}) {
   loadSources();
   loadLatency();
   let [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
-  if (dv.error) toast(dv.error);
+  if (dv.error) toast(errorText(dv.error));
   Settings.browser = !!dv.browser;
   const a = cfg.audio;
   let device = a.device, channel = a.channel || 1;
@@ -137,17 +137,21 @@ export async function loadSettings({ guitars = true } = {}) {
     try { dv = { ...dv, ...(await browserInputs()) }; } catch (e) { toast(e.message); }
     dv.outputs = await browserOutputs().catch(() => []);
     const c = chosenInput();
-    device = dv.inputs.some(d => d.index === c.deviceId) ? c.deviceId : dv.suggested ?? (dv.inputs[0] || {}).index;
+    device = dv.inputs.some(d => d.id === c.deviceId) ? c.deviceId : dv.suggested ?? (dv.inputs[0] || {}).id;
     channel = c.deviceId === device ? c.channel || 1 : 1;
     if (device != null && c.deviceId !== device) chooseBrowserInput(dv.inputs, device, channel);
   }
+  else {                     // what you chose stays chosen while it's unplugged
+    const there = (list, id) => id == null || list.some(d => d.id === id) ? list : [{ id, name: t("settings.unplugged", { name: id }), channels: a.channel || 1 }, ...list];
+    dv = { ...dv, inputs: there(dv.inputs, a.device), outputs: there(dv.outputs, a.output_device) };
+  }
   Settings.devices = dv.inputs;
   Settings.saved = cfg.saved;
-  $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${esc(d.index)}">${esc(d.name)}${d.index === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
-  if (device != null) $("#sDevice").value = dv.browser || typeof device === "number" ? device : (dv.inputs.find(d => d.name === device) || {}).index;
+  $("#sDevice").innerHTML = dv.inputs.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.id === dv.suggested ? " — " + esc(t("settings.looks_like_interface")) : ""}</option>`).join("");
+  if (device != null) $("#sDevice").value = device;
   fillChannels(channel);
   $("#sOutput").innerHTML = `<option value="">${esc(t("settings.system_output"))}</option>` +
-    dv.outputs.map(d => `<option value="${esc(dv.browser ? d.id : d.index)}">${esc(d.name)}</option>`).join("");
+    dv.outputs.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
   $("#sOutputLabel").dataset.i18n = dv.browser ? "settings.output_browser" : "settings.output";   // kept on a language change
   $("#sOutputLabel").textContent = t($("#sOutputLabel").dataset.i18n);
   $("#sOutput").disabled = dv.browser && !canChooseOutput();
@@ -161,14 +165,21 @@ export async function loadSettings({ guitars = true } = {}) {
   $("#sState").textContent = t("settings.autosave", { path: cfg.path });
 }
 
+onPlugged(() => {
+  if (App.live) return;
+  if ($("#view-settings").hidden) return refreshDevicePill();
+  stopTest();
+  loadSettings({ guitars: false }).then(refreshDevicePill, () => {});
+});
+
 function chooseBrowserInput(inputs, deviceId, channel) {
-  const d = inputs.find(x => x.index === deviceId);
+  const d = inputs.find(x => x.id === deviceId);
   chooseInput({ deviceId, name: d ? d.name : "", channel: +channel || 1 });
   refreshDevicePill();
 }
 
 function fillChannels(cur) {
-  const d = Settings.devices.find(x => String(x.index) === $("#sDevice").value);
+  const d = Settings.devices.find(x => String(x.id) === $("#sDevice").value);
   const n = Math.max(1, Math.min(d ? d.channels : 1, 16));
   $("#sChannel").innerHTML = Array.from({ length: n }, (_, k) => `<option value="${k + 1}">${esc(t("settings.channel_n", { n: k + 1 }))}</option>`).join("");
   $("#sChannel").value = Math.min(cur, n);
@@ -186,7 +197,6 @@ function saveSettings() {
     if (Settings.browser) {    // the input is chosen in this browser, not on the server
       for (const k of ["device", "channel", "output_device"]) if (k in Settings.saved) body[k] = Settings.saved[k]; else delete body[k];
     }
-    if (String(Settings.saved.device) !== body.device) delete body.samplerate;
     try {
       const r = await api("/api/config", { json: body });
       Settings.saved = r.saved;
@@ -314,7 +324,7 @@ function runCalibration(body, status) {
         } else {
           const known = { too_few_hits: "settings.cal_few_hits", no_loop: "latency.no_loop", loop_unsteady: "latency.loop_unsteady",
             loop_other_sound: "latency.loop_other_sound" }[r.code];
-          status.innerHTML = `<span style="color:var(--gl-err)">${esc(known ? t(known, r) : (r.message || t("settings.cal_failed")))}</span>`;
+          status.innerHTML = `<span style="color:var(--gl-err)">${esc(known ? t(known, r) : r.message ? errorText(r) : t("settings.cal_failed"))}</span>`;
           if (r.code?.startsWith("loop") || r.code === "no_loop") $("#cableHelp").open = true;   // the guide has the fixes
         }
         loadLatency();
@@ -329,13 +339,14 @@ export async function refreshDevicePill() {
   try {
     const [dv, cfg] = await Promise.all([api("/api/devices"), api("/api/config")]);
     const a = cfg.audio;
-    const d = dv.inputs.find(x => x.index === a.device || x.name === a.device);
+    const d = dv.inputs.find(x => x.id === a.device);
     if (dv.browser) {
       const c = chosenInput();
       $("#deviceName").textContent = c.name ? t("settings.device_pill", { name: c.name, ch: c.channel || 1 }) : t("account.browser_input");
       return;
     }
-    $("#deviceName").textContent = d ? t("settings.device_pill", { name: d.name, ch: a.channel || 1 }) : t("settings.default_input");
+    $("#deviceName").textContent = d ? t("settings.device_pill", { name: d.name, ch: a.channel || 1 })
+      : a.device != null ? t("settings.unplugged", { name: a.device }) : t("settings.default_input");
   } catch { $("#deviceName").textContent = t("settings.no_audio"); }
 }
 

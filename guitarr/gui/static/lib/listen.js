@@ -3,7 +3,7 @@
 import { api, progressChanged } from "./ui.js";
 import { keepAwake } from "./awake.js";
 import { startLive } from "./browser-input.js";
-import { t } from "./i18n.js";
+import { errorText, t } from "./i18n.js";
 
 export function listen(payload, { onState, onMessage, timeoutS = 0 } = {}) {
   let stopped = false, started = false, failed = 0, lastMsg = "", timer = null;
@@ -36,7 +36,7 @@ export function listen(payload, { onState, onMessage, timeoutS = 0 } = {}) {
           lastMsg = key;
           onMessage && onMessage(st.state.last);
         }
-        if (st.state.error) throw new Error(st.state.error);
+        if (st.state.error) throw Object.assign(new Error(errorText({ code: st.state.error_code, message: st.state.error })), { code: st.state.error_code });
       }
       if (st.report) {
         clearTimeout(timer);

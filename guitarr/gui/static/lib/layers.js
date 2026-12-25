@@ -137,6 +137,7 @@ export async function record(mixer, { countIn = true, withRig = false } = {}, on
   const blocks = [];
   let t0 = null, peak = 0, finish, coming;
   const over = new Promise(r => { finish = r; }), arriving = new Promise(r => { coming = r; });
+  if (input.onLost) input.onLost(() => finish());
   input.onBlock(b => {
     if (t0 === null) { t0 = b.at; coming(); }
     blocks.push(b);

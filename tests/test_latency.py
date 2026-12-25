@@ -56,7 +56,7 @@ def _fakes(monkeypatch, delay, noise=0.0, plain=False):
 
     class Mic:
         def __init__(self, *a, **k):
-            self.sr, self.name, self.overflows, self.adc0, self.q = sr, "fake", 0, 0.0, queue.Queue()
+            self.sr, self.name, self.overflows, self.adc0, self.lost, self.q = sr, "fake", 0, 0.0, False, queue.Queue()
 
         def start(self):
             pass
@@ -135,7 +135,7 @@ def test_metronome_plays_on_both_outputs(monkeypatch):
 
     fake = types.SimpleNamespace(PortAudioError=Exception, OutputStream=Stream,
                                  query_devices=lambda d, kind: dict(default_samplerate=48000, max_output_channels=2))
-    monkeypatch.setattr(aio, "_sd", lambda: fake)
+    monkeypatch.setattr(aio, "_sd", lambda fresh=False: fake)
     src = types.SimpleNamespace(adc0=0.0)
     aio.Metronome(0, src, [(0.001, True)])
     out = np.zeros((512, got["channels"]), np.float32)

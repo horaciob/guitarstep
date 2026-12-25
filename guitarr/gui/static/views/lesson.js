@@ -2,6 +2,7 @@
 import { lang, msgIsError, msgText, t, tc } from "../lib/i18n.js";
 import { $, $$, api, bindChordSvg, chordSvg, esc, noteName, pluck, strum, toast, youtubeId, youtubeSearch } from "../lib/ui.js";
 import { listen } from "../lib/listen.js";
+import { isInputError } from "../lib/input.js";
 import { runAnswers, say } from "../lib/answer.js";
 import { neck } from "../lib/fretboard.js";
 import { linkTerms, loadGlossary, metersHtml, openTerms, stepperHtml } from "../lib/flow.js";
@@ -698,7 +699,7 @@ async function run(el, segs, ls, ex, chordData, exTitle) {
     if (now && now.reveal) now.reveal();
   } catch (e) {
     msg.className = "ex-msg err";
-    if (e.code === "audio" || e.code === "no_device") {            // no input: say why and how to fix it
+    if (isInputError(e.code)) {            // no input: say why and how to fix it
       setState(dlg, "audio_unavailable");
       msg.innerHTML = t("flow.no_audio_html", { error: esc(e.message), interpolation: { escapeValue: false } });
     } else msg.textContent = e.message;

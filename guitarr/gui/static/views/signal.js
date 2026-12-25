@@ -43,9 +43,11 @@ export function unmount() {
 // ------------------------------------------------------------------ live input
 function connect() {
   const sock = ws = inputSocket("/ws/signal", { simulate });
+  let failed = false;
   ws.onmessage = ev => {
     const r = JSON.parse(ev.data);
     if (r.error) {
+      failed = true;
       $("#sgSource", root).textContent = t(`errors.${r.error.code}`, { defaultValue: r.error.message });
       $("#sgSource", root).className = "err";
       return;
@@ -53,7 +55,7 @@ function connect() {
     if (r.source) { $("#sgSource", root).textContent = t("signal.listening_to", { name: sourceName(r.source) }); return; }
     onReading(r);
   };
-  ws.onclose = () => { if (root && ws === sock) $("#sgSource", root).textContent = t("signal.disconnected"); };
+  ws.onclose = () => { if (root && ws === sock && !failed) $("#sgSource", root).textContent = t("signal.disconnected"); };
 }
 
 function onReading(r) {

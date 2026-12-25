@@ -1,7 +1,7 @@
 // The guitar as heard by this browser, for the web service: the raw input (no effects: the listener
 // grades the clean signal) goes to the server over /ws/stream, and the metronome clicks the server
 // schedules are played here, on the same audio clock as the input.
-import { api } from "./ui.js";
+import { api, toast } from "./ui.js";
 import { t } from "./i18n.js";
 import { useOutput } from "./output.js";
 
@@ -44,7 +44,7 @@ async function channelsOf(deviceId) {
   return Math.max(1, Math.min(n, 8));
 }
 
-/** This browser's audio inputs, shaped like the server's devices: [{ index: deviceId, name, channels }], and the
+/** This browser's audio inputs, shaped like the server's devices: [{ id, name, channels }], and the
  *  one that looks like an interface or USB cable (`suggested`). Asks for the microphone once, so names are known. */
 export async function browserInputs() {
   let devs = await navigator.mediaDevices.enumerateDevices();
@@ -57,14 +57,15 @@ export async function browserInputs() {
   for (const d of ins) {
     let channels = 1;
     try { channels = await channelsOf(d.deviceId); } catch { /* busy or gone: list it anyway */ }
-    inputs.push({ index: d.deviceId, name: d.label || t("account.browser_input"), channels });
+    inputs.push({ id: d.deviceId, name: d.label || t("account.browser_input"), channels });
   }
   const builtin = d => /micro|built-in|integrad|internal|webcam|camera|airpods|headset/i.test(d.name);
-  const suggested = (inputs.find(d => !builtin(d)) || {}).index ?? null;
+  const suggested = (inputs.find(d => !builtin(d)) || {}).id ?? null;
   return { inputs, suggested };
 }
 
-/** Opens the input: { ctx, sr, name, latency_ms, onBlock(fn), close() }. Blocks are { start, samples, t0 }.
+/** Opens the input: { ctx, sr, name, latency_ms, onBlock(fn), onLost(fn), close() }. Blocks are { start, samples, t0 };
+ *  onLost: it was unplugged, or the browser's permission taken back.
  *  `deviceId` and `channel` (1-based) default to this browser's choice; without one, the browser's default input. */
 export async function openInput({ deviceId, channel } = {}) {
   const choice = chosenInput();
@@ -103,6 +104,7 @@ export async function openInput({ deviceId, channel } = {}) {
   return {
     ctx, sr: ctx.sampleRate, name: track.label || "", latency_ms,
     onBlock(fn) { node.port.onmessage = e => fn(e.data); src.connect(node); },
+    onLost(fn) { track.addEventListener("ended", fn); },
     close() {
       if (closed) return;
       closed = true;
@@ -135,12 +137,13 @@ export function inputSocket(path, params = {}) {
   let input = null;
   if (!params.simulate) ws.addEventListener("open", async () => {
     if (!(await isService())) return;
-    // a device being tried (setup, Settings) before it's chosen
-    try { input = await openInput({ deviceId: params.device, channel: params.channel }); } catch (e) {
-      ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ error: { code: e.code || "audio", message: e.message } }) }));
+    const fail = (code, message) => {
+      ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ error: { code, message } }) }));
       ws.close();
-      return;
-    }
+    };
+    // a device being tried (setup, Settings) before it's chosen
+    try { input = await openInput({ deviceId: params.device, channel: params.channel }); } catch (e) { return fail(e.code || "audio", e.message); }
+    input.onLost(() => fail("input_lost", t("errors.input_lost")));
     if (ws.readyState !== 1) { input.close(); return; }
     ws.send(JSON.stringify({ type: "start", sr: input.sr }));
     input.onBlock(b => { if (ws.readyState === 1) ws.send(frame(b)); });
@@ -287,6 +290,10 @@ function attach(input, hello, clicksNow = [], tones = null) {
     if (current === me) current = null;
   } };
   const again = hello.to !== "calibrate";
+  input.onLost(() => {                 // what was heard until then counts
+    toast(t("errors.input_lost"));
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "stop" }));
+  });
   const connect = () => {
     const sock = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/stream`);
     sock.binaryType = "arraybuffer";

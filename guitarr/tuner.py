@@ -182,13 +182,15 @@ def calibrate(device, channel: int, output_device=None, bpm: float = 90, beats: 
     det = Detector(rec, gate_db=-60 if loopback else -55, legato=False)
     clicks, tones, warmup, beat = calibration_clicks(bpm, beats, warmup, loopback)
     t_first = CAL_FIRST
-    metro = None if remote else Metronome(output_device, src, clicks, tones=tones)
+    metro = None
     onsets: list[float] = []
-    src.start()
-    if metro:
-        metro.start()
     end_t = clicks[-1][0] + 0.8
     try:
+        if not remote:
+            metro = Metronome(output_device, src, clicks, tones=tones)
+        src.start()
+        if metro:
+            metro.start()
         while rec.n / src.sr < end_t and not (stop_event and stop_event.is_set()):
             try:
                 blk = src.q.get(timeout=0.1)
@@ -207,6 +209,8 @@ def calibrate(device, channel: int, output_device=None, bpm: float = 90, beats: 
         if metro:
             metro.stop()
         src.stop()
+    if src.lost:
+        raise src.lost_error()
     offs = []
     if loopback:
         tone_of = {o: _tone_index(rec.audio(), src.sr, o, LOOP_TONES) for o in onsets}

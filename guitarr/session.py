@@ -130,6 +130,7 @@ class LiveSession:
         self.report: dict | None = None
         self.take: Path | None = None         # where what was heard is, once it's saved
         self.error: str | None = None
+        self.error_code: str | None = None    # its text in the page (errors.<code>)
         self.started = datetime.now()
 
     # ------------------------------------------------------------ control
@@ -154,8 +155,8 @@ class LiveSession:
         metro = None
         prev = None
         self.running = True
-        src.start()
         try:
+            src.start()
             if self.use_click:
                 f.schedule(1.0)  # 1 s for the audio to start, then the count-in
             if self.use_click and not self.remote:
@@ -213,10 +214,15 @@ class LiveSession:
                 if on_update and (self.now - last_ui >= 0.05 or ended):
                     last_ui = self.now
                     on_update()
+            if src.lost:
+                gone = src.lost_error()
+                if not rec.n:
+                    raise gone
+                self.error, self.error_code = str(gone), gone.code       # what you played before that counts
         except KeyboardInterrupt:  # Ctrl+C: finish normally (save the take and the report)
             pass
         except Exception as e:  # so the GUI can show it
-            self.error = str(e)
+            self.error, self.error_code = str(e), getattr(e, "code", None)
             raise
         finally:
             src.stop()
@@ -294,7 +300,7 @@ class LiveSession:
                 stats=dict(judged=len(judged), pct=round(100 * good / len(judged)) if judged else None,
                            errors=sum(e.status in ("wrong", "missed") or e.errors > 0 for e in judged),
                            extras=len(getattr(f, "extras", []))),
-                passes=list(f.passes), error=self.error, done=self.report is not None,
+                passes=list(f.passes), error=self.error, error_code=self.error_code, done=self.report is not None,
                 improv=self._improv_now() if f.mode == "improv" else None,
             )
 

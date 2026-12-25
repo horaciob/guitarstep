@@ -61,7 +61,7 @@ def test_a_tempo_session_saves_its_clicks_with_the_take(monkeypatch):
 
     class FakeMic:
         def __init__(self, *a, **k):
-            self.sr, self.name, self.overflows, self.adc0, self.q = SR, "fake", 0, 0.0, queue.Queue()
+            self.sr, self.name, self.overflows, self.adc0, self.lost, self.q = SR, "fake", 0, 0.0, False, queue.Queue()
 
         def start(self):
             for _ in range(int(10 * SR / 1024)):                 # 10 s of a quiet string, then the end

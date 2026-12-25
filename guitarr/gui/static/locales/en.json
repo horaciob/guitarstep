@@ -273,7 +273,14 @@
    "bad_section": "That section isn't there any more.",
    "bad_strum": "Pick a pattern and two chords.",
    "bad_drill": "Unknown drill.",
-   "browser_full": "There's no room left in this browser: delete songs you don't need, or free some space on the device."
+   "browser_full": "There's no room left in this browser: delete songs you don't need, or free some space on the device.",
+   "bad_channel": "The input you chose doesn't have that channel: pick another one in Settings.",
+   "input_failed": "The input couldn't be opened. Close other apps that use it, or unplug it and plug it in again.",
+   "input_lost": "No sound comes from your input any more: check that it's plugged in.",
+   "output_missing": "The output chosen for the metronome isn't connected: plug it in, or choose another one in Settings.",
+   "output_failed": "The metronome's output couldn't be opened. Close other apps that use it, or choose another one in Settings.",
+   "no_audio_system": "This computer's audio system didn't start. Close guitarr and open it again.",
+   "session_failed": "Listening stopped because of an error of ours. Try again."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
@@ -608,7 +615,8 @@
    "calibrate_how": "Measure it now (2 minutes)",
    "calibrate_title_s2": "Latency",
    "calibrate_why_s2": "Latency is the time sound takes to reach the computer. Measure it once and the ms I give you with the metronome are real.",
-   "calibrate_why_s3": "Round-trip latency: click output, converters and buffers. It's subtracted from each attack before your timing is computed."
+   "calibrate_why_s3": "Round-trip latency: click output, converters and buffers. It's subtracted from each attack before your timing is computed.",
+   "unplugged": "{{name}} (not connected)"
   },
   "home": {
    "title": "Shall we play a little?",
@@ -1041,7 +1049,7 @@
    "input_lead": "Choose the input and play a string: the bar should move and land in the green zone.",
    "builtin_hint": "works, but less accurate",
    "recommended": "recommended",
-   "no_inputs": "No audio inputs found. Plug in your interface or cable and reload the page.",
+   "no_inputs": "No audio inputs found. Plug in your interface or cable; if it doesn't show up here, reload the page.",
    "channel_q": "Which input is the guitar plugged into?",
    "connecting": "Connecting…",
    "meter_hint": "Shaded zone = a good level while you play (−30 to −10 dB).",

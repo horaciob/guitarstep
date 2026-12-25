@@ -4,6 +4,19 @@ import { errorText, t } from "./i18n.js";
 import { esc } from "./ui.js";
 import { inputSocket, sourceName } from "./browser-input.js";
 
+/** The guitar can't be heard (see AudioError in audio_io.py, and browser-input.js): it isn't about what you played. */
+export const isInputError = code => /^(audio|no_audio_system|no_microphone|bad_channel|(input|output)_\w+)$/.test(code || "");
+
+/** Runs `fn` when something is plugged in or out (once it settles); returns how to stop. */
+export function onPlugged(fn) {
+  const md = navigator.mediaDevices;
+  if (!md || !md.addEventListener) return () => {};
+  let timer = null;
+  const changed = () => { clearTimeout(timer); timer = setTimeout(fn, 600); };
+  md.addEventListener("devicechange", changed);
+  return () => { clearTimeout(timer); md.removeEventListener("devicechange", changed); };
+}
+
 export const LEVEL_MIN = -70;   // dB shown at the left edge of a level meter
 
 export function openInput({ device = null, channel = null, onReading, onSource, onError } = {}) {

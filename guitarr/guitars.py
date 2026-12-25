@@ -56,6 +56,14 @@ def set_chord_thr(v: float | None) -> None:
         store.write("guitars", d)
 
 
+def fix_audio(fix) -> None:
+    """Applies `fix(audio) -> changed` to the settings kept with each guitar."""
+    with _lock:
+        d = _read()
+        if any([fix(g["settings"]["audio"]) for g in d["list"]]):
+            store.write("guitars", d)
+
+
 def _name(d: dict, name, but: str | None = None) -> str:
     name = " ".join(str(name or "").split())[:60]
     if not name:
