@@ -219,7 +219,7 @@ def comment(shared_id: int, text: str, bar=None) -> dict:
         raise CodedError("empty_comment", "Write something first")
     try:
         bar = int(bar) if bar not in (None, "") else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise CodedError("bad_bar", "The bar is a number") from None
     if bar is not None and not 1 <= bar <= 9999:
         raise CodedError("bad_bar", "The bar is a number")

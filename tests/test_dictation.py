@@ -76,3 +76,22 @@ def test_api_and_only_the_first_try_counts():
     assert first["passed"] and first["xp"] == 5
     again = progress.on_session(dict(ctx, first=False), rep(100))
     assert again["xp"] == 0 and progress.get()["ear"]["dictation-2"]["best"] == 75
+
+
+def test_one_from_your_own_song_keeps_its_result(tmp_path, monkeypatch):
+    from guitarr.gui import server
+    d = c.post("/api/demo").json()
+    p = c.post("/api/dictation/draw", json=dict(song=d["song"])).json()
+    assert p["phrase"], p
+    _wav(tmp_path / "x.wav", [n["pitch"] for n in p["phrase"]])
+    from guitarr import config
+    import shutil
+    config.TAKES_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy(tmp_path / "x.wav", config.TAKES_DIR / "x.wav")
+    for w in (dict(song=d["song"], first=True), dict(level=1)):
+        assert c.post("/api/live/start", json=dict(dictation=w, simulate="x.wav", fast=True)).status_code == 200
+        server.S.thread.join(30)
+        s = c.get("/api/live/state").json()
+        assert not s.get("error"), s
+        assert server.S.final["context"]["type"] == "dictation" and "level" not in server.S.final["reference"]
+    assert c.post("/api/live/start", json=dict(dictation=dict(level=-1))).json()["detail"]["code"] == "bad_level"

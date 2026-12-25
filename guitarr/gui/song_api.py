@@ -7,7 +7,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from .. import catalog, config, history, library, progress, recording, trash
 from ..reference import GP_EXT, MIDI_EXT
@@ -40,13 +40,17 @@ def library_all():
         x["sessions"] += s["sessions"]
     out = []
     for s in songs():
-        p = song_path(s["name"])
-        f, e, h = file_facts(p), mine.get(f"song:{s['name']}", {}), played.get(s["name"], {})
+        try:
+            p = song_path(s["name"])
+            f, added = file_facts(p), p.stat().st_mtime
+        except (HTTPException, FileNotFoundError):         # deleted meanwhile
+            continue
+        e, h = mine.get(f"song:{s['name']}", {}), played.get(s["name"], {})
         ready = s["readiness"]
         out.append(dict(name=s["name"], ext=s["ext"], private=s.get("private", False), readiness=ready,
                         title=e.get("title") or f["title"], artist=e.get("artist") or f["artist"], bpm=f["bpm"], key=f["key"],
                         tags=e.get("tags", []), favorite=e.get("favorite", False), loops=len(e.get("loops", [])),
-                        added=p.stat().st_mtime, sessions=h.get("sessions", 0), last_date=h.get("last_date"), last_score=h.get("last_score"),
+                        added=added, sessions=h.get("sessions", 0), last_date=h.get("last_date"), last_score=h.get("last_score"),
                         status="ready" if ready == 100 else "learning" if ready or h.get("sessions") else "new"))
     return dict(songs=out, tags=sorted({t for s in out for t in s["tags"]}, key=str.lower))
 
@@ -64,8 +68,11 @@ def song_delete(name: str):
     p, name = song_path(name), _safe_name(name)
     ref, private = f"song:{name}", p.parent != config.SONGS_DIR
     entry = library.entry(ref)
-    tid = trash.put("song", entry.get("title") or file_facts(p)["title"], ([] if private else [p]) + recording.files(name), name=name, entry=entry,
-                    private=private, preset=config.load()["songs"].get(name))
+    try:
+        tid = trash.put("song", entry.get("title") or file_facts(p)["title"], ([] if private else [p]) + recording.files(name), name=name,
+                        entry=entry, private=private, preset=config.load()["songs"].get(name))
+    except FileNotFoundError:
+        fail(404, "song_not_found", f"Song '{name}' not found")
     recording.remove(name)
     if private:
         from .. import private_songs

@@ -80,3 +80,9 @@ def test_favorite_sounds_are_kept():
     assert rig.get()["favorites"] == ["angus_crunch", "surf"]
     assert c.put("/api/rig/favorites", json=dict(favorites="surf")).json()["detail"]["code"] == "bad_favorites"
     assert c.put("/api/rig/favorites", json=dict(favorites=["../x"])).json()["detail"]["code"] == "bad_favorites"
+
+
+def test_a_sound_with_impossible_numbers_is_refused():
+    for path, body in (("presets", '{"name": "x", "rig": {"amp": {"gain": NaN}}}'),):
+        r = TestClient(app).post(f"/api/rig/{path}", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "bad_rig"

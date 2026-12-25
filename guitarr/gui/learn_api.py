@@ -140,7 +140,12 @@ def api_chart_delete(cid: str):
         except catalog.CatalogError:
             title = cid
         tid = trash.put("chart", title, name=cid, text=text)
-    _catalog(catalog.delete_chart, cid)
+    try:
+        catalog.delete_chart(cid)
+    except catalog.CatalogError as e:
+        if tid:                             # another request deleted it meanwhile: once in the trash is enough
+            trash.remove(tid)
+        fail(400, e.code, str(e), e.params)
     progress.queue_remove(f"chart:{cid}")
     return dict(ok=True, trash=tid)
 

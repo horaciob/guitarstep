@@ -255,11 +255,12 @@ def _name_devices() -> None:
             if isinstance(parse_device(audio.get(k)), int):
                 audio[k] = to_save(audio[k], kind)
         return audio != before
-    with contextlib.suppress(AudioError), config.editing():
-        data = config.load()
-        if fix(data["audio"]):
-            config.save(data)
-        guitars.fix_audio(fix)
+    with contextlib.suppress(AudioError):
+        with config.editing():
+            data = config.load()
+            if fix(data["audio"]):
+                config.save(data)
+        guitars.fix_audio(fix)          # not inside: choosing a guitar holds the guitars and then the settings
 
 
 def ref_options(body: dict) -> tuple[RefOptions, dict]:
@@ -324,8 +325,11 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
         if body.get("dictation"):                     # the phrase drawn in /api/dictation/draw, looked for by ear
             from .. import dictation, quiz
             w = body["dictation"]
+            level = "song" if w.get("song") else _int(w.get("level")) or 1
+            if level != "song" and level not in dictation.LEVELS:
+                fail(400, "bad_level", "Choose a level")
             return RefOptions(timed=quiz.drawn_timed("__tools__", dict(quiz.TOOLS_ECHO, id="dictation")), bpm=dictation.BPM), dict(
-                type="dictation", mode="free", level="song" if w.get("song") else _int(w.get("level")) or 1, first=bool(w.get("first")))
+                type="dictation", mode="free", level=level, first=bool(w.get("first")))
         if body.get("riff"):                          # whatever you play, to have it written (riff.py)
             from .. import riff
             r = body["riff"]
@@ -1465,7 +1469,7 @@ def live_start(body: dict):
         def run():
             try:
                 rep = sess.run()
-                if ctx.get("level", 3) < 3:
+                if ctx["type"] == "practice" and ctx.get("level", 3) < 3:        # (a dictation's level is another thing)
                     rep["reference"]["level"] = simplify.NAMES[ctx["level"]]
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
                     saved = history.save(rep, section)

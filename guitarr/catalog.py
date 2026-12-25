@@ -31,6 +31,7 @@ Chart format (plain text):
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from functools import lru_cache
@@ -161,6 +162,9 @@ def chord_pitches(chord: dict, capo: int = 0) -> list[int]:
 
 
 # ---------------------------------------------------------------- charts
+saving = store.Lock("charts")          # around choosing a free id and saving with it
+
+
 def user_dir() -> Path:
     return config.HOME / "charts"
 
@@ -328,7 +332,8 @@ def _chart_files():
     with marks where it can't be, and the hidden ones a Mac leaves ("._name.txt") aren't charts."""
     for p in sorted(user_dir().glob("*.txt")) if user_dir().is_dir() else ():
         if p.is_file() and not p.name.startswith("."):
-            yield p.stem, p.read_text(encoding="utf-8", errors="replace")
+            with contextlib.suppress(FileNotFoundError):              # deleted meanwhile
+                yield p.stem, p.read_text(encoding="utf-8", errors="replace")
 
 
 def _put_chart(conn, cid: str, text: str) -> None:
@@ -385,14 +390,10 @@ def save_chart(text: str, cid: str | None = None) -> dict:
     new, cid = cid is None, cid or slug(c["title"])
     if (DATA_DIR / "charts" / f"{cid}.txt").exists():             # a built-in one
         cid = f"{cid}-mine"
-    if new:                                                       # never over another one with the same title
-        cid = free_id(cid)
-    if store.in_db():
-        _user_charts()            # moves files kept before the database in first
-        with db.pool().connection() as conn:
-            _put_chart(conn, cid, text.strip() + "\n")
-    else:
-        config.write_text_atomic(user_dir() / f"{cid}.txt", text.strip() + "\n")
+    with saving:
+        if new:                                                   # never over another one with the same title
+            cid = free_id(cid)
+        restore_chart(cid, text.strip() + "\n")
     return dict(id=cid, title=c["title"])
 
 
@@ -411,7 +412,7 @@ def user_charts() -> dict[str, str]:
 
 def restore_chart(cid: str, text: str) -> None:
     if store.in_db():
-        _user_charts()
+        _user_charts()            # moves files kept before the database in first
         with db.pool().connection() as conn:
             _put_chart(conn, cid, text)
     else:
@@ -419,13 +420,14 @@ def restore_chart(cid: str, text: str) -> None:
 
 
 def delete_chart(cid: str) -> None:
-    if cid not in _user_charts():
-        raise CatalogError("Only your own charts can be deleted.", "chart_not_yours")
-    if store.in_db():
-        with db.pool().connection() as conn:
-            conn.execute("DELETE FROM user_charts WHERE user_id = %s AND id = %s", (config.user_id(), cid))
-    else:
-        (user_dir() / f"{cid}.txt").unlink()
+    with saving:
+        if cid not in _user_charts():
+            raise CatalogError("Only your own charts can be deleted.", "chart_not_yours")
+        if store.in_db():
+            with db.pool().connection() as conn:
+                conn.execute("DELETE FROM user_charts WHERE user_id = %s AND id = %s", (config.user_id(), cid))
+        else:
+            (user_dir() / f"{cid}.txt").unlink()
 
 
 def chart_from_chord(cid: str, times: int = 1) -> dict:

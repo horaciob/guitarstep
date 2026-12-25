@@ -48,7 +48,11 @@ def _write(d: dict) -> None:
 def _check_rig(rig) -> dict:
     if not isinstance(rig, dict):
         raise RigError("bad_rig", "The rig must be an object")
-    if len(json.dumps(rig)) > MAX_BYTES:
+    try:
+        size = len(json.dumps(rig, allow_nan=False))
+    except ValueError:
+        raise RigError("bad_rig", "The rig has impossible numbers") from None
+    if size > MAX_BYTES:
         raise RigError("rig_too_big", "The rig is too big")
     return rig
 

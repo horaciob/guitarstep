@@ -113,3 +113,30 @@ def test_strums_travel_in_the_backup():
     backup.restore(data)
     assert [(a, p) for a, p, _ in ear.clips()] == [("G", "A")]
     assert json.dumps(ear.view())
+
+
+def _at_once(calls):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(len(calls)) as ex:
+        return [f.result(30) for f in [ex.submit(x) for x in calls]]
+
+
+def test_deleting_a_song_twice_at_once(tmp_path):
+    data = _midi(tmp_path / "a.mid")
+    for k in range(12):
+        _import(f"S{k}.mid", data)
+        codes = sorted(r.status_code for r in _at_once([lambda k=k: c.delete(f"/api/songs/S{k}.mid")] * 4 + [lambda: c.get("/api/library")] * 2))
+        assert codes == [200, 200, 200, 404, 404, 404]
+    assert [x["name"] for x in trash.view()["items"]].count("S3.mid") == 1        # once, and it comes back
+    assert all(trash.restore(x["id"]) for x in trash.view()["items"])
+
+
+def test_charts_with_the_same_title_saved_at_once():
+    text = "title: Mine\nbpm: 90\n| G | C |"
+    for _ in range(5):
+        _at_once([lambda: c.post("/api/charts", json=dict(text=text))] * 4 + [lambda: c.get("/api/charts")] * 2)
+    ids = sorted(catalog.user_charts())
+    assert len(ids) == 20
+    for cid in ids:
+        assert sorted(r.status_code for r in _at_once([lambda cid=cid: c.delete(f"/api/charts/{cid}")] * 3 + [lambda: c.get("/api/charts")])) == [200, 200, 400, 400]
+    assert len(trash.view()["items"]) == 20

@@ -41,15 +41,20 @@ def free_name(folder: Path, name: str) -> str:
 
 
 def put(kind: str, title: str, files: list[Path] = (), **data) -> str:
-    """Moves `files` here; returns the id to bring them back with."""
+    """Moves `files` here; returns the id to bring them back with. FileNotFoundError when the first one is gone
+    (deleted twice at once: a double click, two tabs)."""
     purge()
     tid = uuid.uuid4().hex[:12]
     d = _root() / tid
-    d.mkdir(parents=True)
-    size = sum(p.stat().st_size for p in files)
-    config.write_json(d / ITEM, dict(id=tid, kind=kind, title=title, at=time.time(), bytes=size, files=[p.name for p in files], **data))
-    for p in files:
-        p.rename(d / p.name)
+    with _lock:
+        if files:
+            files[0].stat()
+        files = [p for p in files if p.exists()]
+        size = sum(p.stat().st_size for p in files)
+        d.mkdir(parents=True)
+        config.write_json(d / ITEM, dict(id=tid, kind=kind, title=title, at=time.time(), bytes=size, files=[p.name for p in files], **data))
+        for p in files:
+            p.rename(d / p.name)
     return tid
 
 
@@ -84,8 +89,9 @@ def restore(tid: str, name: str | None = None) -> dict:
         x = json.loads((d / ITEM).read_text(encoding="utf-8"))
         name = x.get("private") and name or x.get("name")
         if x["kind"] == "chart":
-            name = catalog.free_id(name)
-            catalog.restore_chart(name, x["text"])
+            with catalog.saving:
+                name = catalog.free_id(name)
+                catalog.restore_chart(name, x["text"])
         elif x["kind"] == "song":
             if not x.get("private"):
                 name = free_name(config.SONGS_DIR, name)

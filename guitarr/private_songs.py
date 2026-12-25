@@ -45,7 +45,7 @@ def _dir() -> Path:
 
 
 def _safe(name: str) -> str:
-    n = Path(name or "").name
+    n = Path(str(name or "")).name
     if not n or n.startswith(".") or Path(n).suffix.lower() not in EXT:
         raise CodedError("bad_format", "Keep scores in the browser: MIDI, Guitar Pro, MusicXML or a text tab")
     return n

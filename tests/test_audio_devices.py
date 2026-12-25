@@ -220,3 +220,19 @@ def test_several_pages_asking_at_once_never_see_it_half_started(sd, monkeypatch)
     for t in ts:
         t.join()
     assert not bad
+
+
+def test_choosing_a_guitar_while_the_devices_get_their_names(sd):
+    """Each one takes the settings and the guitars: in the same order, or both would wait for ever."""
+    config.update_audio(device=1)
+    guitars.add("Tele", "electric")
+    config.update_audio(device=1)
+    with guitars._lock:                                   # choosing one: the guitars first, then the settings
+        t = threading.Thread(target=server._name_devices, daemon=True)
+        t.start()
+        time.sleep(.3)
+        free = config.editing()._thread.acquire(timeout=3)
+        assert free
+        config.editing()._thread.release()
+    t.join(5)
+    assert not t.is_alive()
