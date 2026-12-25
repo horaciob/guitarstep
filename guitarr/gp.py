@@ -10,7 +10,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from .core import STANDARD_TUNING
-from .score import Bar, Part, Score, ScoreNote
+from .score import Bar, Part, Score, ScoreNote, sane, signature
 
 GP_EXT = {".gp3", ".gp4", ".gp5", ".gtp", ".gpx", ".gp"}
 MAX_XML = 200_000_000                      # bytes of score inside the file: a zip bomb stops here
@@ -32,8 +32,8 @@ def _load(path: str, _mtime: int, _size: int) -> Score:
     data = Path(path).read_bytes()
     try:
         if data[:4] in (b"PK\x03\x04", b"BCFZ", b"BCFS"):         # what's inside counts, not the extension
-            return _gpif(_xml(_container(data)))
-        return _classic(data)
+            return sane(_gpif(_xml(_container(data))))
+        return sane(_classic(data))
     except GpError:
         raise
     except Exception as e:                                        # readers fail in many ways on a broken file
@@ -212,7 +212,7 @@ DRUMS_6 = [(36, 36, 36), (38, 38, 37), (56, 56, 56), (56, 56, 56), (56, 56, 56),
 
 
 def _xml(data: bytes) -> ET.Element:
-    if b"<!ENTITY" in data[:4096]:
+    if b"<!ENTITY" in data:
         raise GpError("The score inside the file isn't valid.")
     return ET.fromstring(data)
 
@@ -234,7 +234,7 @@ def _gpif(root: ET.Element) -> Score:
     for mb in root.findall("MasterBars/MasterBar"):
         num, _, den = (mb.findtext("Time") or "4/4").partition("/")
         rep, dirs = mb.find("Repeat"), mb.find("Directions")
-        b = Bar(int(num), int(den or 4), marker=(mb.findtext("Section/Text") or mb.findtext("Section/Letter") or "").strip(),
+        b = Bar(*signature(int(num), int(den or 4)), marker=(mb.findtext("Section/Text") or mb.findtext("Section/Letter") or "").strip(),
                 endings=frozenset(int(x) for x in _ids(mb, "AlternateEndings")))
         if rep is not None:
             b.open = rep.get("start") == "true"

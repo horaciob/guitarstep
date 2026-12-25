@@ -27,6 +27,7 @@ TAB_EXT = {".tab"}
 MUSICXML_EXT = {".musicxml", ".xml", ".mxl"}
 DEFAULT_BPM = 80.0
 MAX_BYTES = 10 * 1024 * 1024
+MAX_FRET = 36
 
 
 class ImportError_(ValueError):
@@ -38,6 +39,15 @@ _LINE = re.compile(r"^\s*([A-Ga-g][#b]?)\s*[|:]\s*(.*?)\s*$")
 _PC = {n: i for i, n in enumerate(NOTE_NAMES)} | {"Db": 1, "Eb": 3, "Gb": 6, "Ab": 8, "Bb": 10}
 # open strings, low to high, for the usual string counts (when names alone are ambiguous)
 _BASE = {4: [28, 33, 38, 43], 5: [23, 28, 33, 38, 43], 6: [40, 45, 50, 55, 59, 64], 7: [35, 40, 45, 50, 55, 59, 64]}
+
+
+def _digit(ch: str) -> bool:
+    return "0" <= ch <= "9"                       # str.isdigit also takes "²"
+
+
+def _two(row: str, c: int) -> bool:
+    """A two-digit fret here: "12", and not "99" (two notes written with no space between them)."""
+    return _digit(row[c]) and _digit(row[c + 1]) and int(row[c:c + 2]) <= MAX_FRET
 
 
 def looks_like_tab(text: str) -> bool:
@@ -112,13 +122,13 @@ def parse_tab(text: str, bpm: float = DEFAULT_BPM, name: str = "tab") -> Referen
             col_len = (4 * beat / cols) if bars else beat / 2
             c = a
             while c < b:
-                wide = any(c + 1 < b and r[c].isdigit() and r[c + 1].isdigit() for r in rows)
+                wide = any(c + 1 < b and _two(r, c) for r in rows)
                 for si, r in enumerate(rows):
                     # beside a two-digit fret, a one-digit one may be written in either column: the same moment
-                    k = c + 1 if wide and not r[c].isdigit() and r[c + 1].isdigit() \
-                        and not (c + 2 < b and r[c + 2].isdigit()) else c
-                    if r[k].isdigit():
-                        j = k + 1 if k == c and c + 1 < b and r[c + 1].isdigit() else k
+                    k = c + 1 if wide and not _digit(r[c]) and _digit(r[c + 1]) \
+                        and not (c + 2 < b and _digit(r[c + 2])) else c
+                    if _digit(r[k]):
+                        j = k + 1 if k == c and c + 1 < b and _two(r, c) else k
                         fret = int(r[k:j + 1])
                         string_no = si + 1                       # first line = highest string = 1
                         open_p = tuning_low_first[nstr - 1 - si]
@@ -195,6 +205,12 @@ def load_musicxml(path: Path) -> Reference:
     raise ImportError_("The score has no notes")
 
 
+def _quarters(el, divisions: float) -> float:
+    """How long an element lasts, in quarter notes (nothing, when the file says something impossible)."""
+    v = float(el.findtext("duration") or 0) / divisions
+    return v if 0 <= v < 1000 else 0.0
+
+
 def _part(part, title: str, path: Path) -> Reference | None:
     bars: list[Bar] = []
     lines: list[list[ScoreNote]] = []
@@ -207,10 +223,11 @@ def _part(part, title: str, path: Path) -> Reference | None:
         stop = False
         for el in measure:
             if el.tag == "attributes":
-                divisions = float(el.findtext("divisions") or divisions)
+                d = float(el.findtext("divisions") or 0)
+                divisions = d if 0 < d < 1e9 else divisions
                 beats, unit = el.findtext("time/beats") or "", el.findtext("time/beat-type") or ""
                 if beats and unit.isdigit() and all(x.strip().isdigit() for x in beats.split("+")):
-                    num, den = sum(int(x) for x in beats.split("+")), int(unit)          # "3+2" is five
+                    num, den = score.signature(sum(int(x) for x in beats.split("+")), int(unit))          # "3+2" is five
                     bar.num, bar.den = num, den
                 if key is None and (fifths := el.findtext("key/fifths")):
                     key = (int(fifths), (el.findtext("key/mode") or "") == "minor")
@@ -232,11 +249,11 @@ def _part(part, title: str, path: Path) -> Reference | None:
                 elif rep is not None:
                     bar.close = max(1, int(rep.get("times") or 2) - 1)
             elif el.tag == "backup":
-                t = max(0.0, t - float(el.findtext("duration") or 0) / divisions)
+                t = max(0.0, t - _quarters(el, divisions))
             elif el.tag == "forward":
-                t += float(el.findtext("duration") or 0) / divisions
+                t += _quarters(el, divisions)
             elif el.tag == "note":
-                dur = float(el.findtext("duration") or 0) / divisions
+                dur = _quarters(el, divisions)
                 is_chord = el.find("chord") is not None
                 start = last_start if is_chord else t
                 if not is_chord:
@@ -263,7 +280,7 @@ def _part(part, title: str, path: Path) -> Reference | None:
         return None
     open_ = [tuning[k] for k in sorted(tuning, reverse=True)] if len(tuning) == strings else list(STANDARD_TUNING)
     first = bars[0].tempos[0][1] if bars[0].tempos else next((b.tempos[0][1] for b in bars if b.tempos), DEFAULT_BPM)
-    sc = Score(bars, [Part(part.get("id") or "", lines, open_, capo)], title, bpm=first, key=key)
+    sc = score.sane(Score(bars, [Part(part.get("id") or "", lines, open_, capo)], title, bpm=first, key=key))
     ref = score.reference(sc, sc.parts[0], str(path), title)
     ref.program = None
     return ref if ref.notes else None

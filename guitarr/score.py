@@ -2,6 +2,7 @@
 you actually play, in order. Guitar Pro (every version) and MusicXML files are read into this."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -65,6 +66,26 @@ class Score:
     artist: str = ""
     bpm: float = 120.0
     key: tuple[int, bool] | None = None    # (sharps, or flats when negative; minor?)
+
+
+def signature(num: int, den: int) -> tuple[int, int]:
+    """A time signature that can be written, or 4/4 when the file says something else (0/4, 4/5)."""
+    return (num, den) if 1 <= num <= 99 and den in (1, 2, 4, 8, 16, 32, 64) else (4, 4)
+
+
+def sane(score: Score) -> Score:
+    """Without what a damaged file can say and nobody can play: notes that aren't on any instrument, or that start or
+    last for ever, and impossible tempos."""
+    tempo = lambda v: 5 <= v <= 1000
+    score.bpm = score.bpm if tempo(score.bpm) else 120.0
+    for b in score.bars:
+        b.num, b.den = signature(b.num, b.den)
+        b.tempos = [(q, v) for q, v in b.tempos if tempo(v) and 0 <= q < math.inf]
+    good = lambda n: 0 <= n.pitch <= n.pitch + n.bend <= 127 and 0 <= n.start < 1000 and 0 <= n.dur < 1000 \
+        and (n.grace is None or 0 <= n.grace <= 127)
+    for p in score.parts:
+        p.bars = [[n for n in bar if good(n)] for bar in p.bars]
+    return score
 
 
 def _pairs(bars: list[Bar], span: list[frozenset[int]]) -> dict[int, int]:

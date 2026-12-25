@@ -198,7 +198,7 @@ def midi(ref: Reference, bpm: float, beats_per_bar: int = 4, name: str = "Guitar
     import io
 
     import pretty_midi
-    pm = pretty_midi.PrettyMIDI(initial_tempo=bpm, resolution=480)
+    pm = pretty_midi.PrettyMIDI(initial_tempo=max(4, bpm), resolution=480)       # a MIDI file can't say a slower one
     pm.time_signature_changes = [pretty_midi.TimeSignature(beats_per_bar, 4, 0)]
     inst = pretty_midi.Instrument(program=ref.program if ref.program is not None else 25, name=name)
     inst.notes = [pretty_midi.Note(int(np.clip(n.amp * 127, 1, 127)), int(n.pitch), max(0, n.start), n.end) for n in ref.notes if n.end > n.start]

@@ -10,7 +10,6 @@ import logging
 import subprocess
 import sys
 import warnings
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -269,11 +268,36 @@ def assign_tab(notes: list[Note], tuning: list[int] = STANDARD_TUNING, max_fret:
 
 
 # ---------------------------------------------------------------- MIDI
+MAX_BEATS = 20_000                         # hours of music: a file that says more is damaged
+
+
+def _playable(m) -> bool:
+    """False for a tempo or a time signature that a damaged file can say and nobody can play."""
+    if m.type == "set_tempo":
+        return m.tempo >= 20_000                         # 3000 bpm
+    return m.type != "time_signature" or score.signature(m.numerator, m.denominator) == (m.numerator, m.denominator)
+
+
 def midi_file(path: Path):
     """The MIDI file with every tempo and time signature in its first track, where readers look for them."""
     import mido
 
-    mid = mido.MidiFile(str(path), clip=True)
+    try:
+        mid = mido.MidiFile(str(path), clip=True)
+    except Exception as e:                               # not a MIDI file, or a broken one: it fails in many ways
+        raise ReferenceError(f"Could not read the MIDI file: {e or type(e).__name__}") from e
+    if mid.ticks_per_beat <= 0 or max((sum(m.time for m in tr) for tr in mid.tracks), default=0) > MAX_BEATS * mid.ticks_per_beat:
+        raise ReferenceError("Could not read the MIDI file: its times make no sense")
+    for tr in mid.tracks:
+        if not all(map(_playable, tr)):
+            keep, wait = [], 0
+            for m in tr:
+                if _playable(m):
+                    keep.append(m.copy(time=m.time + wait))
+                    wait = 0
+                else:
+                    wait += m.time
+            tr[:] = keep
     timing = ("set_tempo", "time_signature")
     if not any(m.type in timing for tr in mid.tracks[1:] for m in tr):
         return mid
@@ -298,10 +322,13 @@ def midi_file(path: Path):
 def _pretty(path: Path):
     import pretty_midi
 
-    buf = io.BytesIO()
-    midi_file(path).save(file=buf)
-    buf.seek(0)
-    return pretty_midi.PrettyMIDI(buf)
+    mid, buf = midi_file(path), io.BytesIO()
+    try:
+        mid.save(file=buf)
+        buf.seek(0)
+        return pretty_midi.PrettyMIDI(buf)
+    except Exception as e:
+        raise ReferenceError(f"Could not read the MIDI file: {e or type(e).__name__}") from e
 
 
 def _midi_beats(pm) -> Grid:
@@ -616,7 +643,7 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
             ref = load_tab(path, opts.bpm) if ext in TAB_EXT else load_musicxml(path)
         except ImportError_ as e:
             raise ReferenceError(str(e)) from None
-        except (OSError, zipfile.BadZipFile, ValueError, KeyError, TypeError, ZeroDivisionError) as e:   # a broken file
+        except Exception as e:                   # a broken file: it fails in many ways
             raise ReferenceError(f"Could not read the file: {e}") from e
         if any(n.string is None for n in ref.notes):          # MusicXML without fingerings
             tuning = config.instrument_tuning()

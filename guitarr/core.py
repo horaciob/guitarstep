@@ -66,6 +66,7 @@ class Grid:
         if len(b) < 2:  # no tempo information: assume 120 bpm
             b = b[0] + np.arange(2) * 0.5
         self.beats = b
+        self._idx = np.arange(len(b), dtype=float)
         if bar_starts is None or len(bar_starts) == 0:
             bar_starts = np.arange(0, len(b), max(1, beats_per_bar))
         self.bar_starts = np.asarray(bar_starts, dtype=int)
@@ -82,7 +83,7 @@ class Grid:
             return (t - b[0]) / (b[1] - b[0])
         if t > b[-1]:
             return len(b) - 1 + (t - b[-1]) / (b[-1] - b[-2])
-        return float(np.interp(t, b, np.arange(len(b))))
+        return float(np.interp(t, b, self._idx))
 
     def beat_time(self, k: float) -> float:
         b = self.beats
@@ -90,7 +91,7 @@ class Grid:
             return float(b[0] + k * (b[1] - b[0]))
         if k > len(b) - 1:
             return float(b[-1] + (k - len(b) + 1) * (b[-1] - b[-2]))
-        return float(np.interp(k, np.arange(len(b)), b))
+        return float(np.interp(k, self._idx, b))
 
     def beat_len(self, t: float | None = None) -> float:
         if t is None:

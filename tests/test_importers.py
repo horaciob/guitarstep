@@ -170,3 +170,76 @@ def test_musicxml_jumps_and_techniques(tmp_path):
     ref = load_musicxml(p)
     assert [n.pitch for n in ref.notes] == [64, 67, 71, 64, 67, 60]
     assert ref.notes[1].marks == ("h",) and ref.notes[2].marks == ("b",) and ref.notes[2].glide_from == 69
+
+
+# ---------------------------------------------------------------- damaged files
+def _opens(name, data):
+    """Every page of a song with this file: an answer or an error that says so, never a crash."""
+    from fastapi.testclient import TestClient
+
+    from guitarr import config
+    from guitarr.gui.server import app
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    (config.SONGS_DIR / name).write_bytes(data)
+    c, out = TestClient(app), {}
+    for u in ("tracks", "facts", "sections", "band", "band.mid", "theory", "edits", "score.musicxml", "part.mid"):
+        r = c.get(f"/api/songs/{name}/{u}")
+        assert r.status_code in (200, 400) or r.json()["detail"]["code"] == "not_midi", (u, r.text)
+        out[u] = r
+    r = c.post("/api/preview", json=dict(song=name))
+    assert r.status_code in (200, 400), r.text
+    return dict(out, preview=r)
+
+
+def _midi(*first, notes=(60, 64)):
+    import io
+
+    import mido
+    mid = mido.MidiFile(ticks_per_beat=480)
+    mid.tracks.append(mido.MidiTrack(first))
+    mid.tracks.append(mido.MidiTrack([m for p in notes for m in (mido.Message("note_on", note=p, velocity=90, time=0), mido.Message("note_off", note=p, time=480))]))
+    b = io.BytesIO()
+    mid.save(file=b)
+    return b.getvalue()
+
+
+def test_a_damaged_midi_file_says_so_everywhere():
+    import mido
+    good = _midi()
+    for data in (b"", b"not a midi file", good[:30], good[:-9]):
+        r = _opens("broken.mid", data)
+        assert r["band"].status_code == 400 and r["band"].json()["detail"]["code"] == "reference"
+    days = _midi(mido.MetaMessage("set_tempo", tempo=500000, time=2 ** 27))                 # it would last for days
+    assert "make no sense" in _opens("days.mid", days)["preview"].json()["detail"]["message"]
+
+
+def test_impossible_tempos_and_signatures_are_left_out():
+    import mido
+    odd = _midi(mido.MetaMessage("set_tempo", tempo=0, time=0), mido.MetaMessage("set_tempo", tempo=1, time=0),
+                mido.MetaMessage("time_signature", numerator=0, denominator=4, time=0), mido.MetaMessage("set_tempo", tempo=600000, time=0))
+    r = _opens("odd.mid", odd)
+    assert r["preview"].json()["bpm"] == 100 and len(r["preview"].json()["notes"]) == 2
+    assert all(x.status_code == 200 for x in r.values())
+
+
+@pytest.mark.parametrize("old, new", [("<octave>4<", "<octave>99<"), ("<duration>4<", "<duration>inf<"), ("<duration>4<", "<duration>nan<"),
+                                      ("<beats>4<", "<beats>0<"), ("<beats>4<", "<beats>999999999<"), ("<beat-type>4<", "<beat-type>5<"), ('tempo="100"', 'tempo="1e400"')])
+def test_a_score_with_impossible_numbers_still_opens(old, new):
+    note = lambda s: f"<note><pitch><step>{s}</step><octave>4</octave></pitch><duration>4</duration></note>"
+    xml = ('<score-partwise><part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+           '<direction><sound tempo="100"/></direction>' + "".join(map(note, "CDEF")) + "</measure></part></score-partwise>")
+    assert old in xml
+    r = _opens("odd.musicxml", xml.replace(old, new, 1).encode())
+    assert r["preview"].status_code == 200 and r["score.musicxml"].status_code == 200 and len(r["preview"].json()["notes"]) >= 3
+
+
+def test_a_tab_with_notes_written_together_and_odd_digits():
+    ref = parse_tab("e|--99--12--|\nB|----------|\nG|---\u00b2------|\nD|----------|\nA|----------|\nE|----------|")
+    assert [n.fret for n in ref.notes] == [9, 9, 12]
+
+
+def test_more_instruments_than_midi_channels(tmp_path):
+    from guitarr import band
+    from tests.test_band import _save, _track
+    p = _save(tmp_path / "big.mid", *[_track(f"T{k}", k % 9, 30, [50 + k % 20]) for k in range(40)])
+    assert len(band.describe(p)["tracks"]) == 40 and band.whole_midi(p)[:4] == b"MThd"
