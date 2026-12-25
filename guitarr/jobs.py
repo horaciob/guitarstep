@@ -11,6 +11,7 @@ a worker service runs). A job runs as its user (config.use_user).
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import os
 import threading
@@ -21,7 +22,8 @@ from .errors import CodedError
 
 HANDLERS: dict = {}
 _running: contextvars.ContextVar[bool] = contextvars.ContextVar("guitarr_job", default=False)
-STALE_MINUTES = 30        # a running job older than this lost its worker: it's tried again
+BEAT_S = 60               # a running job says this often that its worker is there
+STALE_MINUTES = 5         # one that hasn't for this long lost it: it's tried again
 MAX_ATTEMPTS = 2
 KEEP_DAYS = 7             # finished jobs are deleted after this
 TIDY_EVERY_S = 600
@@ -85,18 +87,41 @@ def get(job_id: int) -> dict | None:
 
 def _claim(conn) -> dict | None:
     conn.execute("UPDATE jobs SET status = 'queued' WHERE status = 'running' AND attempts < %s "
-                 "AND started_at < now() - make_interval(mins => %s)", (MAX_ATTEMPTS, STALE_MINUTES))
+                 "AND coalesce(seen_at, started_at) < now() - make_interval(mins => %s)", (MAX_ATTEMPTS, STALE_MINUTES))
     conn.execute("UPDATE jobs SET status = 'failed', finished_at = now(), "
                  "error = '{\"code\": \"job_failed\", \"message\": \"The job stopped halfway\"}' "
-                 "WHERE status = 'running' AND started_at < now() - make_interval(mins => %s)", (STALE_MINUTES,))
+                 "WHERE status = 'running' AND coalesce(seen_at, started_at) < now() - make_interval(mins => %s)", (STALE_MINUTES,))
     return conn.execute(
-        "UPDATE jobs SET status = 'running', started_at = now(), attempts = attempts + 1 WHERE id = "
+        "UPDATE jobs SET status = 'running', started_at = now(), seen_at = now(), attempts = attempts + 1 WHERE id = "
         "(SELECT id FROM jobs WHERE status = 'queued' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *").fetchone()
+
+
+@contextlib.contextmanager
+def _beating(job_id: int):
+    done = threading.Event()
+
+    def beat():
+        while not done.wait(BEAT_S):
+            with contextlib.suppress(Exception):          # the database restarting: next time
+                with db.pool().connection() as conn:
+                    conn.execute("UPDATE jobs SET seen_at = now() WHERE id = %s", (job_id,))
+    threading.Thread(target=beat, daemon=True, name="guitarr-job-beat").start()
+    try:
+        yield
+    finally:
+        done.set()
+
+
+def _finish(job_id: int, result, error: dict | None) -> None:
+    from psycopg.types.json import Jsonb
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE jobs SET status = %s, result = %s, error = %s, finished_at = now() WHERE id = %s",
+                     ("failed" if error else "done", None if result is None else Jsonb(result), error and Jsonb(error), job_id))
 
 
 def run_next() -> bool:
     """Runs one waiting job; False when there was none."""
-    from psycopg.types.json import Jsonb
+    import psycopg
     with db.pool().connection() as conn:
         row = _claim(conn)
         if row is None:
@@ -111,7 +136,7 @@ def run_next() -> bool:
             raise CodedError("job_failed", f"Unknown job: {row['kind']}")
         tok = _running.set(True)
         try:
-            with config.use_user(str(row["user_id"])):
+            with config.use_user(str(row["user_id"])), _beating(row["id"]):
                 result = fn(row["args"])
         finally:
             _running.reset(tok)
@@ -120,10 +145,10 @@ def run_next() -> bool:
     except Exception as e:  # noqa: BLE001 - the job fails, the worker goes on
         detail = getattr(e, "detail", None)          # an HTTPException from a shared helper
         error = detail if isinstance(detail, dict) else dict(code="job_failed", message=str(e) or type(e).__name__)
-    with db.pool().connection() as conn:
-        conn.execute("UPDATE jobs SET status = %s, result = %s, error = %s, finished_at = now() WHERE id = %s",
-                     ("failed" if error else "done", None if result is None else Jsonb(result),
-                      error and Jsonb(error), row["id"]))
+    try:
+        _finish(row["id"], result, error)
+    except (TypeError, ValueError, psycopg.DataError) as e:      # a result that can't be kept: it failed, instead of running for ever
+        _finish(row["id"], None, dict(code="job_failed", message=str(e)))
     return True
 
 

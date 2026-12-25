@@ -14,7 +14,9 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import json
+import math
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -74,20 +76,43 @@ def in_this_context(fn):
     ctx = contextvars.copy_context()
     return lambda *a, **k: ctx.run(fn, *a, **k)
 
+
 def write_text_atomic(path: Path, text: str) -> None:
-    """Writes the whole file or nothing: a temp file beside it (one per writer), then a rename."""
+    """Writes the whole file or nothing: a temp file beside it (one per writer), on the disk before the rename (a power
+    cut would leave an empty file), then the rename."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
 
 
+def _finite(x):
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    return [_finite(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+def to_json(data, indent: int | None = None) -> str:
+    """JSON that a browser and Postgres can read: no NaN or infinity (null), and no NUL character (some MIDI files have
+    them in their names)."""
+    try:
+        text = json.dumps(data, ensure_ascii=False, indent=indent, allow_nan=False)
+    except ValueError:
+        text = json.dumps(_finite(data), ensure_ascii=False, indent=indent, allow_nan=False)
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\u0000", r"\1", text) if "\\u0000" in text else text
+
+
 def write_json(path: Path, data) -> None:
     """Saves data as readable JSON, atomically (see write_text_atomic)."""
-    write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=1))
+    write_text_atomic(path, to_json(data, indent=1))
 
 
 INSTRUMENT_DEFAULTS = dict(tuning="standard", left_handed=False, tab_low_on_top=True)   # tab: 6th string on the top line

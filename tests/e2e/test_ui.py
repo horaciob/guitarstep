@@ -1605,6 +1605,31 @@ def test_service_keeps_a_score_in_the_browser(page, server_url, pg_url, monkeypa
     expect(page.locator("#view .empty")).to_be_visible()
     go(page, "library")
     expect(page.locator(".lib-row")).to_have_count(1)
+    # deleted, and another one uploaded with its name: the old one comes back beside it
+    page.locator("[data-del]").click()
+    page.locator("[data-yes]").click()
+    expect(page.locator(".lib-row")).to_have_count(0)
+    go(page, "practice")
+    midi.write_bytes(midi_bytes + b"\0")
+    page.locator(".songUpload").first.set_input_files(str(midi))
+    expect(page.locator("#pSong option", has_text="mine.mid (this browser)")).to_have_count(1)
+    go(page, "trash")
+    page.locator("[data-back]").click()
+    expect(page.locator("#view .empty")).to_be_visible()
+    go(page, "library")
+    expect(page.locator(".lib-row")).to_have_count(2)
+    sizes = page.evaluate("""async () => { const db = await new Promise(r => { const q = indexedDB.open('guitarr-songs', 1); q.onsuccess = () => r(q.result); });
+        const all = await new Promise(r => { const q = db.transaction('songs').objectStore('songs').getAll(); q.onsuccess = () => r(q.result); });
+        return Object.fromEntries(all.map(s => [s.name, s.data.byteLength])); }""")
+    assert sizes == {"mine.mid": len(midi_bytes) + 1, "mine (2).mid": len(midi_bytes)}
+    # no room left in the browser: it says so instead of waiting for ever
+    page.evaluate("""() => { const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...a) { const r = put.apply(this, a); this.transaction.abort(); IDBObjectStore.prototype.put = put; return r; }; }""")
+    go(page, "practice")
+    midi.write_bytes(midi_bytes + b"\0\0")
+    page.locator(".songUpload").first.set_input_files(str(midi))
+    expect(page.locator("#toast")).to_contain_text("no room left in this browser", timeout=20000)       # after the ones before
+    go(page, "library")
     folder = tmp_path / "folder"
     folder.mkdir()
     (folder / "again.mid").write_bytes(midi_bytes)

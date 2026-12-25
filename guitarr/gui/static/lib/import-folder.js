@@ -52,7 +52,7 @@ export function renderImport(box, done) {
         try { got[(await one(f)).status]++; }
         catch (e) {
           bad.push([f.webkitRelativePath || f.name, t(`errors.${e.code}`, { defaultValue: e.message })]);
-          if (["quota_exceeded", "too_many_songs"].includes(e.code)) stop = true;       // the rest won't fit either
+          if (["quota_exceeded", "too_many_songs", "disk_full", "browser_full"].includes(e.code)) stop = true;       // the rest won't fit either
         }
         count++;
         if (panel.isConnected) show();

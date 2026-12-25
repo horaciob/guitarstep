@@ -118,8 +118,8 @@ def trash_view():
 
 
 @router.post("/api/trash/{tid}/restore")
-def trash_restore(tid: str):
-    return trash.restore(tid)
+def trash_restore(tid: str, name: str | None = None):
+    return trash.restore(tid, name and kept_name(name))
 
 
 @router.delete("/api/trash/{tid}")

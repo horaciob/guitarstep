@@ -62,7 +62,7 @@ def build(today: date | None = None) -> dict:
             progress._write(d)
     checked = set(d["checked"].get(t, []))
     events = _events_today(d, t)
-    lessons = catalog.lessons()
+    lessons = catalog.all_lessons()                    # the styles' too: you may be in one
     steps: list[dict] = []
 
     def add(sid, kind, minutes, route, done, category, **params):

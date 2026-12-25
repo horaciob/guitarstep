@@ -157,19 +157,22 @@ def send(student_id: str, setlist_id: str, note: str = "") -> dict:
 def answer(assignment_id: int, accept: bool) -> dict:
     """A student takes an assignment (a new setlist, with the teacher's charts) or dismisses it."""
     with db.pool().connection() as conn:
-        row = conn.execute("SELECT a.payload FROM assignments a JOIN class_members m "
-                           "ON m.teacher_id = a.teacher_id AND m.student_id = a.student_id "
-                           "WHERE a.id = %s AND a.student_id = %s AND a.answered_at IS NULL FOR UPDATE OF a",
-                           (assignment_id, _me())).fetchone()     # a second click waits here, then finds it answered
-        if row is None:
-            raise CodedError("no_assignment", "That assignment isn't waiting for you")
-        result = None
-        if accept:
-            try:
-                result = assignment.import_(row["payload"])
-            except assignment.AssignmentError as e:
+        row = conn.execute("UPDATE assignments a SET answered_at = now(), accepted = %s FROM class_members m "
+                           "WHERE m.teacher_id = a.teacher_id AND m.student_id = a.student_id "
+                           "AND a.id = %s AND a.student_id = %s AND a.answered_at IS NULL RETURNING a.payload",
+                           (accept, assignment_id, _me())).fetchone()     # a second click finds it answered
+    if row is None:
+        raise CodedError("no_assignment", "That assignment isn't waiting for you")
+    result = None
+    if accept:                       # with that connection given back: a whole class accepting at once would run out of them
+        try:
+            result = assignment.import_(row["payload"])
+        except Exception as e:
+            with db.pool().connection() as conn:
+                conn.execute("UPDATE assignments SET answered_at = NULL, accepted = NULL WHERE id = %s", (assignment_id,))
+            if isinstance(e, assignment.AssignmentError):
                 raise CodedError("not_assignment", str(e)) from e
-        conn.execute("UPDATE assignments SET answered_at = now(), accepted = %s WHERE id = %s", (accept, assignment_id))
+            raise
     return dict(accepted=accept, setlist=result and result["setlist"], missing_songs=result and result["missing_songs"])
 
 

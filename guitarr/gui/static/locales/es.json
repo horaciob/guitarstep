@@ -272,7 +272,8 @@
    "long_name": "Usá 80 caracteres o menos.",
    "bad_section": "Esa sección ya no está.",
    "bad_strum": "Elegí un patrón y dos acordes.",
-   "bad_drill": "Ejercicio desconocido."
+   "bad_drill": "Ejercicio desconocido.",
+   "browser_full": "No queda lugar en este navegador: borrá canciones que no necesites o liberá espacio en el dispositivo."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",

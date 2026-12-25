@@ -6,9 +6,11 @@ user still has as a file (written before the database kept them) is moved in the
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import json
 import threading
+from datetime import datetime
 import tomllib
 
 from . import config, db
@@ -68,8 +70,7 @@ def _connection(name: str):
     conn = (_held.get() or {}).get(name)
     if conn is None:
         return db.pool().connection()
-    from contextlib import nullcontext
-    return nullcontext(conn)
+    return contextlib.nullcontext(conn)
 
 
 def in_db() -> bool:
@@ -84,11 +85,18 @@ def path(name: str):
 def _from_file(name: str):
     p = path(name)
     try:
-        if p.suffix == ".toml":
-            with open(p, "rb") as f:
-                return tomllib.load(f)
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = p.read_bytes()
+    except FileNotFoundError:
+        return None
+    # what can't be opened isn't empty: that error goes up, or the next save would replace all there was with nothing
+    try:
+        return tomllib.loads(raw.decode("utf-8")) if p.suffix == ".toml" else json.loads(raw)
+    except ValueError as e:
+        if raw.strip(b"\0 \r\n\t"):                      # the next save starts a new one: this stays, to rescue it by hand
+            aside = p.with_name(f"{p.name}.{datetime.now():%Y%m%d-%H%M%S}.broken")
+            with contextlib.suppress(FileNotFoundError):              # another request moved it first
+                p.rename(aside)
+                print(f"[guitarr] {p} can't be read ({e}): starting again without it. What it had is in {aside.name}", flush=True)
         return None
 
 

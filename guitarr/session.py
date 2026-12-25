@@ -64,6 +64,7 @@ class LiveOptions:
 
 
 TIMED = ("tempo", "improv", "riff")        # modes that play on the metronome
+IDLE_S = 15 * 60       # nobody has played for this long: it ends as if you had stopped it (all it hears stays in memory)
 
 
 class LiveSession:
@@ -127,6 +128,7 @@ class LiveSession:
         self.judged_at: float | None = None   # when the first judged note was played (input clock)
         self.running = False
         self.report: dict | None = None
+        self.take: Path | None = None         # where what was heard is, once it's saved
         self.error: str | None = None
         self.started = datetime.now()
 
@@ -204,6 +206,8 @@ class LiveSession:
                     self._say(f.tick(horizon if not ended else self.now + 10), self.now, on_message)
                     if f.done and not self.opts.one:
                         ended = True
+                    if not self.opts.simulate and self.now - (self.note_times[-1] if self.note_times else 0.0) > IDLE_S:
+                        ended = True
                     if self.opts.one and self.judged_at is not None and self.now - self.judged_at > 1.7:
                         ended = True           # with what rang after the strum
                 if on_update and (self.now - last_ui >= 0.05 or ended):
@@ -232,7 +236,21 @@ class LiveSession:
                            band=[(t + lat, k) for t, k in (f.backing if str(self.ref.path).startswith("chart:") else []) if 0 <= t + lat < end])
         with self.lock:
             self.report = self.build_report(saved)
+        self.take = saved
+        if saved:
+            rec.data = np.zeros(0, np.float32)     # an hour is 700 MB, and it's on the disk
         return self.report
+
+    def heard(self, start: float, end: float) -> np.ndarray:
+        """A stretch of what was heard (seconds), when the session is over; nothing if its take was deleted."""
+        a, b = max(0, int(start * self.sr)), max(0, int(end * self.sr))
+        if self.take is None:
+            return self.rec.audio()[a:b]
+        import soundfile as sf
+        try:
+            return sf.read(self.take, start=a, stop=b, dtype="float32")[0]
+        except (OSError, sf.SoundFileError):
+            return np.zeros(0, np.float32)
 
     def _pitch_frames(self, lat: float) -> list[tuple[float, float | None]]:
         """Pitch every PITCH_STEP seconds of new audio (None when quiet or unclear)."""

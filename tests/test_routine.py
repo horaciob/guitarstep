@@ -66,6 +66,18 @@ def test_due_reviews_show_up_and_tick_when_done():
     assert progress._read()["reviews"]["chord:G"]["step"] == 2
 
 
+def test_a_style_lesson_is_part_of_today_like_any_other():
+    from guitarr import catalog
+    ls = next(x for x in catalog.all_lessons() if x["id"] == "blues-bends")
+    ex = ls["exercises"][0]["id"]
+    progress.on_session(dict(type="exercise", lesson=ls["id"], exercise=ex), dict(summary=dict(score=100, judged=8, first_try=8)))
+    assert any(ls["id"] in str(s["params"]) + str(s.get("route")) for s in routine.build()["steps"])
+    d = progress._read()
+    d["reviews"][f"exercise:{ls['id']}/{ex}"] = dict(step=1, due=(TODAY - timedelta(days=1)).isoformat(), last=None)
+    progress._write(d)
+    assert f"exercise:{ls['id']}/{ex}" in [s["id"] for s in routine.build()["steps"]]
+
+
 def test_chords_mastered_before_reviews_existed_get_scheduled():
     d = progress._read()
     d["chords"]["C"] = dict(ear=(TODAY - timedelta(days=10)).isoformat())

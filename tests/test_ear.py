@@ -96,3 +96,55 @@ def test_i_played_it_right(tmp_path, monkeypatch):
     saved = history.load_sessions(history.song_id(ref))[0]
     assert saved["issues"][0]["disputed"] and saved["bars"][0]["errors"] == 0 and repair.spots(ref) == []
     assert c.post("/api/live/dispute", json=dict(issue=7)).status_code == 404
+
+
+def _session(monkeypatch, seconds, **kw):
+    from guitarr.audio_io import StreamSource
+    from guitarr.reference import RefOptions, load_reference
+    from guitarr.session import LiveOptions, LiveSession
+    src = StreamSource(8000)
+    ramp = np.arange(int(seconds * 8000)) / 8000 / 100                  # says when it is
+    src.push(0, ramp.astype(np.float32))
+    s = LiveSession(load_reference(RefOptions(chart=catalog.chart_from_chord("G"))), LiveOptions(mode="wait", **kw), src=src)
+    return s, src
+
+
+def test_a_sessions_sound_is_read_from_its_take_once_saved(monkeypatch):
+    s, src = _session(monkeypatch, 5)
+    src.end()
+    s.run()
+    assert s.take.exists() and s.rec.data.base is None and len(s.rec.data) == 0      # not in memory any more
+    x = ear.around(s, 3.0)
+    assert len(x) == int(8000 * (ear.BEFORE + ear.AFTER)) and abs(x[0] * 100 - (3 - ear.BEFORE)) < 0.02
+    assert len(ear.around(s, 500.0)) == 0 and len(ear.around(s, 0.0)) == int(8000 * ear.AFTER)
+    s.take.unlink()
+    assert len(ear.around(s, 3.0)) == 0
+    unsaved, src = _session(monkeypatch, 5, save_dir=None)
+    src.end()
+    unsaved.run()
+    assert abs(ear.around(unsaved, 3.0)[0] * 100 - (3 - ear.BEFORE)) < 0.02
+
+
+def test_a_session_left_alone_ends_by_itself(monkeypatch):
+    from guitarr import session
+    monkeypatch.setattr(session, "IDLE_S", 3)
+    s, _ = _session(monkeypatch, 10)                                    # the input never ends
+    rep = s.run()
+    assert rep["summary"]["judged"] == 0 and s.take.exists()
+
+
+def test_who_left_is_forgotten_unless_something_is_running():
+    per = server._PerUser()
+    tok = server._user.set("ana")
+    try:
+        ana = per.current()
+        server._user.set("bob")
+        bob = per.current()
+        bob.tuner = object()
+        for st in (ana, bob):
+            st.used -= server.STATE_IDLE_S + 1
+        server._user.set("cam")
+        per.current()
+        assert set(per._states) == {"bob", "cam"}
+    finally:
+        server._user.reset(tok)

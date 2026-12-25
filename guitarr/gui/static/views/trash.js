@@ -24,7 +24,8 @@ export async function mount(el) {
       on("[data-del]", () => { sure = x.id; draw(); $("[data-no]", el).focus(); });
       on("[data-back]", () => act(async () => {
         if (x.private && !await (await browser()).inTrash(x.id)) throw new Error(t("trash.other_browser"));
-        const r = await api(`/api/trash/${x.id}/restore`, { method: "POST" });
+        const as = x.private ? `?name=${encodeURIComponent(await (await browser()).freeName(x.name))}` : "";
+        const r = await api(`/api/trash/${x.id}/restore${as}`, { method: "POST" });
         if (r.private) await (await browser()).bringBack(x.id, r.name);
         window.dispatchEvent(new CustomEvent("guitarr:songs"));
         toast(t("trash.restored"), true);

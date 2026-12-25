@@ -95,3 +95,40 @@ def test_a_student_shares_a_take_and_the_teacher_comments(links, pg_url):
     ana.delete(f"/api/class/teachers/{t}")                         # leaving the class: nothing shared anymore
     assert teo.get(f"/api/class/takes/{sid}/audio").json()["detail"]["code"] == "no_shared_take"
     assert not _db(pg_url, "SELECT 1 FROM shared_takes")
+
+
+def test_a_whole_class_accepts_at_once(links, pg_url, monkeypatch):
+    """More students than database connections: each one needs several while the charts are saved."""
+    import threading
+
+    from guitarr import db
+    teo, students = signed_in(links, "teo@example.com"), [signed_in(links, f"s{n}@example.com") for n in range(4)]
+    code = teo.post("/api/class/invite").json()["code"]
+    teo.post("/api/charts", json=dict(text=CHART))
+    sl = teo.post("/api/setlists", json=dict(name="This week")).json()
+    teo.put(f"/api/setlists/{sl['id']}", json=dict(items=[dict(kind="chart", id="two-chords")]))
+    for n, s in enumerate(students):
+        s.post("/api/class/join", json=dict(code=code))
+        teo.post(f"/api/class/students/{uid(pg_url, f's{n}@example.com')}/assignments", json=dict(setlist=sl["id"]))
+    inbox = [s.get("/api/class").json()["inbox"][0]["id"] for s in students]
+    monkeypatch.setenv("GUITARR_DB_POOL", "2")
+    db.close()
+    got = []
+    ts = [threading.Thread(target=lambda s=s, i=i: got.append(s.post(f"/api/class/assignments/{i}", json=dict(accept=True)))) for s, i in zip(students, inbox)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(20)
+    assert [r.json().get("accepted") for r in got] == [True] * 4
+
+
+def test_an_assignment_that_cannot_be_taken_keeps_waiting(links, pg_url):
+    from tests.test_service import _db
+    teo, ana = signed_in(links, "teo@example.com"), signed_in(links, "ana@example.com")
+    ana.post("/api/class/join", json=dict(code=teo.post("/api/class/invite").json()["code"]))
+    sl = teo.post("/api/setlists", json=dict(name="This week")).json()
+    teo.post(f"/api/class/students/{uid(pg_url, 'ana@example.com')}/assignments", json=dict(setlist=sl["id"]))
+    _db(pg_url, "UPDATE assignments SET payload = '{}' RETURNING id")
+    i = ana.get("/api/class").json()["inbox"][0]["id"]
+    assert ana.post(f"/api/class/assignments/{i}", json=dict(accept=True)).json()["detail"]["code"] == "not_assignment"
+    assert [x["id"] for x in ana.get("/api/class").json()["inbox"]] == [i]

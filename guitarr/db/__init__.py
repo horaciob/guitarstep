@@ -29,9 +29,24 @@ def pool():
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
             _pool = ConnectionPool(url(), min_size=1, max_size=int(os.environ.get("GUITARR_DB_POOL", "10")),
-                                   kwargs=dict(row_factory=dict_row), open=True,
+                                   kwargs=dict(row_factory=dict_row), open=True, configure=_configure,
                                    check=ConnectionPool.check_connection)   # after a database restart: fresh ones
         return _pool
+
+
+def _configure(conn) -> None:
+    """Postgres refuses the NUL character, and NaN in JSON: they don't reach it (see config.to_json)."""
+    from psycopg.types.json import set_json_dumps
+    from psycopg.types.string import StrDumperUnknown
+
+    from .. import config
+
+    class NoNul(StrDumperUnknown):
+        def dump(self, obj):
+            return super().dump(obj.replace("\0", ""))
+
+    set_json_dumps(config.to_json, conn)
+    conn.adapters.register_dumper(str, NoNul)
 
 
 def close() -> None:

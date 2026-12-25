@@ -61,8 +61,9 @@ def keep(asked: str, played: str, audio: np.ndarray, sr: int) -> Path:
     return p
 
 
-def around(audio: np.ndarray, sr: int, at: float) -> np.ndarray:
-    return audio[max(0, int((at - BEFORE) * sr)):int((at + AFTER) * sr)]
+def around(session, at: float) -> np.ndarray:
+    """The strum of a session at `at` (seconds of its recording)."""
+    return session.heard(at - BEFORE, at + AFTER)
 
 
 @lru_cache(maxsize=2 * MAX_CLIPS)

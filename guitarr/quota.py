@@ -5,7 +5,9 @@ responses, backups' safety copies). The local app has no limit.
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -33,7 +35,12 @@ def folder_bytes(home: Path, fresh: bool = True) -> int:
             hit = _sizes.get(key)
         if hit and time.monotonic() - hit[0] < SHOWN_FOR_S:
             return hit[1]
-    n = sum(p.stat().st_size for p in home.rglob("*") if p.is_file() and not p.is_symlink()) if home.is_dir() else 0
+    n = 0
+    for folder, _, files in os.walk(home):
+        for f in files:
+            with contextlib.suppress(OSError):                  # another request deleted or renamed it meanwhile
+                st = os.lstat(os.path.join(folder, f))
+                n += st.st_size if stat.S_ISREG(st.st_mode) else 0
     with _guard:
         _sizes[key] = (time.monotonic(), n)
     return n

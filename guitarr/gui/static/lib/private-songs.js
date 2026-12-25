@@ -1,6 +1,8 @@
 // Songs kept in this browser (web service): the scores you upload (MIDI, Guitar Pro, MusicXML, tab) live here in
 // IndexedDB, and the server never saves them. When the app opens they are handed over, and the server holds
 // them in memory while you use them; if it lost one (a restart), api() hands it over again (song_not_loaded).
+import { errorText } from "./i18n.js";
+
 const DB = "guitarr-songs", STORE = "songs";
 export const PRIVATE_EXT = /\.(mid|midi|gp|gpx|gp3|gp4|gp5|gtp|musicxml|xml|mxl|tab|txt)$/i;
 
@@ -13,6 +15,9 @@ function open() {
   });
 }
 
+/** When there's no room left the browser undoes it, sometimes without saying why. */
+const notKept = e => e && e.name !== "QuotaExceededError" ? e : Object.assign(new Error(errorText({ code: "browser_full" })), { code: "browser_full" });
+
 async function tx(mode, fn) {
   const db = await open();
   try {
@@ -20,7 +25,7 @@ async function tx(mode, fn) {
       const t = db.transaction(STORE, mode);
       const req = fn(t.objectStore(STORE));
       t.oncomplete = () => resolve(req && req.result);
-      t.onerror = () => reject(t.error);
+      t.onerror = t.onabort = () => reject(notKept(t.error));
     });
   } finally { db.close(); }
 }
@@ -30,6 +35,14 @@ const TRASH = "\u0000trash/", TRASH_DAYS = 30;
 const every = () => tx("readonly", s => s.getAll()).catch(() => []);
 const all = async () => (await every()).filter(s => !s.name.startsWith(TRASH));
 
+/** `name`, or "name (2)", "name (3)"… when a song kept here has it. */
+export async function freeName(name) {
+  const have = new Set((await all()).map(s => s.name)), dot = name.lastIndexOf(".");
+  let free = name;
+  for (let k = 2; have.has(free); k++) free = `${name.slice(0, dot)} (${k})${name.slice(dot)}`;
+  return free;
+}
+
 async function send(song) {
   const fd = new FormData();
   fd.append("file", new File([song.data], song.name));
@@ -37,35 +50,32 @@ async function send(song) {
   if (!r.ok) {
     let detail = null;
     try { detail = (await r.json()).detail; } catch { /* no body */ }
-    const err = new Error((detail && detail.message) || `Error ${r.status}`);
+    const err = new Error(detail ? errorText(detail) : `Error ${r.status}`);
     err.code = detail && detail.code;
     throw err;
   }
   return (await r.json()).name;
 }
 
-/** Keeps a score in this browser and hands it to the server; returns the name the server uses. */
-export async function keep(file) {
-  const data = await file.arrayBuffer();
-  const name = await send({ name: file.name, data });       // the server checks the format and size first
-  await tx("readwrite", s => s.put({ name, data, added: Date.now() }));
-  return name;
+/** Keeps a score in this browser and hands it to the server, which checks its format and size first. It never replaces
+ *  another one with the same name. → { name (the one the server uses), status: "added" | "same" } */
+export function keepNew(file) {
+  const added = turn.then(() => keepOne(file));       // one at a time: two with the same name mustn't both find it free
+  turn = added.catch(() => {});
+  return added;
 }
+let turn = Promise.resolve();
 
-/** One of a folder's songs: like keep(), but it never replaces another one. → { name, status: "added" | "same" } */
-export async function keepNew(file) {
-  const data = await file.arrayBuffer(), mine = await all(), bytes = new Uint8Array(data), dot = file.name.lastIndexOf(".");
+async function keepOne(file) {
+  const data = await file.arrayBuffer(), mine = await all(), bytes = new Uint8Array(data);
   const twin = mine.find(s => s.data.byteLength === data.byteLength && new Uint8Array(s.data).every((b, i) => b === bytes[i]));
   if (twin) return { name: twin.name, status: "same" };
-  const stem = file.name.slice(0, dot), ext = file.name.slice(dot).replace(/^\.txt$/i, ".tab"), have = new Set(mine.map(s => s.name));
-  let name = stem + ext;
-  for (let k = 2; have.has(name); k++) name = `${stem} (${k})${ext}`;
-  name = await send({ name, data });
+  const name = await send({ name: await freeName(file.name.replace(/\.txt$/i, ".tab")), data });
   if (/\.(mid|midi|gp|gpx|gp3|gp4|gp5|gtp)$/i.test(name)) {
     const r = await fetch(`/api/songs/${encodeURIComponent(name)}/tracks`);
     if (!r.ok || !(await r.json()).length) {
       await fetch(`/api/songs/private/${encodeURIComponent(name)}`, { method: "DELETE" }).catch(() => {});
-      throw Object.assign(new Error("unreadable"), { code: "unreadable" });
+      throw Object.assign(new Error(errorText({ code: "unreadable" })), { code: "unreadable" });
     }
   }
   await tx("readwrite", s => s.put({ name, data, added: Date.now() }));

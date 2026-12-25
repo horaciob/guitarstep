@@ -113,8 +113,9 @@ class Recorder:
 
     def append(self, x: np.ndarray) -> None:
         if self.n + len(x) > len(self.data):
-            grow = max(len(self.data), len(x))
-            self.data = np.concatenate([self.data, np.zeros(grow, np.float32)])
+            bigger = np.zeros(len(self.data) + max(len(self.data), len(x)), np.float32)      # takes no memory until it's filled
+            bigger[:self.n] = self.data[:self.n]
+            self.data = bigger
         self.data[self.n:self.n + len(x)] = x
         self.n += len(x)
 

@@ -95,3 +95,19 @@ def test_a_capo_goes_on_the_first_twelve_frets():
         with pytest.raises(catalog.CatalogError):
             catalog.parse_chart(f"capo: {capo}\nG | C\n")
     assert catalog.parse_chart("capo: 12\nG | C\n")["capo"] == 12
+
+
+def test_another_file_with_the_same_name_never_replaces_it(midi_bytes):
+    """Phones call every recording the same."""
+    up = lambda path, name, data: c.post(path, files=dict(file=(name, data))).json()["name"]
+    assert up("/api/songs", "a.mid", midi_bytes) == "a.mid" and up("/api/songs", "a.mid", midi_bytes + b"\0") == "a (2).mid"
+    assert up("/api/songs", "a.mid", midi_bytes) == "a.mid"                              # the very same: once
+    assert up("/api/takes", "New Recording.wav", b"RIFF1") == "New Recording.wav" and up("/api/takes", "New Recording.wav", b"RIFF2") == "New Recording (2).wav"
+    tab = "e|--0--1--|\nB|--------|\nG|--------|\nD|--------|\nA|--------|\nE|--------|\n"
+    assert up("/api/songs", "t.txt", tab.encode()) == "t.tab" and up("/api/songs", "t.txt", tab.replace("1", "3").encode()) == "t (2).tab"
+    assert (config.SONGS_DIR / "a.mid").read_bytes() == midi_bytes and (config.TAKES_DIR / "New Recording.wav").read_bytes() == b"RIFF1"
+
+
+def test_half_an_emoji_is_refused_with_nothing_saved():
+    r = c.post("/api/setlists", content='{"name": "\\ud83d x"}', headers={"content-type": "application/json"})
+    assert r.status_code == 400 and code(r) == "bad_request" and c.get("/api/setlists").json() == []

@@ -409,6 +409,26 @@ def test_a_score_kept_in_the_browser_is_used_but_never_saved(links, pg_url, midi
     assert bad.json()["detail"]["code"] == "bad_format"           # recordings aren't kept this way
 
 
+def test_a_score_of_the_browser_comes_back_with_a_name_that_is_free(links, midi_bytes):
+    c = signed_in(links, "midi@example.com")
+    put = lambda name: c.post("/api/songs/private", files=dict(file=(name, midi_bytes)))
+    put("mine.mid")
+    c.put("/api/songs/mine.mid/details", json=dict(title="The old one"))
+    tid = c.delete("/api/songs/mine.mid").json()["trash"]
+    put("mine.mid")                                                     # another one, uploaded later
+    assert c.get("/api/trash").json()["items"][0]["name"] == "mine.mid"
+    r = c.post(f"/api/trash/{tid}/restore?name=mine%20(2).mid").json()
+    assert r == dict(kind="song", name="mine (2).mid", private=True)
+    put("mine (2).mid")                                                 # what the browser does then
+    assert {s["name"]: s["title"] for s in c.get("/api/library").json()["songs"]}["mine (2).mid"] == "The old one"
+
+
+def test_characters_postgres_refuses(links):
+    c = signed_in(links, "nul@example.com")
+    assert c.post("/api/setlists", json=dict(name="a\0b")).json()["name"].replace("\0", "") == "ab"
+    assert c.get("/api/setlists").json()[0]["name"] == "ab"
+
+
 def zipfile_names(data: bytes) -> list[str]:
     import io
     import zipfile

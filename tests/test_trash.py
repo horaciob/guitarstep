@@ -69,6 +69,19 @@ def test_charts_and_takes_come_back_and_old_things_go():
     assert trash.view()["items"] == [] and list((config.HOME / "trash").iterdir()) == []
 
 
+def test_a_take_comes_back_beside_the_one_that_has_its_name_now():
+    config.TAKES_DIR.mkdir(parents=True, exist_ok=True)
+    p = config.TAKES_DIR / "a.wav"
+    p.write_bytes(b"old")
+    takeclick.click_path(p).write_text('{"clicks": "old"}')
+    takes.cleanup(0)
+    p.write_bytes(b"new")
+    trash.restore(trash.view()["items"][0]["id"])
+    back = config.TAKES_DIR / "a (2).wav"
+    assert p.read_bytes() == b"new" and back.read_bytes() == b"old"
+    assert takeclick.click_path(back).read_text() == '{"clicks": "old"}' and not takeclick.click_path(p).exists()
+
+
 def test_a_chart_that_cannot_be_read_goes_to_the_trash_too():
     catalog.restore_chart("odd", "title: Odd\nbpm: fast\n\nG | D\n")               # a file you wrote by hand
     text = catalog.user_charts()["odd"]

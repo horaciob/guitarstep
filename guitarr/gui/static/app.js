@@ -193,9 +193,9 @@ for (const up of $$(".songUpload")) {
     const fd = new FormData();
     fd.append("file", f);
     try {
-      const { keep, PRIVATE_EXT } = await import("./lib/private-songs.js");
+      const { keepNew, PRIVATE_EXT } = await import("./lib/private-songs.js");
       const r = (await isService()) && PRIVATE_EXT.test(f.name)
-        ? { name: await keep(f), kept: true }                 // a score: it stays in this browser
+        ? { name: (await keepNew(f)).name, kept: true }       // a score: it stays in this browser
         : await api("/api/songs", { method: "POST", body: fd });
       await loadSongs(r.name);
       await onSongChange("p");

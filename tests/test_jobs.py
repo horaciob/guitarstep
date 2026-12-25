@@ -129,3 +129,58 @@ def test_copies_of_moved_in_files_go_after_a_month(tmp_path, monkeypatch):
     assert jobs.tidy_imported() == 0                        # just moved in: kept for now
     assert jobs.tidy_imported(days=-1) == 2                 # a month later
     assert not list(home.glob("*.imported")) and (home / "plan.json").exists()
+
+
+def _user(c, pg_url):
+    from tests.test_service import _db
+    return _db(pg_url, "SELECT id::text FROM users WHERE email = %s", c.get("/api/auth/me").json()["user"]["email"])[0][0]
+
+
+def test_a_long_job_is_not_run_twice_and_one_whose_worker_died_is(links, pg_url, monkeypatch):
+    from tests.test_service import _db
+    monkeypatch.setattr(jobs, "BEAT_S", 0.05)
+    ran, again = [], []
+
+    def long(args):
+        ran.append(1)
+        if len(ran) == 1:
+            _db(pg_url, "UPDATE jobs SET started_at = now() - interval '2 hours', seen_at = now() - interval '2 hours' RETURNING id")     # it takes hours
+            time.sleep(0.4)                                                          # it says it's there meanwhile
+            again.append(jobs.run_next())                                            # another worker looks for work
+    monkeypatch.setitem(jobs.HANDLERS, "long", long)
+    uid = _user(signed_in(links, "ana@example.com"), pg_url)
+    with config.use_user(uid):
+        job = jobs.enqueue("long", {})
+        assert jobs.run_next() and again == [False] and jobs.get(job["id"])["status"] == "done"
+        job = jobs.enqueue("long", dict(n=2))
+        _db(pg_url, "UPDATE jobs SET status = 'running', attempts = 1, started_at = now() - interval '6 minutes' WHERE id = %s RETURNING id", job["id"])
+        assert jobs.run_next() and len(ran) == 2 and jobs.get(job["id"])["status"] == "done"
+
+
+def test_a_job_always_ends_whatever_its_result_is(links, pg_url, monkeypatch):
+    results = iter([dict(x=object()), dict(name="a\0b", level=float("nan"))])
+    monkeypatch.setitem(jobs.HANDLERS, "odd", lambda args: next(results))
+    uid = _user(signed_in(links, "ana@example.com"), pg_url)
+    with config.use_user(uid):
+        first = jobs.enqueue("odd", dict(n=1))
+        assert jobs.run_next()
+        assert jobs.get(first["id"])["status"] == "failed" and jobs.get(first["id"])["error"]["code"] == "job_failed"
+        second = jobs.enqueue("odd", dict(n=2))
+        assert jobs.run_next()
+        assert jobs.get(second["id"])["result"] == dict(name="ab", level=None)
+
+
+def test_measuring_a_folder_while_it_changes(tmp_path, monkeypatch):
+    from guitarr import quota
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "x.wav").write_bytes(b"12345")
+    (tmp_path / "gone.wav").symlink_to(tmp_path / "nothing")
+    real = quota.os.lstat
+
+    def lstat(p):
+        if str(p).endswith("deleted.wav"):
+            raise FileNotFoundError(p)
+        return real(p)
+    (tmp_path / "deleted.wav").write_bytes(b"123")
+    monkeypatch.setattr(quota.os, "lstat", lstat)
+    assert quota.folder_bytes(tmp_path) == 5

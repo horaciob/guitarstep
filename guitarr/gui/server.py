@@ -11,11 +11,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import errno
+import filecmp
 import io
 import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -28,7 +30,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify, theory
+from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify, theory, trash
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
@@ -61,6 +63,13 @@ async def disk_error(request, e: OSError):
     if e.errno in (errno.ENOSPC, errno.EDQUOT):
         return JSONResponse(status_code=507, content=dict(detail=dict(code="disk_full", message="There's no space left on the disk")))
     raise e
+
+
+@app.exception_handler(UnicodeEncodeError)
+async def not_text(request, e: UnicodeEncodeError):
+    """Half an emoji: nothing that can be saved or sent back."""
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=400, content=dict(detail=dict(code="bad_request", message="Those options aren't valid")))
 
 
 @app.exception_handler(jobs.JobPending)
@@ -126,12 +135,19 @@ class State:
         self.calib: dict = dict(running=False)
         self.calib_src = None        # a calibration's input when it comes from the browser
         self.listened: list[list] = []   # recent [start, end or None] of listening sessions (wall clock)
+        self.used = 0.0              # when someone last asked for it (monotonic)
+
+    def busy(self) -> bool:
+        return bool(self.session and self.session.running or self.thread and self.thread.is_alive() or self.tuner or self.probe or self.calib.get("running"))
 
     def listening_overlap(self, start: float, end: float) -> float:
         """Seconds of [start, end] during which a listening session was running."""
         import time
         now = time.time()
         return sum(max(0.0, min(end, e if e is not None else now) - max(start, s)) for s, e in self.listened)
+
+
+STATE_IDLE_S = 2 * 3600      # what someone who left doesn't use any more is forgotten: reports, sounds of the signal check
 
 
 class _PerUser:
@@ -143,11 +159,14 @@ class _PerUser:
         object.__setattr__(self, "_guard", threading.Lock())
 
     def current(self) -> State:
-        key = _user.get()
+        key, now = _user.get(), time.monotonic()
         with self._guard:
             st = self._states.get(key)
             if st is None:
+                for k in [k for k, x in self._states.items() if k is not None and now - x.used > STATE_IDLE_S and not x.busy()]:
+                    del self._states[k]
                 st = self._states[key] = State()
+            st.used = now
             return st
 
     def __getattr__(self, name):
@@ -718,25 +737,26 @@ def api_reminder_test():
 
 
 # ---------------------------------------------------------------- backup
-MAX_UPLOAD = 1024 ** 3
-
-
 @app.get("/api/backup")
 def api_backup(takes: bool = False):
-    return Response(backup.create(takes), media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="{backup.filename()}"'})
+    from starlette.background import BackgroundTask
+    fd, tmp = tempfile.mkstemp(suffix=".zip")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            backup.write(f, takes)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return FileResponse(tmp, media_type="application/zip", filename=backup.filename(), background=BackgroundTask(os.unlink, tmp))
 
 
 @app.post("/api/backup")
 def api_restore(file: UploadFile = File(...)):
-    data = file.file.read(MAX_UPLOAD + 1)
-    if len(data) > MAX_UPLOAD:
-        fail(400, "backup_too_big", "The backup is too big")
-    quota.check(len(data) + backup.unpacked_size(data))     # its files, and the safety copy of what's there
+    quota.check((file.size or 0) + backup.unpacked_size(file.file))     # its files, and the safety copy of what's there
     with S.lock:
         if S.session and S.session.running:
             fail(409, "busy", "Stop practicing first")
-        return backup.restore(data)
+        return backup.restore(file.file)
 
 
 # ---------------------------------------------------------------- practice plan
@@ -865,7 +885,8 @@ def _song_files() -> list[Path]:
     found = []
     for p in config.SONGS_DIR.iterdir():
         if p.suffix.lower() in REFERENCE_EXT and not p.name.startswith("."):
-            with contextlib.suppress(OSError):        # deleted meanwhile
+            with contextlib.suppress(OSError, UnicodeEncodeError):      # deleted meanwhile, or named in an old encoding (Linux)
+                p.name.encode()
                 found.append((p.stat().st_mtime, p))
     return [p for _, p in sorted(found, key=lambda x: -x[0])]
 
@@ -1109,13 +1130,10 @@ def upload_song(file: UploadFile = File(...)):
         if not looks_like_tab(text):
             fail(400, "bad_format", "That text file doesn't look like a tablature")
         name = Path(name).stem + ".tab"
-        quota.check(len(text.encode()))
-        (config.SONGS_DIR / name).write_text(text, encoding="utf-8")
-        return dict(name=name)
+        file.file, file.size = io.BytesIO(text.encode()), len(text.encode())
     if Path(name).suffix.lower() not in REFERENCE_EXT:
         fail(400, "bad_format", "Unsupported format: upload MIDI, Guitar Pro, MusicXML, a text tab or audio")
-    _save_upload(file, config.SONGS_DIR / name)
-    return dict(name=name)
+    return dict(name=_save_upload(file, config.SONGS_DIR / name).name)
 
 
 @app.post("/api/demo")
@@ -1274,8 +1292,12 @@ def takes_cleanup(body: dict):
         return takes_.cleanup(body.get("days"))
 
 
-def _save_upload(file: UploadFile, path: Path) -> None:
-    """Keeps an uploaded file, within the user's quota (web service)."""
+_naming = threading.Lock()      # two uploads with one name don't both find it free
+
+
+def _save_upload(file: UploadFile, path: Path) -> Path:
+    """Keeps an uploaded file, within the user's quota (web service). When there's another one with its name, this one
+    gets a number: phones call every recording the same."""
     quota.check(file.size or 0)
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f".{uuid.uuid4().hex}.part")      # a file with that name stays until this one is whole
@@ -1283,15 +1305,17 @@ def _save_upload(file: UploadFile, path: Path) -> None:
         with open(part, "wb") as f:
             shutil.copyfileobj(file.file, f)
         quota.check()
-        part.replace(path)
+        with _naming:
+            if path.exists() and not filecmp.cmp(part, path, shallow=False):
+                path = path.with_name(trash.free_name(path.parent, path.name))
+            part.replace(path)
     finally:
         part.unlink(missing_ok=True)
+    return path
 
 
 def _store_take(file: UploadFile) -> str:
-    name = kept_name(file.filename)
-    _save_upload(file, config.TAKES_DIR / name)
-    return name
+    return _save_upload(file, config.TAKES_DIR / kept_name(file.filename)).name
 
 
 @app.post("/api/takes")
@@ -1470,7 +1494,7 @@ def _teach(sess, ctx: dict) -> dict:
     if sess.judged_at is None:
         return dict(kept=False, heard="nothing")
     at = sess.judged_at + sess.opts.latency_ms / 1000
-    ear.keep(ctx["asked"], ctx["played"], ear.around(sess.rec.audio(), sess.sr, at), sess.sr)
+    ear.keep(ctx["asked"], ctx["played"], ear.around(sess, at), sess.sr)
     return dict(kept=True, heard="ok" if sess.events[0].status == "ok" else "wrong")
 
 
@@ -1486,7 +1510,9 @@ def live_dispute(body: dict):
     if it["type"] not in ("wrong", "missed", "fixed") or it.get("at") is None:
         fail(400, "nothing_heard", "There's no sound of that one")
     if not it.get("disputed"):
-        clip = ear.around(sess.rec.audio(), sess.sr, it["at"])
+        clip = ear.around(sess, it["at"])
+        if not len(clip):                         # its take was deleted meanwhile
+            fail(400, "nothing_heard", "There's no sound of that one")
         plain = not sess.ref.capo and not sess.opts.transpose
         ear.keep(it["label"] if plain else f"{it['label']}-moved", it["label"], clip, sess.sr)
         it["disputed"] = True

@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalog, config, library, recording, store
+from . import catalog, config, library, recording, store, takeclick
 from .errors import CodedError
 
 _lock = store.Lock("trash")
@@ -73,15 +73,16 @@ def view() -> dict:
     purge()
     items = _items()
     return dict(days=DAYS, bytes=sum(x["bytes"] for x in items), items=[
-        dict(id=x["id"], kind=x["kind"], title=x["title"], at=x["at"], bytes=x["bytes"], private=x.get("private", False), count=x.get("count", 1),
+        dict(id=x["id"], kind=x["kind"], name=x.get("name"), title=x["title"], at=x["at"], bytes=x["bytes"], private=x.get("private", False), count=x.get("count", 1),
              days_left=max(0, int(DAYS - (time.time() - x["at"]) / 86400))) for x in items])
 
 
-def restore(tid: str) -> dict:
+def restore(tid: str, name: str | None = None) -> dict:
+    """`name`: the one a score kept in the browser gets there (only the browser knows which are taken)."""
     with _lock:
         d = _dir(tid)
         x = json.loads((d / ITEM).read_text(encoding="utf-8"))
-        name = x.get("name")
+        name = x.get("private") and name or x.get("name")
         if x["kind"] == "chart":
             name = catalog.free_id(name)
             catalog.restore_chart(name, x["text"])
@@ -90,7 +91,7 @@ def restore(tid: str) -> dict:
                 name = free_name(config.SONGS_DIR, name)
                 config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
                 (d / x["files"].pop(0)).rename(config.SONGS_DIR / name)
-            if x["files"]:                                    # its recording
+            if x["files"] and not recording.files(name):      # its recording
                 to = recording.folder(name)
                 to.mkdir(parents=True, exist_ok=True)
                 for f in x["files"]:
@@ -103,9 +104,12 @@ def restore(tid: str) -> dict:
                     config.save(data)
         else:
             config.TAKES_DIR.mkdir(parents=True, exist_ok=True)
-            for f in x["files"]:
-                if (d / f).is_file() and not (config.TAKES_DIR / f).exists():
-                    (d / f).rename(config.TAKES_DIR / f)
+            for f in (d / f for f in x["files"] if not f.endswith(takeclick.SUFFIX)):
+                if f.is_file():
+                    to = config.TAKES_DIR / free_name(config.TAKES_DIR, f.name)
+                    if takeclick.click_path(f).is_file():
+                        takeclick.click_path(f).rename(takeclick.click_path(to))
+                    f.rename(to)
         shutil.rmtree(d, ignore_errors=True)
     return dict(kind=x["kind"], name=name, private=x.get("private", False))
 

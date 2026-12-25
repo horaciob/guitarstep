@@ -79,3 +79,57 @@ def test_backup_api(home):
     assert up.status_code == 200 and up.json()["restored"] > 0
     bad = c.post("/api/backup", files=dict(file=("b.zip", b"nope", "application/zip")))
     assert bad.json()["detail"]["code"] == "bad_backup"
+
+
+def _zip(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(backup.MANIFEST, "{}")
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("bad", [
+    {"progress.json": "[1]"}, {"setlists.json": "{}"}, {"config.toml": "a = "}, {"history/riff/1.json": "[1]"}, {"history/riff.json": "{}"},
+    {"charts/x.txt": b"\xff\xfe"}, {"plan.json": b"\xff"},
+])
+def test_a_damaged_backup_changes_nothing(home, bad):
+    make_data(home)
+    before = {p: p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    with pytest.raises(backup.BackupError) as e:
+        backup.restore(_zip({"songs/a.mid": b"other", **bad}))
+    assert e.value.code == "bad_backup"
+    assert {p: p.read_bytes() for p in home.rglob("*") if p.is_file()} == before
+
+
+def test_a_backup_cut_or_changed_on_its_way_changes_nothing(home):
+    make_data(home)
+    (home / "songs" / "b.mid").write_bytes(bytes(range(256)) * 50)
+    data = bytearray(backup.create())
+    at = data.index(b"songs/b.mid") + 30
+    data[at] ^= 0xFF                                         # one byte inside a song
+    (home / "songs" / "a.mid").write_bytes(b"now")
+    with pytest.raises(backup.BackupError) as e:
+        backup.restore(bytes(data))
+    assert e.value.code == "bad_backup" and (home / "songs" / "a.mid").read_bytes() == b"now" and not (home / "backups").exists()
+
+
+def test_files_a_zip_has_trouble_with(home):
+    import os
+    make_data(home)
+    os.utime(home / "songs" / "a.mid", (0, 0))                # 1970: a zip can't say that
+    (home / "songs" / "._a.mid").write_bytes(b"mac")
+    (home / "takes" / ".x.part").write_bytes(b"on its way")
+    n = names(backup.create(takes=True))
+    assert "songs/a.mid" in n and not any("/." in x for x in n)
+
+
+def test_the_safety_copy_has_your_takes_only_when_the_backup_brings_some(home):
+    make_data(home)
+    for takes in (False, True):
+        r = backup.restore(backup.create(takes=takes))
+        copy = home / "backups" / r["safety_copy"]
+        assert ("takes/t.wav" in names(copy.read_bytes())) is takes
+        copy.unlink()
+    assert not list((home / "backups").iterdir())

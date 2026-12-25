@@ -4,8 +4,10 @@ The local app keeps a folder per song in config.HISTORY_DIR; the web service kee
 `practice_sessions` (a user's folders from before the database are moved in on first use)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import shlex
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +17,10 @@ from . import config, db, store
 def song_id(ref_path: str, track: str | None = None, level: str | None = None) -> str:
     """`level`: an easier version of a song has its own history (simplify.py)."""
     base = Path(ref_path).stem + (f"--{track}" if track else "") + (f"--{level}" if level else "")
-    return re.sub(r"[^\w\-]+", "_", base).strip("_").lower() or "song"
+    sid = re.sub(r"[^\w\-]+", "_", base).strip("_").lower() or "song"
+    if len(sid.encode()) <= 200:
+        return sid
+    return sid.encode()[:180].decode(errors="ignore") + "-" + hashlib.sha1(sid.encode()).hexdigest()[:10]     # it's the name of a folder
 
 
 def save(result: dict, section: dict | None = None) -> Path | int:
@@ -39,8 +44,21 @@ def save(result: dict, section: dict | None = None) -> Path | int:
     return path
 
 
+def _load(p: Path) -> dict | None:
+    """A session's file; None when it can't be read."""
+    try:
+        d = json.loads(p.read_bytes())
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
 def _insert(conn, sid: str, data: dict) -> int:
     from psycopg.types.json import Jsonb
+    try:
+        datetime.fromisoformat(data["date"])
+    except (KeyError, TypeError, ValueError):               # from a file: anything could be there
+        data["date"] = datetime.now().isoformat(timespec="seconds")
     return conn.execute("INSERT INTO practice_sessions (user_id, song_id, kind, played_at, data) "
                         "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                         (config.user_id(), sid, data.get("kind") or "live", data["date"], Jsonb(data))).fetchone()["id"]
@@ -56,9 +74,8 @@ def _import_folders() -> None:
         if not root.is_dir():                  # another request moved it while we waited
             return
         for p in sorted(root.glob("*/*.json")):
-            try:
-                d = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            d = _load(p)
+            if d is None:
                 continue
             d.setdefault("date", datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="seconds"))
             _insert(conn, p.parent.name, d)
@@ -77,10 +94,9 @@ def export():
         return
     if config.HISTORY_DIR.is_dir():
         for p in sorted(config.HISTORY_DIR.glob("*/*.json")):
-            try:
-                yield p.parent.name, p.name, json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
+            d = _load(p)
+            if d is not None:
+                yield p.parent.name, p.name, d
 
 
 def restore_session(sid: str, name: str, data: dict) -> None:
@@ -107,13 +123,9 @@ def load_sessions(sid: str, since: str | None = None) -> list[dict]:
     folder = config.HISTORY_DIR / sid
     out = []
     for p in sorted(folder.glob("*.json")):
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-            d["file"] = p.name
-            if not since or (d.get("date") or "")[:10] >= since:
-                out.append(d)
-        except (OSError, json.JSONDecodeError):
-            continue
+        d = _load(p)
+        if d is not None and (not since or (d.get("date") or "")[:10] >= since):
+            out.append(dict(d, file=p.name))
     return out
 
 
@@ -212,8 +224,8 @@ def suggest_command(sid: str, sessions: list[dict]) -> str | None:
     ref = sessions[-1].get("reference", {})
     b = min(r["bar"] for r in bars[:2]), max(r["bar"] for r in bars[:2])
     path = ref.get("path") or ""
-    source = f"--chart {path.split(':', 1)[1]}" if path.startswith("chart:") else path
-    track = f" --track {ref['track']!r}" if ref.get("track") else ""
+    source = f"--chart {shlex.quote(path.split(':', 1)[1])}" if path.startswith("chart:") else shlex.quote(path)
+    track = f" --track {shlex.quote(ref['track'])}" if ref.get("track") else ""
     return (f"guitarr live {source}{track} --start-bar {b[0]} --end-bar {b[1]} "
             f"--mode tempo --speed 0.7 --trainer")
 

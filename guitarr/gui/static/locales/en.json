@@ -272,7 +272,8 @@
    "long_name": "Use 80 characters or fewer.",
    "bad_section": "That section isn't there any more.",
    "bad_strum": "Pick a pattern and two chords.",
-   "bad_drill": "Unknown drill."
+   "bad_drill": "Unknown drill.",
+   "browser_full": "There's no room left in this browser: delete songs you don't need, or free some space on the device."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",
