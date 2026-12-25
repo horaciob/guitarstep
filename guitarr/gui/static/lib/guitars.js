@@ -1,6 +1,6 @@
 // Your guitars (Settings): each one with its gate, sensitivity, input and tuning, and the judge fitted to it.
 import { t } from "./i18n.js";
-import { $, $$, api, esc } from "./ui.js";
+import { $, $$, api, esc, once } from "./ui.js";
 
 /** changed() reloads the settings after going to another guitar. */
 export async function renderGuitars(box, changed) {
@@ -26,7 +26,7 @@ export async function renderGuitars(box, changed) {
         <button class="btn small">${esc(t("guitars.add"))}</button></form>
       ${error ? `<p class="field-error" role="alert">${esc(error)}</p>` : ""}
       <p class="small">${esc(t("ear.state", { count: ear.count }))} <a href="#/ear">${esc(t("ear.open"))}</a></p>`;
-    $("#guitarAdd", box).onsubmit = e => { e.preventDefault(); act("/api/guitars", { json: { name: e.target.elements.name.value, kind: e.target.elements.kind.value } }); };
+    $("#guitarAdd", box).onsubmit = once(e => act("/api/guitars", { json: { name: e.target.elements.name.value, kind: e.target.elements.kind.value } }));
     $$("li", box).forEach(li => {
       const url = `/api/guitars/${li.dataset.id}`, on = (s, f) => { const b = $(s, li); if (b) b.onclick = f; };
       on("[data-use]", () => act(`${url}/use`, { method: "POST" }));

@@ -98,6 +98,7 @@ def test_quiz_over_the_api_records_progress():
 
 def test_theory_endpoints():
     from fastapi.testclient import TestClient
+    from guitarr import config
     from guitarr.gui.server import app
 
     c = TestClient(app)
@@ -107,6 +108,10 @@ def test_theory_endpoints():
     assert vs and all(len(v["frets"]) == 6 for v in vs)
     assert c.post("/api/theory/name", json=dict(frets=[-1, 3, 2, 0, 1, 0])).json()["names"][0] == "C"
     assert c.post("/api/theory/name", json=dict(frets=[1, 2])).status_code == 400
+    config.save_instrument(tuning="drop_d")
+    named = c.post("/api/theory/name", json=dict(frets=[0, 0, 0, 2, 3, 2], tuned=True)).json()     # on your guitar: drop D
+    assert named["names"][0] == "D" and named["notes"][0].startswith("D")
+    assert c.post("/api/theory/name", json=dict(frets=[-1, 3, 2, 0, 1, 0])).json()["names"][0] == "C"      # a shape: standard
     r = c.post("/api/theory/voice-lead", json=dict(progression="Dm7 G7 Cmaj7", kind="shell")).json()
     assert [s["name"] for s in r["shapes"]] == ["Dm7", "G7", "Cmaj7"]
     assert c.post("/api/theory/voice-lead", json=dict(progression="Dm7")).json()["detail"]["code"] == "bad_progression"

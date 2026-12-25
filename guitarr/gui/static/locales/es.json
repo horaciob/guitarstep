@@ -301,7 +301,8 @@
    "chart_time": "\"{{value}}\" no es un compás: escribí 4/4, 3/4 o 6/8.",
    "chart_missing": "Ese cifrado ya no está.",
    "chart_unknown": "Acordes que no están en el diccionario: {{chords}}.",
-   "chart_not_yours": "Solo podés borrar tus propios cifrados."
+   "chart_not_yours": "Solo podés borrar tus propios cifrados.",
+   "needs_https": "El navegador sólo deja usar el micrófono y la cámara en localhost o por https."
   },
   "practice": {
    "mark_hammer": "(ligado ascendente)",

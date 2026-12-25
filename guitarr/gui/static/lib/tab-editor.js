@@ -11,7 +11,11 @@ export async function openTabEditor(box, o) {
   const send = async body => {
     error = "";
     try { await api(url, { json: { ...body, track: o.track } }); await o.changed(); await load(); }
-    catch (e) { error = e.message; }
+    catch (e) {
+      error = e.message;
+      const p = $(".te-err", box);
+      if (!resetting && p) { p.textContent = error; p.hidden = false; return; }          // what you typed stays
+    }
     resetting = false;
     draw();
   };
@@ -20,6 +24,7 @@ export async function openTabEditor(box, o) {
     return (tb[2] || []).includes("harm") ? [] : tuning.map((open, k) => [k + 1, pitch - open]).filter(([s, f]) => f >= 0 && f <= 24 && s !== tb[0]);
   };
   function draw() {
+    const wasOpen = c => $(c, box)?.open ? " open" : "";
     const e = o.event(), strings = o.tuning().length, keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     const num = (name, label, value, attrs) => `<label class="field"><span>${esc(label)}</span><input type="number" name="${name}" value="${value}" ${attrs}></label>`;
     box.innerHTML = `<div class="row-between"><h2>${esc(t("tabedit.title"))}</h2><button type="button" class="btn small primary" data-k="close">${esc(t("tabedit.done"))}</button></div>
@@ -36,12 +41,12 @@ export async function openTabEditor(box, o) {
           <label class="field-inline small">${esc(t("tabedit.string"))} <input type="number" name="string" min="1" max="${strings}" value="${e.tab[j][0] || 1}"></label>
           <label class="field-inline small">${esc(t("tabedit.fret"))} <input type="number" name="fret" min="0" max="24" value="${e.tab[j][1] ?? 0}"></label>
           <button class="btn small">${esc(t("tabedit.change"))}</button></form></fieldset>` : "").join("") : ""}
-      ${error ? `<p class="field-error" role="alert">${esc(error)}</p>` : ""}
-      <details class="te-add"${info.addOpen ? " open" : ""}><summary>${esc(t("tabedit.add"))}</summary><form class="row left wrap">
+      <p class="field-error te-err" role="alert"${error ? "" : " hidden"}>${esc(error)}</p>
+      <details class="te-add"${wasOpen(".te-add")}><summary>${esc(t("tabedit.add"))}</summary><form class="row left wrap">
         ${num("bar", t("tabedit.bar"), e ? o.where(e.time)[0] : 1, 'min="1"')}${num("beat", t("tabedit.beat"), e ? o.where(e.time)[1] : 1, 'min="1" step="0.25"')}
         ${num("string", t("tabedit.string"), 1, `min="1" max="${strings}"`)}${num("fret", t("tabedit.fret"), 0, 'min="0" max="24"')}
         ${num("length", t("tabedit.length"), 1, 'min="0.25" step="0.25"')}<button class="btn small">${esc(t("tabedit.add_it"))}</button></form></details>
-      ${info.audio ? `<details class="te-grid"${info.gridOpen ? " open" : ""}><summary>${esc(t("tabedit.grid"))}</summary><p class="muted small">${esc(t("tabedit.grid_hint"))}</p><form class="row left wrap">
+      ${info.audio ? `<details class="te-grid"${wasOpen(".te-grid")}><summary>${esc(t("tabedit.grid"))}</summary><p class="muted small">${esc(t("tabedit.grid_hint"))}</p><form class="row left wrap">
         ${num("bpm", "BPM", info.now.bpm, 'min="20" max="400" step="0.1"')}${num("first_beat", t("tabedit.first_beat"), info.now.first_beat, 'min="0" step="0.01"')}
         ${num("beats_per_bar", t("tabedit.per_bar"), info.now.beats_per_bar, 'min="1" max="16"')}<button class="btn small">${esc(t("tabedit.change"))}</button>
         ${info.grid ? `<button type="button" class="btn small ghost" data-k="gridoff">${esc(t("tabedit.grid_auto"))}</button>` : ""}</form></details>` : ""}
@@ -63,7 +68,7 @@ export async function openTabEditor(box, o) {
       $("[data-remove]", f).onclick = () => send({ op: "remove", id });
       $("form", f).onsubmit = ev => { ev.preventDefault(); send({ op: "change", id, string: ev.target.string.value, fret: ev.target.fret.value }); };
     });
-    $(".te-add form", box).onsubmit = ev => { ev.preventDefault(); info.addOpen = true; send({ op: "add", ...Object.fromEntries(new FormData(ev.target)) }); };
+    $(".te-add form", box).onsubmit = ev => { ev.preventDefault(); send({ op: "add", ...Object.fromEntries(new FormData(ev.target)) }); };
     const grid = $(".te-grid form", box);
     if (grid) grid.onsubmit = ev => { ev.preventDefault(); send({ op: "grid", ...Object.fromEntries(new FormData(ev.target)) }); };
     const back = keep && $(`[data-k="${keep}"]`, box);

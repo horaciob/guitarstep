@@ -41,7 +41,7 @@ export async function mount(el, { params = {} }) {
         const { chart } = await api(`/api/charts/${encodeURIComponent(it.id)}`);
         bpm = chart.bpm; bar = chart.beats_per_bar;
         chips = chipsHtml({ tuning: chart.tuning, bpm: chart.bpm, time: `${chart.beats_per_bar}/4`, capo: chart.capo, swing: chart.swing });
-        body = `<h1 class="stage-title">${esc(tc(`charts.${chart.id}.title`, chart.title))}</h1>${chips}${strumHtml(chart.strum)}<div class="stage-bars">${barsHtml(chart)}</div>`;
+        body = `<h1 class="stage-title">${esc(tc(`charts.${chart.id}.title`, chart.title))}</h1>${chips}${strumHtml(chart.strum, chart.beats_per_bar)}<div class="stage-bars">${barsHtml(chart)}</div>`;
       } catch (e) { body = `<p class="err">${esc(e.message)}</p>`; }
     } else {
       try {
@@ -90,10 +90,14 @@ export async function mount(el, { params = {} }) {
     stopScroll();
     if (!state.speed) return;
     const box = $("#stageBody", el);
-    let last = performance.now();
+    let last = performance.now(), at = box ? box.scrollTop : 0;
     const step = now => {                           // pixels per second grow with the speed (1 slow … 10 fast)
       const dt = (now - last) / 1000; last = now;
-      if (box) box.scrollTop += dt * state.speed * 9;
+      if (box) {
+        if (Math.abs(box.scrollTop - at) > 2) at = box.scrollTop;           // you moved it by hand
+        at = Math.min(at + dt * state.speed * 9, box.scrollHeight - box.clientHeight);
+        box.scrollTop = at;                         // the browser may round it: the fraction is kept in `at`
+      }
       scroller = requestAnimationFrame(step);
     };
     scroller = requestAnimationFrame(step);
@@ -125,7 +129,7 @@ export async function mount(el, { params = {} }) {
     const k = e.key;
     if (k === "ArrowRight" || k === "PageDown") { e.preventDefault(); act("next"); }
     else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); act("prev"); }
-    else if (k === " ") { e.preventDefault(); setSpeed(state.speed ? 0 : 4); }
+    else if (k === " ") { e.preventDefault(); if (!e.repeat) setSpeed(state.speed ? 0 : 4); }
     else if (k === "ArrowUp") { e.preventDefault(); setSpeed(state.speed + 1); }
     else if (k === "ArrowDown") { e.preventDefault(); setSpeed(state.speed - 1); }
     else if (k === "+" || k === "=") act("bigger");

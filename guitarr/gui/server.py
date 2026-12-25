@@ -1445,21 +1445,25 @@ def live_start(body: dict):
             chord_thr=guitars.chord_thr(), one=ctx["type"] == "teach",
             timing_tol=0.09 if chart and (ropts.chart or {}).get("swing") else 0.06,
         )
-        try:
-            sess = LiveSession(ref, opts, src=StreamSource(sr) if browser else None)
-        except AudioError as e:
-            fail(400, e.code, str(e))
-        if rec:
-            get_ready(rec, sess)
-        if not body.get("simulate"):
-            plan.pause_timer()          # it started: the session counts its own time
         section = _section(body)
         what = f"chart:{body['chart']}" if body.get("chart") else f"song:{_safe_name(body['song'])}" if body.get("song") else None
         spot = dict(track=body.get("track") or None, start_bar=_int(body.get("start_bar")), end_bar=_int(body.get("end_bar")), mode=mode)
         if ctx["type"] == "practice" and what:
             ctx.update(ref=what, track=spot["track"], start_bar=spot["start_bar"], end_bar=spot["end_bar"])
-        if ctx["type"] == "practice" and what and not opts.simulate:
-            library.started(what, speed=speed, **spot)
+        try:
+            sess = LiveSession(ref, opts, src=StreamSource(sr) if browser else None)
+        except AudioError as e:
+            fail(400, e.code, str(e))
+        try:
+            if rec:
+                get_ready(rec, sess)
+            if not body.get("simulate"):
+                plan.pause_timer()      # it started: the session counts its own time
+            if ctx["type"] == "practice" and what and not opts.simulate:
+                library.started(what, speed=speed, **spot)
+        except BaseException:
+            sess.src.stop()             # it won't start: the input doesn't stay open
+            raise
         if ctx["type"] == "teach":
             sess.opts.save_dir = None                 # only the strum is kept, not a take
         S.session, S.ctx, S.final, S.saved = sess, ctx, None, None

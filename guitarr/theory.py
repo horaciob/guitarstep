@@ -532,8 +532,9 @@ def voicings(symbol: str, kind: str, lo: int = 0, hi: int = 15) -> list[dict]:
     return out
 
 
-def shape_pitches(frets: list[int]) -> list[int]:
-    return [OPEN[i] + f for i, f in enumerate(frets) if f >= 0]
+def shape_pitches(frets: list[int], tuning: list[int] | None = None) -> list[int]:
+    """The notes of a shape, from the lowest string; `tuning`: the open strings in that order (standard without it)."""
+    return [open_ + f for open_, f in zip(tuning or OPEN, frets) if f >= 0]
 
 
 # ---------------------------------------------------------------- voice leading

@@ -1,6 +1,6 @@
 // Setlists: charts and songs in the order you'll play them, with a warning wherever the tuning changes.
 import { t, tc } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, once, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 
 const tuningName = id => t(`instrument.t_${id}`, { defaultValue: id });
@@ -46,7 +46,7 @@ export async function mount(el, { params = {} }) {
         <label class="field-inline small">${esc(t("setlists.add_chart"))}
           <select id="addChart"><option value="">—</option>${charts.filter(c => !c.error).map(c => `<option value="${esc(c.id)}">${esc(chartTitle(c))}</option>`).join("")}</select></label>
         ${songs.length ? `<label class="field-inline small">${esc(t("setlists.add_song"))}
-          <select id="addSong"><option value="">—</option>${songs.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")}</select></label>` : ""}
+          <select id="addSong"><option value="">—</option>${songs.map(s => `<option value="${esc(s.name)}">${esc(s.title || s.name)}</option>`).join("")}</select></label>` : ""}
       </div>
       <details class="assign-share"><summary>${esc(t("assign.share"))}</summary>
         <p class="muted small">${esc(t("assign.share_hint"))}</p>
@@ -54,15 +54,14 @@ export async function mount(el, { params = {} }) {
         <a class="btn small" id="assignDl" download>${esc(t("assign.download"))}</a></details>
     </section>` : lists.length ? `<p class="muted">${esc(t("setlists.pick"))}</p>` : ""}`;
 
-  $("#newForm", el).onsubmit = async ev => {
-    ev.preventDefault();
+  $("#newForm", el).onsubmit = once(async () => {
     const err = $("#newErr", el);
     if (!$("#newName", el).value.trim()) { err.textContent = t("setlists.err_empty_name"); err.hidden = false; return; }
     try {
       const s = await api("/api/setlists", { json: { name: $("#newName", el).value } });
       location.hash = `#/setlists?id=${s.id}`;
     } catch (e) { err.textContent = t(`setlists.err_${e.code}`, { defaultValue: e.message }); err.hidden = false; }
-  };
+  });
   $("#assignFile", el).onchange = async ev => {
     const f = ev.target.files[0], err = $("#assignErr", el);
     if (!f) return;

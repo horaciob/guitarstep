@@ -10,7 +10,8 @@ import { playChart, strumHtml } from "./charts.js";
 import { dictation } from "./dictation.js";
 
 const running = new Set();      // things to stop when you leave the page: { stop() }
-export function stopAll() { running.forEach(r => { try { r.stop(); } catch { /* already stopped */ } }); running.clear(); }
+let visit = 0;                  // what was being asked for when you left doesn't start
+export function stopAll() { visit++; running.forEach(r => { try { r.stop(); } catch { /* already stopped */ } }); running.clear(); }
 
 // ------------------------------------------------------------------ metronome
 // Accents per beat (click a dot: accent → normal → silent), subdivisions, a count-in bar, and "silent bars"
@@ -71,7 +72,8 @@ export function metronome(box) {
   $("#tap", box).onclick = tap;
   const onKey = e => {
     if (!document.body.contains(box) || e.target.closest("button, input, select")) return;
-    if (e.code === "Space") { e.preventDefault(); tap(); }
+    if (e.repeat && (e.code === "Space" || e.key.toLowerCase() === "m")) e.preventDefault();       // held down: once
+    else if (e.code === "Space") { e.preventDefault(); tap(); }
     else if (e.key === "m" || e.key === "M") { e.preventDefault(); $("#play", box).click(); }      // M: start / stop
     else if (e.key === "+" || e.key === "=") setBpm(bpm + 1);
     else if (e.key === "-") setBpm(bpm - 1);
@@ -138,13 +140,15 @@ export async function randomBox(box) {
     </div>`;
   const field = (k, label, value) => `<div class="rand-field${locked.has(k) ? " locked" : ""}"><small class="muted">${esc(label)}</small>
     <b>${esc(value)}</b><button class="btn small" data-lock="${k}" aria-pressed="${locked.has(k)}">${locked.has(k) ? "🔒 " + esc(t("rand.locked")) : "🔓 " + esc(t("rand.lock"))}</button></div>`;
+  let asked = 0;
   const draw = async () => {
-    const [lo, hi] = POSITIONS[cur.pos];
+    const [lo, hi] = POSITIONS[cur.pos], my = ++asked;
     $("#rand", box).innerHTML = field("key", t("rand.key"), cur.key) + field("quality", t("rand.chord"), cur.key + SUFFIX[cur.quality])
       + field("scale", t("rand.scale"), t(`quiz.scale_${cur.scale}`)) + field("pos", t("rand.position"), t("tools.window_n", { lo, hi }));
     $$("[data-lock]", box).forEach(b => b.onclick = () => { locked.has(b.dataset.lock) ? locked.delete(b.dataset.lock) : locked.add(b.dataset.lock); draw(); });
     try {
       const sc = (await api(`/api/theory/scale?key=${encodeURIComponent(cur.key)}&name=${cur.scale}`)).notes;
+      if (my !== asked) return;                                // you rolled again meanwhile
       const byPc = new Map(sc.map(x => [x.pc, x]));
       const marks = [];
       instrument.strings.forEach((open, i) => {
@@ -315,13 +319,16 @@ export async function earTrainer(box, params) {
     return;
   }
   if (kind === "cycle") return intervalCycle(box, params, prog);
-  let task = null;
-  const go = $("#earGo", box), msg = $("#earMsg", box), out = $("#earBox", box);
+  let task = null, asking = false;
+  const go = $("#earGo", box), msg = $("#earMsg", box), out = $("#earBox", box), here = visit;
   go.onclick = async () => {
     if (task) { task.stop(); return; }
+    if (asking) return;
+    asking = true;
     $("#earResult", box).hidden = true;
     let d;
-    try { d = await api("/api/ear/draw", { json: { kind, count: 10 } }); } catch (e) { return toast(e.message); }
+    try { d = await api("/api/ear/draw", { json: { kind, count: 10 } }); } catch (e) { return toast(e.message); } finally { asking = false; }
+    if (here !== visit) return;                                // you left meanwhile
     go.textContent = t("lesson.stop");
     task = runAnswers(out, { drawn: d, finishUrl: "/api/ear/finish", onReveal: r => r && r.frets ? `<div class="mini-chord">${chordSvg({ id: r.name, frets: r.frets }, { size: 100 })}<b>${esc(r.name)}</b></div>` : "" });
     running.add(task);
@@ -361,7 +368,8 @@ function intervalCycle(box, params, prog) {
     <p class="cycle-tally muted center" aria-live="polite"></p>`;
   $$("#cycMod button", out).forEach(b => b.onclick = () => { location.hash = `#/tools?tab=ear&ear=cycle&module=${b.dataset.m}`; });
   const beats = $$(".cyc-beat", out), btns = $$(".cycle-answers .q-choice", out), tally = $(".cycle-tally", out);
-  let timer = null, d = null, i = -1, beat = -1, chosen = null, right = 0, asked = 0;
+  let timer = null, d = null, i = -1, beat = -1, chosen = null, right = 0, asked = 0, asking = false;
+  const here = visit;
   const show = () => beats.forEach((b, k) => b.classList.toggle("on", k === beat));
   const answer = iv => {
     if (beat < 0 || chosen !== null || !d) return;
@@ -412,7 +420,12 @@ function intervalCycle(box, params, prog) {
   go.textContent = `▶ ${t("ear.cycle_start")}`;
   go.onclick = async () => {
     if (timer) return stop();
-    try { d = await api("/api/ear/draw", { json: { kind: "cycle", module, mode: $("#cycMode", out).value } }); } catch (e) { return toast(e.message); }
+    if (asking) return;
+    asking = true;
+    let got;
+    try { got = await api("/api/ear/draw", { json: { kind: "cycle", module, mode: $("#cycMode", out).value } }); } catch (e) { return toast(e.message); } finally { asking = false; }
+    if (here !== visit) return;                                // you left meanwhile
+    d = got;
     i = -1; beat = -1; right = 0; asked = 0;
     msg.textContent = ""; tally.textContent = "";
     go.textContent = t("lesson.stop");
@@ -473,7 +486,7 @@ export async function strumLibrary(box) {
     <div class="strum-list">${patterns.map(p => `
       <article class="strum-card" data-id="${esc(p.id)}">
         <header><b>${esc(name(p))}</b><small class="muted">${esc(p.time)} · ${esc(t("charts.level", { n: p.level }))}</small></header>
-        ${strumHtml(p.strum)}
+        ${strumHtml(p.strum, +p.time.split("/")[0])}
         <p class="small muted">${esc(tip(p))}</p>
         <div class="row left wrap"><button class="btn small" data-act="demo">♪ ${esc(t("strum.hear"))}</button>
           <button class="btn small primary" data-act="practice">${esc(t("lesson.listen"))}</button>

@@ -77,6 +77,7 @@ export async function mount(el, { segs }) {
     toChart.disabled = true; msg.textContent = t("chart.rec_working");
     try {
       const r = await api(`/api/songs/${encodeURIComponent(name)}/chart`, { method: "POST" });
+      if (!el.isConnected) return;                              // you left: it stays where you are
       try { sessionStorage.setItem("guitarr.chart.draft", r.text); } catch { /* private window */ }
       location.hash = "#/chart/new?draft=1";
     } catch (e) { msg.textContent = e.message; toChart.disabled = false; }

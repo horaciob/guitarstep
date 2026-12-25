@@ -72,7 +72,8 @@ export function songRecording(box, { onListen, track }) {
     on("#recSeparate", "onclick", () => work(t("record.separating"), () => api(url("/separate"), { method: "POST" })));
     on("#recListen", "onclick", onListen);
     on("#recNudge", "onchange", async e => {
-      try { info = await api(url(), { method: "PUT", json: { nudge_ms: +e.target.value || 0 } }); } catch (err) { toast(err.message); }
+      const name = song;
+      try { const got = await api(url(), { method: "PUT", json: { nudge_ms: +e.target.value || 0 } }); if (song === name) info = got; } catch (err) { toast(err.message); }
     });
     on("#recRemove", "onclick", () => {
       const b = $("#recRemoveBox", box);

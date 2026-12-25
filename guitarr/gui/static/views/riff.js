@@ -1,7 +1,7 @@
 // Play something and have it written: record it, see its notation and tab, fix the tempo and the bar line, and keep it as a
 // song (then the tab editor, the notation and the files are the same as for any other).
-import { msgText, t } from "../lib/i18n.js";
-import { $, $$, api, esc, pluck } from "../lib/ui.js";
+import { lang, msgText, t } from "../lib/i18n.js";
+import { $, $$, api, esc, once, pluck } from "../lib/ui.js";
 import { listen } from "../lib/listen.js";
 import { tabHtml } from "./sheet.js";
 
@@ -21,7 +21,7 @@ export async function riff(box, params = {}) {
       <div class="row center wrap"><button class="btn primary xl" id="rfGo">${esc(t("lesson.listen"))}</button></div>
       <p class="ex-msg muted center" id="rfMsg" aria-live="polite"></p>
       ${takes.length ? `<label class="field-inline small">${esc(t("riff.from_take"))} <select id="rfTake"><option value="">—</option>${takes.slice(0, 40).map(x =>
-        `<option value="${esc(x.name)}">${esc(new Date(x.mtime * 1000).toLocaleString())} · ${esc(x.name)}</option>`).join("")}</select></label>` : ""}</div>
+        `<option value="${esc(x.name)}">${esc(new Date(x.mtime * 1000).toLocaleString(lang()))} · ${esc(x.name)}</option>`).join("")}</select></label>` : ""}</div>
     <div id="rfOut"></div>`;
   const msg = $("#rfMsg", box), go = $("#rfGo", box), out = $("#rfOut", box), withClick = $("#rfClick", box);
   const say = (text, cls = "muted") => { msg.className = `ex-msg ${cls} center`; msg.textContent = text; };
@@ -87,8 +87,7 @@ export async function riff(box, params = {}) {
       r.lane.notes.forEach(n => timers.push(setTimeout(() => pluck(n.p, 0, 0.35), 1000 * (n.s - s0))));     // by timers, so it can be stopped
       timers.push(setTimeout(() => { timers = []; hear.textContent = `♪ ${t("riff.hear")}`; }, 1000 * end + 300));
     };
-    $("#rfSave", out).onsubmit = async ev => {
-      ev.preventDefault();
+    $("#rfSave", out).onsubmit = once(async ev => {
       const err = $("#rfErr", out);
       try {
         const { name } = await api("/api/riff/save", { json: { ...how, title: $("#rfTitle", out).value } }), song = encodeURIComponent(name);
@@ -98,7 +97,7 @@ export async function riff(box, params = {}) {
           <a class="btn small" href="#/song/${song}">${esc(t("riff.page"))}</a><a class="btn small" href="/api/songs/${song}/part.mid" download>MIDI</a>
           <a class="btn small" href="/api/songs/${song}/score.musicxml" download>MusicXML</a></div>`;
       } catch (e) { err.textContent = e.message; err.hidden = false; }
-    };
+    });
   }
   if (params.take) written(params.take);
 }

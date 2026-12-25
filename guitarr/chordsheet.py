@@ -109,7 +109,8 @@ def convert(text: str) -> dict:
             title = raw.strip()
     if not bars:
         raise ValueError("No chords found: write the chords on their own line above the lyrics, or inline like [G].")
-    head = [f"title: {title or 'My song'}"] + ([f"artist: {artist}"] if artist else []) + ["bpm: 80", ""]
+    plain = lambda s: re.sub(r"\s#(?=\s|$)\s*", " #", s)              # "Song # 9": a loose # starts a comment in a chart
+    head = [f"title: {plain(title or 'My song')}"] + ([f"artist: {plain(artist)}"] if artist else []) + ["bpm: 80", ""]
     while body and not body[0]:
         body.pop(0)
     return dict(text="\n".join(head + body) + "\n", title=title, artist=artist, bars=bars, sections=sections)

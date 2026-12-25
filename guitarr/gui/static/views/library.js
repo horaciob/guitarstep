@@ -1,6 +1,6 @@
 // Your songs: search, filter and sort them, give them a title and tags, mark favorites, delete them.
 import { lang, t } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, once, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 import { renderImport } from "../lib/import-folder.js";
 import { fold, matcher } from "../lib/search.js";
@@ -55,7 +55,11 @@ export async function mount(el) {
         <p class="muted small">${esc(t("library.file", { name: s.name }))}</p><p class="field-error" hidden></p>
         <div class="row left"><button class="btn small primary" type="submit">${esc(t("library.save"))}</button><button class="btn small" type="button" data-cancel>${esc(t("library.cancel"))}</button></div></form>` : ""}</li>`;
 
+  let typed = null;                                            // what you're writing in the form stays when the list is drawn again
   function draw(focus) {
+    const open = $(".lib-form", el);
+    if (open) typed = { of: open.closest(".lib-row").dataset.name, values: Object.fromEntries(new FormData(open)) };
+    if (!typed || typed.of !== state.editing) typed = null;
     $(".lib-bar", el).hidden = !data.songs.length;
     if (!data.songs.length) {
       $("#libCount", el).textContent = "";
@@ -71,7 +75,8 @@ export async function mount(el) {
     $$(".lib-row", el).forEach(li => {
       const s = data.songs.find(x => x.name === li.dataset.name), on = (sel, fn) => { const b = $(sel, li); if (b) b.onclick = fn; };
       on("[data-fav]", async () => {
-        try { await api(`${url(s)}/details`, { method: "PUT", json: { favorite: !s.favorite } }); s.favorite = !s.favorite; draw([s.name, "[data-fav]"]); }
+        const favorite = !s.favorite;
+        try { await api(`${url(s)}/details`, { method: "PUT", json: { favorite } }); s.favorite = favorite; draw([s.name, "[data-fav]"]); }
         catch (e) { toast(e.message); }
       });
       $$("[data-tag]", li).forEach(b => b.onclick = () => { state.tag = b.dataset.tag; save(); draw(); });
@@ -79,7 +84,7 @@ export async function mount(el) {
       on("[data-cancel]", () => { state.editing = null; draw([s.name, "[data-edit]"]); });
       on("[data-del]", () => { state.removing = s.name; draw([s.name, "[data-no]"]); });
       on("[data-no]", () => { state.removing = null; draw([s.name, "[data-del]"]); });
-      on("[data-yes]", async () => {
+      on("[data-yes]", once(async () => {
         try {
           const r = await api(url(s), { method: "DELETE" });
           if (s.private) await (await import("../lib/private-songs.js")).forget(s.name, r.trash);
@@ -88,8 +93,9 @@ export async function mount(el) {
           toast(t("library.deleted", { title: s.title }), true);
           await reload();
         } catch (e) { toast(e.message); }
-      });
+      }));
       const form = $(".lib-form", li);
+      if (form && typed) for (const [k, v] of Object.entries(typed.values)) form.elements[k].value = v;
       if (form) form.onsubmit = async ev => {
         ev.preventDefault();
         const f = new FormData(form), err = $(".field-error", form), v = k => f.get(k).trim();

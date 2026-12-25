@@ -47,7 +47,7 @@ const fileButton = (id, label, name = "") => `<span class="file-pick"><label cla
   <small class="muted" id="${id}Name">${esc(name)}</small></span>`;
 
 // ------------------------------------------------------------------ tone match: your sound's EQ toward a recording's
-const match = { target: null, name: "", mine: null, busy: "", progress: 0 };
+const match = { target: null, name: "", start: 0, mine: null, busy: "", progress: 0 };
 
 function renderMatch() {
   const col = root && $("#matchCol", root);
@@ -58,7 +58,7 @@ function renderMatch() {
     <p class="muted small">${esc(t("rig.match_hint"))}</p>
     <div class="row left wrap">
       ${fileButton("mFile", t("rig.match_file"), match.name)}
-      <label class="field-inline small">${esc(t("rig.match_from"))} <input type="number" id="mStart" min="0" step="1" value="0" style="width:5em"> s</label>
+      <label class="field-inline small">${esc(t("rig.match_from"))} <input type="number" id="mStart" min="0" step="1" value="${match.start}" style="width:5em"> s</label>
     </div>
     <div class="row left wrap">
       <button class="btn small" id="mMine" ${rig.running && !match.busy ? "" : "disabled"}>${esc(t("rig.match_measure"))}</button>
@@ -72,13 +72,14 @@ function renderMatch() {
     const f = e.target.files[0];
     if (!f) return;
     match.busy = "file"; renderMatch();
-    try { match.target = (await fileBands(f, +$("#mStart", root).value || 0)).bands; match.name = f.name; }
+    try { match.target = (await fileBands(f, match.start)).bands; match.name = f.name; }
     catch { toast(t("rig.match_bad_file")); }
     match.busy = ""; renderMatch();
   };
+  $("#mStart", col).oninput = e => { match.start = Math.max(0, +e.target.value || 0); };
   $("#mMine", col).onclick = async () => {
     match.busy = "mine"; match.progress = 0; renderMatch();
-    match.mine = await liveBands(rig, 6, p => { match.progress = p; const m = $("#mMsg", root); if (m) m.textContent = t("rig.match_playing", { pct: Math.round(p * 100) }); });
+    match.mine = await liveBands(rig, 6, p => { match.progress = p; const m = root && $("#mMsg", root); if (m) m.textContent = t("rig.match_playing", { pct: Math.round(p * 100) }); });
     match.busy = ""; renderMatch();
   };
   $("#mApply", col).onclick = () => {

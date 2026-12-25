@@ -482,9 +482,10 @@ def theory_name(body: dict):
     from .. import theory as th
 
     frets = body.get("frets") or []
-    if not isinstance(frets, list) or len(frets) != 6 or any(not isinstance(f, int) or not -1 <= f <= 24 for f in frets):
-        fail(400, "bad_frets", "Six frets, from the 6th string to the 1st (-1 = not played)")
-    pitches = th.shape_pitches(frets)
+    tuning = config.instrument_tuning()[::-1] if body.get("tuned") else th.OPEN       # tuned: on your instrument, as it's tuned
+    if not isinstance(frets, list) or len(frets) != len(tuning) or any(not isinstance(f, int) or not -1 <= f <= 24 for f in frets):
+        fail(400, "bad_frets", "A fret per string, from the lowest to the 1st (-1 = not played)")
+    pitches = th.shape_pitches(frets, tuning)
     return dict(names=th.name_chord(pitches), notes=[th.plain_name(p) for p in pitches])
 
 

@@ -95,6 +95,23 @@ export function markOnboarded() {
   try { localStorage.setItem(ONBOARDED, "1"); } catch { /* storage unavailable */ }
 }
 
+/** A button or a form that takes a moment, once at a time: a double click doesn't do it twice. */
+export function once(fn) {
+  let busy = false;
+  return async ev => {
+    if (ev) ev.preventDefault();
+    if (busy) return;
+    busy = true;
+    try { await fn(ev); } finally { busy = false; }
+  };
+}
+
+/** The browser's microphones and cameras; it hides them from a page opened over plain http on another computer. */
+export function mediaDevices() {
+  if (!navigator.mediaDevices) throw Object.assign(new Error(t("errors.needs_https")), { code: "needs_https" });
+  return navigator.mediaDevices;
+}
+
 export const progressChanged = () => window.dispatchEvent(new CustomEvent("guitarr:progress"));
 
 export function youtubeSearch(q) {
@@ -116,7 +133,7 @@ export function chordSvg(ch, { size = 120, label = true } = {}) {
   const base = hi <= 4 ? 1 : lo;                  // fret the drawing starts at
   const W = size, H = size * 1.15, padX = W * 0.16, top = H * 0.2, gridW = W - 2 * padX;
   // left-handed: the diagram is mirrored (6th string on the right)
-  const nF = 4, fH = (H - top - H * 0.1) / nF, fy = n => top + n * fH;
+  const nF = Math.max(4, hi - base + 1), fH = (H - top - H * 0.1) / nF, fy = n => top + n * fH;
   const sx = i => padX + (instrument.left_handed ? 5 - i : i) * gridW / 5;
   let s = `<svg class="chord-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t("chords.diagram_label", { chord: ch.id }))}">`;
   for (let n = 0; n <= nF; n++)

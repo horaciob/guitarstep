@@ -1,14 +1,14 @@
 // Layered recordings: over a song, a chart's band or the click, one track of yours after another; each with its volume,
 // and all of it as a WAV.
 import { t, tc } from "../lib/i18n.js";
-import { $, $$, api, audioCtx, esc } from "../lib/ui.js";
+import { $, $$, api, audioCtx, esc, once } from "../lib/ui.js";
 import { Mixer, record } from "../lib/layers.js";
 import { keepAwake } from "../lib/awake.js";
 
-let mixer = null, rec = null, raf = 0, gone = false;
+let mixer = null, rec = null, raf = 0, visit = 0;
 export function stopLayers() {
-  gone = true;
-  if (rec) rec.stop();
+  visit++;
+  if (rec && rec.stop) rec.stop();                          // still opening the input: it closes when it opens
   if (mixer) mixer.stop();
   rec = mixer = null;
   clearInterval(raf);
@@ -18,7 +18,6 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 const baseName = b => b.kind === "click" ? t("layers.b_click") : b.kind === "chart" ? `${t("layers.b_chart")}: ${tc(`charts.${b.id}.title`, b.id)}` : `${t(`layers.b_${b.kind}`)}: ${b.id.replace(/\.[^.]+$/, "")}`;
 
 export async function layers(box, params) {
-  gone = false;
   return params.id ? project(box, params.id) : list(box);
 }
 
@@ -48,16 +47,15 @@ async function list(box) {
     };
     base.onchange = options;
     options();
-    $("#lyNew", box).onsubmit = async ev => {
-      ev.preventDefault();
+    $("#lyNew", box).onsubmit = once(async () => {
       const [kind, ...rest] = base.value.split(":"), id = rest.join(":"), title = base.selectedOptions[0].textContent;
       try {
         const facts = kind === "song" ? await api(`/api/songs/${encodeURIComponent(id)}/facts`).catch(() => ({})) : {};
         const p = await api("/api/layers", { json: { name: $("#lyName", box).value.trim() || title, base: { kind: $("#lyRec", box)?.checked ? "recording" : kind, id, times: +$("#lyTimes", box)?.value || null },
           bpm: kind === "click" ? +$("#lyBpm", box).value : facts.bpm || null, beats_per_bar: +$("#lyBar", box)?.value || parseInt(facts.time) || 4 } });
-        location.hash = `#/tools?tab=layers&id=${p.id}`;
+        if (box.isConnected) location.hash = `#/tools?tab=layers&id=${p.id}`;
       } catch (e) { err.textContent = e.message; err.hidden = false; }
-    };
+    });
     $$("[data-del]", box).forEach(b => b.onclick = () => sure(b, t("layers.delete_ask"), async () => draw(await api(`/api/layers/${b.closest("li").dataset.id}`, { method: "DELETE" }))));
   };
   draw(all);
@@ -75,7 +73,9 @@ function sure(b, question, yes) {
 }
 
 async function project(box, id) {
+  const my = visit, left = () => my !== visit;
   let p = await api(`/api/layers/${encodeURIComponent(id)}`), loading = true, error = "";
+  if (left()) return;
   const m = mixer = new Mixer(p), url = `/api/layers/${p.id}`;
   box.innerHTML = `<div class="panel" id="lyDesk"><div class="row-between"><h2>${esc(p.name)}</h2><a class="btn small" href="#/tools?tab=layers">${esc(t("layers.all"))}</a></div>
       <div class="row left wrap"><button class="btn primary" id="lyPlay" disabled>▶ ${esc(t("layers.play"))}</button>
@@ -123,7 +123,7 @@ async function project(box, id) {
   const load = async () => {
     loading = true; buttons();
     try { await m.load(); error = ""; } catch (e) { error = e.message; }
-    if (gone || mixer !== m) return;
+    if (left()) return;
     loading = !!error;
     say(error, error ? "err" : "muted");
     buttons(); where(m.time);
@@ -140,14 +140,13 @@ async function project(box, id) {
     let clipped = false;
     try {
       const r = await record(m, { countIn: $("#lyCount", box).checked, withRig: $("#lyRig", box).checked }, s => {
-        if (gone) return;
+        if (left()) return;
         clipped ||= s.peak >= 0.99;
         if (s.countdown) say(t("lesson.count_in", { n: s.countdown }));
         else { say(`● ${t("layers.recording", { time: clock(s.seconds) })}${clipped ? ` · ${t("layers.clipped")}` : ""}`, clipped ? "err" : "ok"); where(s.time); }
       });
-      rec = r;
-      if (gone) r.stop();
-      buttons();
+      if (left()) r.stop();
+      else { rec = r; buttons(); }
       const got = await r.done;
       if (!got) say(t("layers.too_short"));
       else {
@@ -156,12 +155,13 @@ async function project(box, id) {
         fd.append("file", got.wav, "layer.wav");
         for (const [k, v] of Object.entries({ name: t("layers.track_n", { n: p.tracks.length + 1 }), at: got.at, latency_ms: got.latency_ms, input_name: got.input_name })) fd.append(k, v);
         p = m.p = await api(`${url}/tracks`, { method: "POST", body: fd });
-        if (!gone) { m.at = got.at; tracks(); await load(); if (!error) say(`✓ ${t("layers.saved")}`, "ok"); }
+        if (!left()) { m.at = got.at; tracks(); await load(); if (!error) say(`✓ ${t("layers.saved")}`, "ok"); }
       }
-    } catch (e) { if (!gone) say(e.message, "err"); }
+    } catch (e) { if (!left()) say(e.message, "err"); }
+    if (left()) return;                                       // stopLayers let everything go
     rec = null;
     keepAwake("layers", false);
-    if (!gone) buttons();
+    buttons();
   };
   let made = null;
   wav.onclick = async () => {

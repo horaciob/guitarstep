@@ -1,5 +1,5 @@
 // A song's tab or a chord chart on paper: "Print" opens the browser's dialog, where "Save as PDF" makes a file.
-import { t } from "../lib/i18n.js";
+import { t, tc } from "../lib/i18n.js";
 import { $, api, chordSvg, esc, instrument, NOTE_NAMES, stringRow } from "../lib/ui.js";
 import { chipsHtml } from "../lib/chips.js";
 import { fretText } from "../lib/tablane.js";
@@ -99,8 +99,8 @@ export async function mount(el, { segs, params = {} }) {
       const [{ chart: c }, db] = await Promise.all([api(`/api/charts/${encodeURIComponent(id)}`), api("/api/chords").catch(() => ({ chords: [] }))]);
       const known = new Map(db.chords.map(x => [x.id, x])), used = new Map();
       for (const b of c.bars) if (b.chord && !used.has(b.chord) && (known.get(b.chord) || b.frets)) used.set(b.chord, known.get(b.chord) || { id: b.chord, frets: b.frets });
-      el.innerHTML = page("#/charts", c.title, "", chipsHtml({ tuning: "standard", bpm: c.bpm, time: c.time || `${c.beats_per_bar}/4`, capo: c.capo }),
-        `${strumHtml(c.strum)}<div class="sheet-chords">${[...used.values()].map(x => `<div class="mini-chord"><b>${esc(x.id)}</b>${chordSvg(x, { size: 84, label: false })}</div>`).join("")}</div>${barsHtml(c)}`);
+      el.innerHTML = page("#/charts", c.mine ? c.title : tc(`charts.${c.id}.title`, c.title), "", chipsHtml({ tuning: c.tuning, bpm: c.bpm, time: c.time || `${c.beats_per_bar}/4`, capo: c.capo }),
+        `${strumHtml(c.strum, c.beats_per_bar)}<div class="sheet-chords">${[...used.values()].map(x => `<div class="mini-chord"><b>${esc(x.id)}</b>${chordSvg(x, { size: 84, label: false })}</div>`).join("")}</div>${barsHtml(c)}`);
     } else {
       const base = `/api/songs/${encodeURIComponent(id)}`;
       const [f, tracks] = await Promise.all([api(`${base}/facts`), api(`${base}/tracks`).catch(() => [])]);

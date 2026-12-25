@@ -1,6 +1,6 @@
 // Chart editor (plain-text format) with a live preview.
 import { errorText, t, tc } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, once, toast } from "../lib/ui.js";
 import { barsHtml, strumHtml } from "./charts.js";
 import { renderSections } from "../lib/sections.js";
 import { goalPanel } from "../lib/goal.js";
@@ -92,7 +92,7 @@ export async function mount(el, { segs, params = {} }) {
     const c = r.chart;
     pv.innerHTML = `<h2>${esc(c.title)}</h2>${chipsHtml({ tuning: c.tuning, bpm: c.bpm, time: `${c.beats_per_bar}/4`, capo: c.capo, swing: c.swing })}
       ${r.unknown && r.unknown.length ? `<p class="err">⚠️ ${t("chart.unknown_html", { chords: esc(r.unknown.join(", ")), interpolation: { escapeValue: false } })}</p>` : ""}
-      ${strumHtml(c.strum)}${barsHtml(c)}`;
+      ${strumHtml(c.strum, c.beats_per_bar)}${barsHtml(c)}`;
     return r;
   };
   txt.oninput = () => { clearTimeout(timer); timer = setTimeout(validate, 300); };
@@ -121,9 +121,9 @@ export async function mount(el, { segs, params = {} }) {
     } catch (e) { err.textContent = e.message; err.hidden = false; }
   };
   // another key, or the same one with a capo and easier chords
-  let moved = 0;
+  let moved = 0, turn = Promise.resolve();                    // two quick clicks move it twice, one after the other
   const keyErr = $("#keyErr", el), keyFail = e => { keyErr.textContent = e.message; keyErr.hidden = false; };
-  $$("[data-semi]", el).forEach(b => b.onclick = async () => {
+  $$("[data-semi]", el).forEach(b => b.onclick = () => turn = turn.then(async () => {
     try {
       txt.value = (await api("/api/charts/transpose", { json: { text: txt.value, semitones: +b.dataset.semi } })).text;
       moved += +b.dataset.semi;
@@ -132,7 +132,7 @@ export async function mount(el, { segs, params = {} }) {
       $("#keyMoved", el).textContent = moved ? t("chart.key_moved", { n: `${moved > 0 ? "+" : ""}${moved}` }) : t("chart.key_same");
       validate();
     } catch (e) { keyFail(e); }
-  });
+  }));
   const findCapo = async () => {
     try {
       const rows = await api("/api/charts/capo", { json: { text: txt.value } });
@@ -146,13 +146,13 @@ export async function mount(el, { segs, params = {} }) {
   $("#capoGo", el).onclick = findCapo;
   if (params.key) findCapo();
   validate();
-  $("#save", el).onclick = async () => {
+  $("#save", el).onclick = once(async () => {
     try {
       const r = await api("/api/charts", { json: { text: txt.value, id: mine ? id : null } });
       toast(t("chart.saved", { title: r.title }), true);
-      location.hash = "#/charts";
+      if (el.isConnected) location.hash = "#/charts";
     } catch (e) { toast(e.message); }
-  };
+  });
   const del = $("#del", el);
   if (del) del.onclick = async () => {
     if (!del.dataset.sure) {  // second click to confirm (no browser dialogs)

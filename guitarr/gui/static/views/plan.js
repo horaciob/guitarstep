@@ -1,7 +1,7 @@
 // Practice plan: daily minutes per category, time counted while you play, a timer for the
 // rest, the week at a glance and a streak of days that met their goal.
 import { lang, t } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, once, toast } from "../lib/ui.js";
 import { studyPanels } from "../lib/goal.js";
 import { icon } from "../lib/icons.js";
 import { catName, fmtClock, fmtDay, fmtHM, ring, weekStrip } from "../lib/plan.js";
@@ -94,17 +94,19 @@ export function unmount() {
 function onExternal(e) {
   if (!e.detail) return;
   data = e.detail; fetchedAt = performance.now();
-  const typing = root && root.contains(document.activeElement) && document.activeElement.closest("#planEdit");
-  if (!typing) render();                      // don't wipe what you're typing in the plan editor
+  if (!typing()) render();
 }
+/** Don't wipe what you're typing in the plan editor. */
+const typing = () => root && root.contains(document.activeElement) && document.activeElement.closest("#planEdit");
 
-async function load() {
-  try { set(await api("/api/plan")); } catch (e) { toast(e.message); }
+/** keep: the plan editor stays as it is, with what you wrote. */
+async function load(keep = false) {
+  try { set(await api("/api/plan"), keep); } catch (e) { toast(e.message); }
 }
-function set(v) {
+function set(v, keep = false) {
   data = v; fetchedAt = performance.now();
   window.dispatchEvent(new CustomEvent("guitarr:plan-changed", { detail: v }));
-  render();
+  if (!keep) render();
 }
 
 /** Seconds the running timer has added since the last fetch. */
@@ -192,7 +194,7 @@ function liveTick() {
   if (data.today.goal) $("#todayBar", root).style.width = Math.min(100, 100 * todayMin / data.today.goal) + "%";
   // crossing a goal (the category's or the day's) re-renders with fresh numbers
   if ((c.minutes && Math.round(secs / 60) === c.minutes && Math.round(c.today_s / 60) < c.minutes) ||
-      (data.today.remaining && todayMin >= data.today.goal)) load();
+      (data.today.remaining && todayMin >= data.today.goal)) load(typing());
 }
 
 // ------------------------------------------------------------------ editing the plan
@@ -291,9 +293,9 @@ function bind() {
       let v = null;
       for (const [id, min] of changes) v = await api(`/api/plan/categories/${encodeURIComponent(id)}`, { method: "PUT", json: { minutes: min } });
       editing = ""; set(v); toast(t("plan.saved"), true);
-    } catch (e) { showErr("catsErr", codeOf(e)); load(); }
+    } catch (e) { showErr("catsErr", codeOf(e)); load(true); }
   };
-  $("#newAdd", root).onclick = async () => {
+  $("#newAdd", root).onclick = once(async () => {
     const name = $("#newName", root).value.trim(), r = readHM("new");
     if (!name) return showErr("newErr", "empty_name");
     const taken = data.categories.some(c => norm(catName(c)) === norm(name));
@@ -301,7 +303,7 @@ function bind() {
     if (r.err) return showErr("newErr", r.err);
     try { editing = ""; set(await api("/api/plan/categories", { json: { name, minutes: r.min } })); toast(t("plan.added", { name }), true); }
     catch (e) { showErr("newErr", codeOf(e)); }
-  };
+  });
   $$("[data-rm]", root).forEach(b => b.onclick = () => { editing = b.dataset.rm; render(); });
   $$("[data-rm-no]", root).forEach(b => b.onclick = () => { editing = ""; render(); });
   $$("[data-rm-yes]", root).forEach(b => b.onclick = async () => {

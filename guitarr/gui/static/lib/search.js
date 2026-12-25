@@ -1,7 +1,7 @@
 // Searching names typed by people: no accents or punctuation, and typos still find what you meant.
 
 /** Lowercase, no accents, no punctuation: "Keb' Mo'" matches "keb mo", "Andrés" matches "andres". */
-export const fold = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const fold = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 /** Edit distance (with swapped letters as one edit), stopping early past `max`. */
 export function editDistance(a, b, max) {

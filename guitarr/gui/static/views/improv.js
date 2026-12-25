@@ -45,13 +45,16 @@ export async function improvise(box) {
     $("#iKey", box).value = b.key; $("#iScale", box).value = b.scale; $("#iBpm", box).value = b.bpm;
     showScale();
   };
+  let asked = 0;
   const showScale = async () => {
+    const my = ++asked;
     const backing = $("#iBacking", box).value, scale = $("#iScale", box).value, key = $("#iKey", box).value;
     $("#iChords", box).textContent = t("improv.chords", { chords: backings[backing].bars.join(" | ") });
     const nb = $("#iNeck", box);
     if (scale === "follow") { nb.innerHTML = `<p class="muted small">${esc(t("improv.follow_hint"))}</p>`; return; }
     let tones;
-    try { tones = (await api(`/api/theory/scale?key=${encodeURIComponent(key)}&name=${scale}`)).notes; } catch { nb.innerHTML = ""; return; }
+    try { tones = (await api(`/api/theory/scale?key=${encodeURIComponent(key)}&name=${scale}`)).notes; } catch { if (my === asked) nb.innerHTML = ""; return; }
+    if (my !== asked) return;                                  // you chose another meanwhile
     const byPc = new Map(tones.map(x => [x.pc, x])), root = tones[0].pc, marks = [];
     instrument.strings.forEach((open, i) => {
       for (let f = 0; f <= 12; f++) {

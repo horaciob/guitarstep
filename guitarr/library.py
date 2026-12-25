@@ -116,9 +116,10 @@ def add_loop(ref: str, name: str, start_bar: int | None, end_bar: int | None, tr
 def remove_loop(ref: str, lid: str) -> list[dict]:
     with _lock:
         d = _read()
-        e = _entry(d, ref)
-        e["loops"] = [x for x in e.get("loops", []) if x["id"] != lid]
-        store.write("songs", d)
+        e = d["songs"].get(ref, {})
+        if e.get("loops"):
+            e["loops"] = [x for x in e["loops"] if x["id"] != lid]
+            store.write("songs", d)
     return loops(ref)
 
 

@@ -38,7 +38,7 @@ export async function mount(el) {
   $$("[data-u]", el).forEach(tr => {
     const cell = tr.querySelector(".blk"), btn = cell.querySelector("button"), blocking = btn.dataset.block === "1";
     const go = async () => {
-      try { await api(`/api/admin/users/${tr.dataset.u}`, { json: { blocked: blocking } }); mount(root); } catch (e) {
+      try { await api(`/api/admin/users/${tr.dataset.u}`, { json: { blocked: blocking } }); if (root) mount(root); } catch (e) {
         const err = cell.querySelector(".field-error"); err.textContent = e.message; err.hidden = false;
       }
     };

@@ -125,3 +125,9 @@ def test_the_library_is_in_the_backup(song):
     library.forget(f"song:{song}")
     backup.restore(z)
     assert library.title(f"song:{song}") == "Mine"
+
+
+def test_taking_a_loop_off_a_song_without_loops_leaves_no_trace():
+    from guitarr import library
+
+    assert library.remove_loop("song:nope.mid", "x") == [] and library.entries() == {}

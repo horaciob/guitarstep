@@ -1,7 +1,7 @@
 // Classes (web service): your students and their week, an invitation link, assignments to send; your teachers
 // and the assignments they sent you. Joining a class (#/class?join=CODE) first says what the teacher will see.
 import { lang, t } from "../lib/i18n.js";
-import { $, $$, api, esc, toast } from "../lib/ui.js";
+import { $, $$, api, esc, once, toast } from "../lib/ui.js";
 import { fmtHM } from "../lib/plan.js";
 
 let root = null;
@@ -107,8 +107,7 @@ function bind(el) {
     const id = li.dataset.s, form = $(".send-form", li);
     const send = li.querySelector("[data-send]");
     if (send) send.onclick = () => { form.hidden = !form.hidden; };
-    form.onsubmit = async ev => {
-      ev.preventDefault();
+    form.onsubmit = once(async () => {
       const err = $(".field-error", form);
       err.hidden = true;
       try {
@@ -116,7 +115,7 @@ function bind(el) {
         toast(t("class.sent"), true);
         reload();
       } catch (e) { showErr(err, e); }
-    };
+    });
     const rm = $(".rm", li);
     rm.querySelector("[data-remove]").onclick = () => confirmIn(rm, t("class.remove_q"), async () => {
       try { await api(`/api/class/students/${id}`, { method: "DELETE" }); reload(); } catch (e) { toast(e.message); }
@@ -135,8 +134,7 @@ function bind(el) {
         form.querySelector("[type=submit]").disabled = !takes.length;
       } catch (e) { showErr(err, e); }
     };
-    form.onsubmit = async ev => {
-      ev.preventDefault();
+    form.onsubmit = once(async () => {
       const err = $(".field-error", form);
       err.hidden = true;
       try {
@@ -144,7 +142,7 @@ function bind(el) {
         toast(t("class.shared_sent"), true);
         reload();
       } catch (e) { showErr(err, e); }
-    };
+    });
     const rm = $(".rm", li);
     rm.querySelector("[data-leave]").onclick = () => confirmIn(rm, t("class.leave_q"), async () => {
       try { await api(`/api/class/teachers/${li.dataset.t}`, { method: "DELETE" }); reload(); } catch (e) { toast(e.message); }
@@ -152,15 +150,14 @@ function bind(el) {
   });
   $$("[data-shared]", el).forEach(li => {
     const form = $(".comment-form", li);
-    form.onsubmit = async ev => {
-      ev.preventDefault();
+    form.onsubmit = once(async () => {
       const err = $(".field-error", form);
       err.hidden = true;
       try {
         await api(`/api/class/takes/${li.dataset.shared}/comments`, { json: { text: form.text.value, bar: form.bar.value || null } });
         reload();
       } catch (e) { showErr(err, e); }          // what you typed stays
-    };
+    });
   });
   $$("[data-a]", el).forEach(li => {
     const answer = async accept => {

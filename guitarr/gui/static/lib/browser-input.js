@@ -1,7 +1,7 @@
 // The guitar as heard by this browser, for the web service: the raw input (no effects: the listener
 // grades the clean signal) goes to the server over /ws/stream, and the metronome clicks the server
 // schedules are played here, on the same audio clock as the input.
-import { api, toast } from "./ui.js";
+import { api, mediaDevices, toast } from "./ui.js";
 import { t } from "./i18n.js";
 import { useOutput } from "./output.js";
 
@@ -47,7 +47,7 @@ async function channelsOf(deviceId) {
 /** This browser's audio inputs, shaped like the server's devices: [{ id, name, channels }], and the
  *  one that looks like an interface or USB cable (`suggested`). Asks for the microphone once, so names are known. */
 export async function browserInputs() {
-  let devs = await navigator.mediaDevices.enumerateDevices();
+  let devs = await mediaDevices().enumerateDevices();
   if (!devs.some(d => d.kind === "audioinput" && d.label)) {
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(x => x.stop()); } catch (e) { throw noMicrophone(e); }
     devs = await navigator.mediaDevices.enumerateDevices();
@@ -73,11 +73,11 @@ export async function openInput({ deviceId, channel } = {}) {
   const want = Math.max(1, +(channel || choice.channel || 1));
   // made (and resumed) first, while the tap that started this still counts: Safari on iOS keeps a context made
   // after the microphone prompt suspended, and then no audio comes in and no click plays
-  const ctx = new AudioContext({ latencyHint: "interactive" });
+  const devices = mediaDevices(), ctx = new AudioContext({ latencyHint: "interactive" });
   const resumed = ctx.state === "suspended" ? ctx.resume().catch(() => {}) : Promise.resolve();
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    stream = await devices.getUserMedia({ audio: {
       ...RAW, channelCount: { ideal: Math.max(2, want) }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
   } catch (e) {
     ctx.close();

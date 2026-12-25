@@ -2,7 +2,7 @@
 // Runs in the browser (Web Audio) and keeps running while you move around the app, so you can
 // practice with your sound. The listener in Python always hears the clean input.
 import { wavHead } from "../wav.js";
-import { api, instrument } from "../ui.js";
+import { api, instrument, mediaDevices } from "../ui.js";
 import { useOutput } from "../output.js";
 import { biquad, dbToGain, gainNode, glide } from "./dsp.js";
 import { buildAmp, buildCab, buildGuitar, EFFECTS } from "./effects.js";
@@ -81,7 +81,7 @@ class Rig extends EventTarget {
     this.state = defaultRig();
     this.source = { kind: "input", deviceId: "", label: "", channel: 1, voice: "electric_single", riff: "open_chords", bpm: null };
     this.preset = null;          // {kind: "factory"|"user", id, name} of the last loaded preset
-    this.ctx = null; this.running = false; this.loaded = false;
+    this.ctx = null; this.running = false; this.loading = null;
     this.mods = { fx: new Map() };
     this.irs = new Map();        // impulse responses loaded this session: name → AudioBuffer
     this.looperState = { state: "empty", pos: 0, len: 0, max: 90 };
@@ -91,9 +91,8 @@ class Rig extends EventTarget {
   emit(type = "change", detail = null) { this.dispatchEvent(new CustomEvent(type, { detail })); }
 
   // ---------------------------------------------------------------- persistence
-  async load() {
-    if (this.loaded) return;
-    this.loaded = true;
+  load() { return this.loading ||= this.loadNow(); }           // whoever asks while it loads waits for it too
+  async loadNow() {
     try {
       const d = await api("/api/rig");
       this.userPresets = d.presets;
@@ -415,6 +414,7 @@ class Rig extends EventTarget {
       ...(id ? { deviceId: { exact: id } } : {}),
       echoCancellation: false, noiseSuppression: false, autoGainControl: false,
       channelCount: { ideal: want }, latency: { ideal: 0.003 } } });
+    mediaDevices();                                             // says why, where the browser hides them
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia(constraints(this.source.deviceId)); }
     catch (e) {

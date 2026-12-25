@@ -243,7 +243,8 @@ const defaultsOf = type => Object.fromEntries(AMP_KNOBS.map(p => [p.id, (AMPS[ty
 
 // ------------------------------------------------------------------ cabinet and microphone
 export async function renderCab() {
-  const sec = $("#sec-cab", root), c = rig.state.cab, m = rig.state.mic;
+  const sec = root && $("#sec-cab", root), c = rig.state.cab, m = rig.state.mic;
+  if (!sec) return;                                            // you left while a file was loading
   const irs = await rig.listIRs();
   if (!root) return;
   const usingIR = c.ir && irs.some(x => x.name === c.ir);

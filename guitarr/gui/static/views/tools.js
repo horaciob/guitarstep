@@ -11,7 +11,8 @@ import { layers, stopLayers } from "./layers.js";
 import { riff, stopRiff } from "./riff.js";
 import { earTrainer, metronome, randomBox, rhythmTest, stopAll, strumLibrary, warmup } from "./practice_tools.js";
 
-let drill = null, countdownTimer = null, slow = null;
+let drill = null, countdownTimer = null, slow = null, strums = [];
+const quiet = () => { strums.forEach(clearTimeout); strums = []; };
 
 const TOOLS = [["daily", ["metronome", "warmup", "drill"]], ["rhythm", ["strums", "rhythm", "slow"]], ["ear", ["ear", "neck", "fretboard", "finder"]],
   ["free", ["improv", "riff", "layers", "random"]]];
@@ -52,6 +53,7 @@ export function unmount() {
   stopNeck();
   stopRiff();
   stopLayers();
+  quiet();
   if (drill) drill.stop();
   drill = null;
   clearInterval(countdownTimer);
@@ -156,8 +158,9 @@ async function fretboard(box) {
       <p class="muted small" id="fbNotes"></p>
       <p class="muted small">${esc(t("tools.fretboard_hint"))}</p>
     </div>`;
+  let asked = 0;
   const draw = async () => {
-    const key = $("#root", box).value, what = $("#scale", box).value, labels = $("#labels", box).value;
+    const my = ++asked, key = $("#root", box).value, what = $("#scale", box).value, labels = $("#labels", box).value;
     const [lo, hi] = WINDOWS[+$("#window", box).value];
     let tones;
     try {
@@ -172,6 +175,7 @@ async function fretboard(box) {
       try { chordTones = (await api(`/api/theory/chord?symbol=${encodeURIComponent(key + SUFFIX[over])}`)).tones; }
       catch (e) { toast(e.message); return; }
     }
+    if (my !== asked) return;                                  // you chose something else meanwhile
     $("#fbLegend", box).hidden = !chordTones;
     const rootPc = tones[0].pc, byPc = new Map(tones.map(x => [x.pc, x]));
     const chordPc = chordTones && new Map(chordTones.map(x => [x.pc, x]));
@@ -210,6 +214,7 @@ function finder(box, params) {
       <div class="seg" id="cfMode">${["find", "name", "lead"].map(m => `<button data-m="${m}" class="${m === mode ? "active" : ""}">${esc(t(`tools.cf_${m}`))}</button>`).join("")}</div>
       <div id="cfBody"></div>
     </div>`;
+  if (mode !== "name" && instrument.tuning !== "standard") $("#cfBody", box).insertAdjacentHTML("beforebegin", `<p class="callout small">${esc(t("chords.standard_note"))}</p>`);
   $$("#cfMode button", box).forEach(b => b.onclick = () => { location.hash = `#/tools?tab=finder&mode=${b.dataset.m}`; });
   const body = $("#cfBody", box);
   if (mode === "name") nameIt(body);
@@ -232,8 +237,9 @@ function findIt(body) {
     </div>
     <p class="cf-tones" id="cfTones"></p>
     <div class="mini-chords cf-grid" id="cfGrid"></div>`;
+  let asked = 0;
   const draw = async () => {
-    const sym = $("#cfRoot", body).value + SUFFIX[$("#cfQ", body).value], kind = $("#cfKind", body).value;
+    const my = ++asked, sym = $("#cfRoot", body).value + SUFFIX[$("#cfQ", body).value], kind = $("#cfKind", body).value;
     const [lo, hi] = WINDOWS[+$("#cfWin", body).value];
     const grid = $("#cfGrid", body), tones = $("#cfTones", body);
     if (kind !== "triad" && TRIADS.has($("#cfQ", body).value)) {        // drop 2, drop 3 and shells need a 7th
@@ -243,12 +249,14 @@ function findIt(body) {
     }
     try {
       const r = await api(`/api/theory/voicings?chord=${encodeURIComponent(sym)}&kind=${kind}`);
+      if (my !== asked) return;                                // you chose something else meanwhile
       tones.textContent = `${r.chord.symbol}: ${r.chord.tones.map(x => `${x.note} (${x.degree})`).join(" · ")}`;
       const vs = r.voicings.filter(v => v.frets.every(f => f < 0 || (f >= lo && f <= hi)));
       grid.innerHTML = vs.length ? vs.map(v => card(sym, v.frets, t("tools.cf_voicing", { strings: v.strings, bass: v.order[0] }))).join("")
         : `<p class="muted">${esc(t("tools.cf_none"))}</p>`;
       bindPlay(grid);
     } catch (e) {
+      if (my !== asked) return;
       tones.textContent = "";
       grid.innerHTML = `<p class="muted">${esc(e.code === "theory" ? t("tools.cf_needs_seventh", { kind: t(`tools.kind_${kind}`) }) : e.message)}</p>`;
     }
@@ -261,13 +269,16 @@ function nameIt(body) {
   body.innerHTML = `<p class="muted small">${esc(t("tools.cf_name_hint"))}</p><div id="cfNeck"></div>
     <div class="cf-name-out"><div id="cfShape"></div><div><p class="cf-names" id="cfNames" aria-live="polite"></p><p class="muted small" id="cfNoteList"></p>
       <button class="btn small" id="cfClear">${esc(t("quiz.clear"))}</button></div></div>`;
-  let fb = null;
+  let fb = null, asked = 0;
+  const n = instrument.strings.length;
   const update = async sel => {
-    const frets = [-1, -1, -1, -1, -1, -1];
-    sel.forEach(([s, f]) => { frets[6 - s] = f; });
-    $("#cfShape", body).innerHTML = sel.length ? chordSvg({ id: "?", frets }, { size: 110 }) : "";
+    const frets = Array(n).fill(-1), my = ++asked;              // on your instrument, from its lowest string
+    sel.forEach(([s, f]) => { frets[n - s] = f; });
+    $("#cfShape", body).innerHTML = sel.length && n === 6 ? chordSvg({ id: "?", frets }, { size: 110, label: instrument.tuning === "standard" }) : "";
     if (sel.length < 2) { $("#cfNames", body).textContent = t("tools.cf_pick_more"); $("#cfNoteList", body).textContent = ""; return; }
-    const r = await api("/api/theory/name", { json: { frets } });
+    let r;
+    try { r = await api("/api/theory/name", { json: { frets, tuned: true } }); } catch (e) { return toast(e.message); }
+    if (my !== asked) return;                                  // you clicked another note meanwhile
     $("#cfNames", body).textContent = r.names.length ? r.names.slice(0, 4).join(" · ") : t("tools.cf_no_name");
     $("#cfNoteList", body).textContent = t("tools.cf_notes", { notes: r.notes.join(" ") });
   };
@@ -313,9 +324,9 @@ function leadIt(body) {
       grid.innerHTML = r.shapes.map(s => card(s.name, s.frets)).join(`<span class="cf-arrow" aria-hidden="true">→</span>`);
       bindPlay(grid);
       all.hidden = false;
-      all.onclick = () => r.shapes.forEach((s, k) => setTimeout(() => strum({ frets: s.frets }), k * 1100));
+      all.onclick = () => { quiet(); strums = r.shapes.map((s, k) => setTimeout(() => strum({ frets: s.frets }), k * 1100)); };
     } catch (e) {
-      err.textContent = e.code === "bad_progression" ? t("tools.cf_bad_progression") : t("tools.cf_bad_chord");
+      err.textContent = e.code === "bad_progression" ? t("tools.cf_bad_progression") : e.code === "theory" ? t("tools.cf_bad_chord") : e.message;
       err.hidden = false;
       grid.innerHTML = "";
       all.hidden = true;

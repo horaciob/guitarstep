@@ -413,11 +413,11 @@ SECTION_STATES = ("not_started", "learning", "unsure", "solid", "ready")
 
 
 def set_section(chart: str, section: str, state: str | None = None, bpm: float | None = None, preset: str | None = None) -> dict:
-    """A song section's state (one of SECTION_STATES), target tempo and tone recipe (a rig preset:
+    """A song section's state (one of SECTION_STATES), target tempo (0 clears it) and tone recipe (a rig preset:
     "factory:<id>" or "user:<id>"; "" clears it)."""
     if state is not None and state not in SECTION_STATES:
         raise ValueError("bad_state")
-    if bpm is not None and not 20 <= bpm <= 300:
+    if bpm and not 20 <= bpm <= 300:
         raise ValueError("bad_bpm")
     with _lock:
         d = _read()
@@ -425,7 +425,7 @@ def set_section(chart: str, section: str, state: str | None = None, bpm: float |
         if state is not None:
             rec["state"] = state
         if bpm is not None:
-            rec["bpm"] = bpm
+            rec["bpm"] = bpm or None
         if preset is not None:
             if preset and not preset.startswith(("factory:", "user:")):
                 raise ValueError("bad_preset")

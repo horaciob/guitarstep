@@ -50,7 +50,7 @@ export async function renderSections(box, { base, practice, queue, onChange = nu
     };
     row.querySelectorAll("[data-st]").forEach(b => b.onclick = () => save({ state: b.dataset.st }));
     const bpm = row.querySelector("[data-bpm]");
-    bpm.onchange = () => bpm.value && save({ bpm: +bpm.value });
+    bpm.onchange = () => save({ bpm: +bpm.value || 0 });              // empty: no target
     row.querySelector("[data-preset]").onchange = e => save({ preset: e.target.value });
     const load = row.querySelector("[data-load]");
     if (load) load.onclick = () => {

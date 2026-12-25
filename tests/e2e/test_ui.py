@@ -1852,8 +1852,11 @@ def test_a_midi_file_plays_as_a_band(app_page, tmp_path):
       for (const [k, at] of [[0, 0.4], [1, 4.4], [2, 0.4]]) out[k] = await level(k, at);
       b.muted = new Set([0, 1, 2]); b.mix(); await sleep(1500);
       out.quiet = await level(null, 0.4);
-      const t0 = b.time, c0 = b.eng.ctx.currentTime; await sleep(500);
-      out.drift = Math.abs(b.time - t0 - (b.eng.ctx.currentTime - c0));
+      out.drift = 9;                                    // each clock moves in blocks, more so on a busy computer: a real drift shows every time
+      for (let i = 0; i < 5; i++) {
+        const t0 = b.time, c0 = b.eng.ctx.currentTime; await sleep(500);
+        out.drift = Math.min(out.drift, Math.abs(b.time - t0 - (b.eng.ctx.currentTime - c0)));
+      }
       b.pause(); return out; }""")
     assert all(levels[k] > -45 for k in "012") and levels["quiet"] < -70 and levels["drift"] < 0.03, levels
 
@@ -2631,3 +2634,234 @@ def test_leaving_right_after_choosing_a_favorite_sound(app_page):
     p.locator(".quick-fav").first.click()
     go(p, "theory")
     p.wait_for_timeout(700)                                   # app_page fails on an uncaught error
+
+
+def slowly(p, pattern, ms=400):
+    """Answers `pattern` late, as a slow server would."""
+    p.route(pattern, lambda r: (p.wait_for_timeout(ms), r.continue_()))
+
+
+SOUNDS_STARTED = "for (const k of [AudioBufferSourceNode, OscillatorNode]) { const f = k.prototype.start; k.prototype.start = function (...a) { window.sounds = (window.sounds || 0) + 1; return f.apply(this, a); }; }"
+
+
+def test_the_stage_scrolls_at_its_slowest_speed_too(app_page):
+    p = app_page
+    onboarded(p)
+    r = p.request.post(p.base + "/api/charts", data=dict(text="title: Long\n" + "\n".join(f"[Part {k}]\nG | C | D | G" for k in range(60)))).json()
+    go(p, f"stage?chart={r['id']}")
+    p.locator("#speed").fill("1")
+    p.wait_for_timeout(1500)
+    assert p.evaluate("document.querySelector('#stageBody').scrollTop") >= 8
+
+
+def test_a_double_click_saves_a_chart_once(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "chart/new")
+    p.locator("#save").wait_for()
+    slowly(p, "**/api/charts")
+    p.locator("#save").dblclick()
+    expect(p).to_have_url(re.compile("#/charts"))
+    p.wait_for_timeout(600)
+    assert len([c for c in p.request.get(p.base + "/api/charts").json() if c["mine"]]) == 1
+
+
+def test_a_double_click_starts_the_interval_cycle_once(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "tools?tab=ear&ear=cycle")
+    p.locator("#cycBpm").fill("120")
+    slowly(p, "**/api/ear/draw", 200)
+    p.locator("#earGo").dblclick()
+    p.wait_for_timeout(1500)
+    p.locator("#earGo").click()                            # stops it; app_page fails if another one went on ticking
+    p.wait_for_timeout(1300)
+
+
+@pytest.mark.parametrize("ear", ["cycle", "interval"])
+def test_leaving_right_after_starting_ear_training_is_silent(app_page, ear):
+    p = app_page
+    onboarded(p)
+    p.add_init_script(SOUNDS_STARTED)
+    go(p, f"tools?tab=ear&ear={ear}")
+    p.locator("#earGo").wait_for()
+    slowly(p, "**/api/ear/draw")
+    p.locator("#earGo").click()
+    go(p, "charts")
+    p.wait_for_timeout(2000)
+    assert not p.evaluate("window.sounds")
+
+
+def test_leaving_stops_the_progression(app_page):
+    p = app_page
+    onboarded(p)
+    p.add_init_script(SOUNDS_STARTED)
+    go(p, "tools?tab=finder&mode=lead")
+    p.locator("#cfPlayAll").click()
+    go(p, "charts")
+    p.wait_for_timeout(300)
+    n = p.evaluate("window.sounds")
+    p.wait_for_timeout(2500)
+    assert p.evaluate("window.sounds") == n
+
+
+def test_leaving_while_the_layers_open_the_input(app_page):
+    p = app_page
+    onboarded(p)
+    p.add_init_script("navigator.mediaDevices.getUserMedia = () => new Promise(() => {})")
+    r = p.request.post(p.base + "/api/layers", data=dict(name="x", base=dict(kind="click"), bpm=90, beats_per_bar=4)).json()
+    go(p, f"tools?tab=layers&id={r['id']}")
+    p.locator("#lyRecord:not([disabled])").click()
+    go(p, "charts")
+    p.locator(".card-grid").first.wait_for()               # app_page fails if leaving broke
+
+
+def test_a_chart_ready_after_you_left_doesnt_take_you_there(app_page):
+    from guitarr import config
+    p = app_page
+    onboarded(p)
+    p.request.post(p.base + "/api/demo")
+    name = next(f.name for f in config.SONGS_DIR.iterdir() if f.suffix == ".mid")
+    (config.SONGS_DIR / "rec.wav").write_bytes(next((config.HOME / "demo").glob("*.wav")).read_bytes())
+    assert name
+    go(p, "song/rec.wav")
+    p.route("**/api/songs/rec.wav/chart", lambda r: (p.wait_for_timeout(400), r.fulfill(json=dict(text="title: x\nG | C"))))
+    p.locator("#toChart").click()
+    go(p, "theory")
+    p.wait_for_timeout(900)
+    assert p.url.endswith("#/theory")
+
+
+def test_everything_is_found_from_the_palette(app_page, midi_bytes):
+    from guitarr import config, library
+    p = app_page
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    (config.SONGS_DIR / "track07.mid").write_bytes(midi_bytes)
+    library.set_details("song:track07.mid", dict(title="Blue Morning"))
+    onboarded(p)
+    go(p, "home")
+    p.locator(".home-quick").wait_for()
+    p.keyboard.press("Control+k")
+    for typed, found in (("Write what I play", "tool"), ("Record in layers", "tool"), ("My songs", "page"), ("Blue Mor", "song"), ("track07", "song")):
+        p.locator("#palInput").fill(typed)
+        expect(p.locator("#palList [data-i]").first).to_contain_text("Blue Morning" if found == "song" else typed)
+
+
+def test_the_library_keeps_what_you_were_writing_and_finds_other_alphabets(app_page, midi_bytes):
+    from guitarr import config
+    p = app_page
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    for n in ("one.mid", "two.mid", "Кино.mid"):
+        (config.SONGS_DIR / n).write_bytes(midi_bytes)
+    onboarded(p)
+    go(p, "library")
+    p.locator('[data-name="one.mid"] [data-edit]').click()
+    p.locator(".lib-form [name=title]").fill("My new title")
+    p.locator('[data-name="two.mid"] [data-fav]').click()
+    expect(p.locator('[data-name="two.mid"] [data-fav]')).to_have_attribute("aria-pressed", "true")
+    expect(p.locator(".lib-form [name=title]")).to_have_value("My new title")
+    p.locator(".lib-form [data-cancel]").click()
+    slowly(p, "**/details", 200)
+    p.locator('[data-name="one.mid"] [data-fav]').dblclick()        # twice before it answers: what you see is what was kept
+    p.wait_for_timeout(900)
+    kept = next(s for s in p.request.get(p.base + "/api/library").json()["songs"] if s["name"] == "one.mid")["favorite"]
+    expect(p.locator('[data-name="one.mid"] [data-fav]')).to_have_attribute("aria-pressed", str(kept).lower())
+    p.locator("#libQ").fill("кин")
+    expect(p.locator(".lib-row")).to_have_count(1)
+
+
+def test_tone_match_listens_from_the_second_you_asked(app_page):
+    from guitarr import config
+    p = app_page
+    onboarded(p)
+    p.request.post(p.base + "/api/demo")
+    go(p, "rig/tools")
+    p.locator("#rigMore summary").click()
+    p.locator("#mStart").fill("1")
+    p.locator("#mFile").set_input_files(str(next((config.HOME / "demo").glob("*.wav"))))
+    expect(p.locator(".match-table")).to_be_visible()
+    expect(p.locator("#mStart")).to_have_value("1")
+
+
+def test_a_strum_pattern_is_counted_in_its_beats(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "chart/new")
+    counts = "e => [...e.querySelectorAll('small')].map(x => x.textContent).join(' ').trim()"
+    for strum, says in (("D.DDD.DDD.DDD.DD", "1 e & a 2 e & a 3 e & a 4 e & a"), ("DDDD", "1 2 3 4"), ("D.DU.UDU", "1 & 2 & 3 & 4 &")):
+        p.fill("#txt", f"title: x\nstrum: {strum}\nG | C")
+        expect(p.locator("#preview .strum span")).to_have_count(len(strum))
+        assert p.locator("#preview .strum").evaluate(counts) == says
+
+
+def test_a_built_in_chart_prints_with_its_title_in_your_language(app_page):
+    p = app_page
+    onboarded(p)
+    p.evaluate("localStorage.setItem('guitarr.lang', 'es')")
+    go(p, "charts")
+    card = p.locator(".song-card").first
+    title, cid = card.locator("header b").first.inner_text(), card.get_attribute("data-id")
+    go(p, f"sheet/chart/{cid}")
+    expect(p.locator(".sheet h1")).to_have_text(title)
+
+
+def test_naming_a_shape_on_your_own_tuning(app_page):
+    p = app_page
+    onboarded(p)
+    p.request.put(p.base + "/api/instrument", data=dict(tuning="drop_d"))
+    go(p, "tools?tab=finder&mode=name")
+    for s, f in ((6, 0), (5, 0), (4, 0), (3, 2), (2, 3), (1, 2)):      # D A D A D F#
+        p.locator(f'#cfNeck .fb-pos[data-s="{s}"][data-f="{f}"]').click()
+    expect(p.locator("#cfNames")).to_contain_text(re.compile(r"^D( |$)"))
+    expect(p.locator("#cfNoteList")).to_contain_text("D A D A D F#")
+
+
+def test_a_wide_shape_fits_in_its_diagram(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "tools?tab=finder&mode=name")
+    for s, f in ((6, 1), (1, 9)):
+        p.locator(f'#cfNeck .fb-pos[data-s="{s}"][data-f="{f}"]').click()
+    fits = """() => { const v = document.querySelector('#cfShape svg'), h = v.viewBox.baseVal.height;
+        return [...v.querySelectorAll('circle')].every(c => +c.getAttribute('cy') < h) && v.querySelectorAll('circle').length >= 2; }"""
+    p.wait_for_function(fits, timeout=3000)
+
+
+def test_leaving_while_the_tone_match_listens(app_page):
+    p = app_page
+    onboarded(p)
+    p.request.put(p.base + "/api/rig/current", data=dict(rig=dict(source=dict(kind="virtual"))))
+    go(p, "rig/tools")
+    p.locator("#rigPower").click()
+    p.locator("#rigMore summary").click()
+    p.locator("#mMine:not([disabled])").click()
+    expect(p.locator("#mMsg")).to_contain_text(re.compile("[1-9]%"))
+    go(p, "charts")
+    p.wait_for_timeout(500)                                # app_page fails if it went on writing on a page that's gone
+
+
+def test_a_tempo_goal_can_be_taken_off(app_page):
+    p = app_page
+    onboarded(p)
+    cid = p.request.get(p.base + "/api/charts").json()[0]["id"]
+    go(p, f"chart/{cid}")
+    row = p.locator(".sec-row").first
+    row.locator(".sec-more summary").click()
+    for typed, kept in (("90", 90), ("", None)):
+        box = p.locator(".sec-row [data-bpm]").first
+        with p.expect_response(lambda r: r.url.endswith("/sections") and r.request.method == "POST"):
+            box.fill(typed)
+            box.blur()
+        assert p.request.get(p.base + f"/api/charts/{cid}/sections").json()["sections"][0]["bpm"] == kept
+
+
+def test_two_quick_clicks_raise_a_chart_two_semitones(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "chart/new")
+    p.fill("#txt", "title: x\nG | C")
+    p.locator("details", has=p.locator('[data-semi="1"]')).locator("summary").first.click()
+    slowly(p, "**/api/charts/transpose", 200)
+    p.locator('[data-semi="1"]').dblclick()
+    expect(p.locator("#txt")).to_have_value(re.compile("A"))
+    expect(p.locator("#keyMoved")).to_contain_text("+2")

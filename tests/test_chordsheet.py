@@ -61,3 +61,10 @@ def test_a_section_with_its_chords_and_lyrics_that_start_like_one():
     assert got[:6] == [("G", "Intro", None), ("D", None, None), ("Em", None, None), ("C", None, None), ("Am", "Solo", None), ("G", None, None)]
     assert got[6:] == [("G", "Chorus X2", "Solo"), ("D", None, "quiero verte"), ("Em", None, "Final"), ("C", None, "de la calle"),
                        ("G", "Verse 2 (Quiet)", "hey")]
+
+
+def test_a_number_sign_in_the_title_isnt_a_comment():
+    from guitarr import catalog, chordsheet
+
+    c = chordsheet.convert("Song # 9\n\n[Verse]\nG    C\nhello you\n")
+    assert catalog.parse_chart(c["text"], "x")["title"] == "Song #9"

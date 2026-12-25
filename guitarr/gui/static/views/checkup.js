@@ -52,6 +52,7 @@ export async function mount(el) {
       return;
     }
     let tab = "";
+    $$("[data-go]", el).forEach(b => { b.disabled = true; });         // until it can be stopped
     if (part === "fingers") try { tab = tabText((await api("/api/warmup?drill=pentatonic&key=A&position=0")).steps); } catch { /* the notes come one by one below */ }
     if (gone) return;
     box.innerHTML = `${tab ? `<pre class="tab" aria-label="${esc(t("lesson.tab_label"))}">${esc(tab)}</pre>` : ""}<p class="big center" data-ask></p><p class="ex-msg muted center" aria-live="polite">${esc(t("lesson.wait_count_in"))}</p>`;

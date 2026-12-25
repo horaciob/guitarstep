@@ -382,12 +382,12 @@ def get_chart(cid: str) -> dict:
     return parse_chart(text, cid)
 
 
-def save_chart(text: str, cid: str | None = None) -> dict:
-    """Saves one of your charts: with its id, over the one there is; without, as a new one with an id from its title."""
+def save_chart(text: str, cid: str | None = None, like: str | None = None) -> dict:
+    """Saves one of your charts: with its id, over the one there is; without, as a new one with an id from `like` or its title."""
     c = parse_chart(text, cid or "new")
     if c["missing"]:
         raise CatalogError(f"Unknown chords: {', '.join(c['missing'])} (see the chord dictionary)", "chart_unknown", chords=", ".join(c["missing"]))
-    new, cid = cid is None, cid or slug(c["title"])
+    new, cid = cid is None, cid or slug(like or c["title"])
     if (DATA_DIR / "charts" / f"{cid}.txt").exists():             # a built-in one
         cid = f"{cid}-mine"
     with saving:

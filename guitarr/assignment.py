@@ -51,7 +51,7 @@ def import_(data: dict) -> dict:
                 cid = next((k for k, v in catalog.user_charts().items() if v.strip() == text), None)
                 if cid is None:
                     try:
-                        cid = catalog.save_chart(text, catalog.free_id(catalog.slug(ref if existing is None else f"{ref}-teacher")))["id"]
+                        cid = catalog.save_chart(text, like=ref if existing is None else f"{ref}-teacher")["id"]
                     except catalog.CatalogError as e:
                         raise AssignmentError(f"bad_chart:{e}") from e
                     charts.append(cid)

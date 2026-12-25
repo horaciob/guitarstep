@@ -265,3 +265,24 @@ def test_a_held_bend_with_vibrato_reports_it(tmp_path):
     r = run_wav(tmp_path, synth_curve([keys]), ref, mode="bend", hold=1.0)
     b = r["summary"]["bend"]
     assert b["n"] == 1 and b["vib_n"] == 1 and 25 <= b["width"] <= 45 and 4 <= b["rate"] <= 6
+
+
+def test_a_session_that_cant_start_lets_the_input_go(monkeypatch):
+    from fastapi.testclient import TestClient
+    from guitarr import library, session
+    from guitarr.gui.server import S, app
+
+    stopped = []
+
+    class Mic:
+        sr, name, lost = 48000, "x", False
+        def __init__(self, *a): pass
+        def stop(self): stopped.append(1)
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(session, "MicSource", Mic)
+    monkeypatch.setattr(library, "started", full)
+    r = TestClient(app, raise_server_exceptions=False).post("/api/live/start", json=dict(chart="01-em-am"))
+    assert r.status_code >= 500 and stopped == [1] and not (S.session and S.session.running)

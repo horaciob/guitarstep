@@ -258,6 +258,7 @@ async function caged(box, startRoot, startShape) {
   const cur = () => shapes[k], m = () => (quality === "min" ? "m" : "");
   const show = x => pretty(labels === "degree" ? x.degree : NOTE_NAMES[x.pitch % 12]);
   function draw() {
+    if (!cur()) return;                                       // still loading
     const c = cur(), key = x => `${x.string}:${x.fret}`, inside = new Set(c.tones.map(key));
     const marks = c.tones.map(x => ({ string: x.string, fret: x.fret, text: show(x), kind: x.degree === "1" ? "root" : "right" }));
     if (scale) marks.push(...c.scale.filter(x => !inside.has(key(x))).map(x => ({ string: x.string, fret: x.fret, text: show(x), kind: "mark" })));
@@ -277,11 +278,12 @@ async function caged(box, startRoot, startShape) {
   }
   const hear = apart => {
     const c = cur();
+    if (!c) return;
     if (!apart && c.grip) return strum({ frets: c.grip });
     const notes = [...new Set((apart && scale ? c.scale : c.tones).map(x => x.pitch))].sort((a, b) => a - b);
     notes.forEach((p, i) => pluck(p, i * (apart ? 0.28 : 0.02), 0.28));
   };
-  function go(i) { k = i; draw(); hear(false); }
+  function go(i) { if (!shapes[i]) return; k = i; draw(); hear(false); }
   const load = async first => {
     const was = first || cur()?.shape;
     await run(api(`/api/theory/caged?root=${encodeURIComponent(root)}&quality=${quality}`), r => {

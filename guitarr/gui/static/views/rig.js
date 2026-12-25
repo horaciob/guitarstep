@@ -155,7 +155,7 @@ function updateBar() {
 }
 
 function renderBar() {
-  const bar = $("#rigBar", root);
+  const bar = root && $("#rigBar", root);                     // you may have left meanwhile
   if (!bar) return;
   bar.dataset.k = barKey();
   const on = rig.running;
@@ -254,7 +254,7 @@ function meters() {
 // ------------------------------------------------------------------ source: your guitar or the virtual one
 let fineOpen = false;
 function renderSource() {
-  const box = $("#rigSource", root);
+  const box = root && $("#rigSource", root);
   if (!box) return;
   const s = rig.source, virtual = s.kind === "virtual";
   const inputs = rig.inputs || [];
@@ -296,6 +296,6 @@ function renderSource() {
     try { await rig.setSource({ deviceId: e.target.value, label: d ? d.label : "", channel: 1 }); } catch (err) { toast(err.message); }
     renderSource();
   });
-  on("#srcCh", "change", e => rig.setSource({ channel: +e.target.value }));
+  on("#srcCh", "change", e => rig.setSource({ channel: +e.target.value }).catch(err => toast(err.message)));
 }
 

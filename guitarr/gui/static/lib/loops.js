@@ -1,6 +1,6 @@
 // Loops with a name (under the bars): the tempo you got to in each one, and one click to go back to it.
 import { t } from "./i18n.js";
-import { $, $$, api, esc, toast } from "./ui.js";
+import { $, $$, api, esc, once, toast } from "./ui.js";
 
 const pct = v => `${Math.round(v * 100)}%`;
 let seq = 0;
@@ -13,6 +13,7 @@ export async function renderLoops(box, { ref, range, track, open }) {
   try { list = await api(`/api/loops?ref=${encodeURIComponent(ref)}`); } catch { box.hidden = true; return; }
   if (my !== seq) return;
   const draw = () => {
+    if (my !== seq) return;                                    // the page went on to another song
     const picked = range(), saved = picked && list.some(x => x.start_bar === picked[0] && x.end_bar === picked[1] && (x.track || null) === track());
     box.hidden = !list.length && !picked;
     box.innerHTML = (list.length ? `<small class="muted">${esc(t("loops.title"))}</small><ul>${list.map(x => `<li>
@@ -31,12 +32,11 @@ export async function renderLoops(box, { ref, range, track, open }) {
       try { list = await api(`/api/loops/${yes.dataset.yes}?ref=${encodeURIComponent(ref)}`, { method: "DELETE" }); removing = null; draw(); }
       catch (e) { toast(e.message); }
     };
-    if (form) form.onsubmit = async ev => {
-      ev.preventDefault();
+    if (form) form.onsubmit = once(async () => {
       const err = $(".field-error", box);
       try { list = await api("/api/loops", { json: { ref, name: form.elements.name.value, start_bar: picked[0], end_bar: picked[1], track: track() } }); draw(); }
       catch (e) { err.textContent = e.message; err.hidden = false; form.elements.name.focus(); }
-    };
+    });
   };
   draw();
 }

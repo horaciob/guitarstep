@@ -3,13 +3,14 @@ import { errorText, t, tc } from "../lib/i18n.js";
 import { $, $$, api, audioCtx, chordSvg, click, esc, strum, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 
-export function strumHtml(pattern) {
+/** A strum pattern, which fills a bar of `beats`, with what you count on each stroke. */
+export function strumHtml(pattern, beats) {
   if (!pattern) return "";
-  const counts = ["1", "&", "2", "&", "3", "&", "4", "&", "5", "&", "6", "&"];
+  const count = i => { const at = i * beats / pattern.length; return at % 1 ? { 0.25: "e", 0.5: "&", 0.75: "a" }[at % 1] || "" : at + 1; };
   const sym = { D: ["d", "↓"], U: ["u", "↑"], "^": ["a", "↓»"], "_": ["r", "‿"] };
   return `<div class="strum" title="${esc(t("charts.strum_hint"))}">` + [...pattern].map((c, i) => {
     const [cls, mark] = sym[c] || ["r", "·"];
-    return `<span class="${cls}"><b>${mark}</b><small>${counts[i] || ""}</small></span>`;
+    return `<span class="${cls}"><b>${mark}</b><small>${count(i)}</small></span>`;
   }).join("") + `</div>`;
 }
 
@@ -66,7 +67,7 @@ export function chartGuide(box, chart, { speed = 1, note = "" } = {}) {
     ${note ? `<p class="small">${esc(note)}</p>` : ""}
     <div class="guide-now"><b class="g-chord">${esc(chart.bars[0]?.chord || "–")}</b>
       <span><span class="g-next"></span><small class="g-pos muted"></small>${chart.bars.some(b => b.lyric != null) ? `<p class="g-lyric"></p>` : ""}</span>
-      ${strumHtml(pat)}
+      ${strumHtml(pat, bpb)}
       <button type="button" class="btn small g-shapes-btn" aria-expanded="false">${esc(t("lesson.show_shapes"))}</button>
       <div class="g-shapes mini-chords" hidden></div></div>
     ${barsHtml(chart)}
@@ -166,7 +167,7 @@ export async function mount(el) {
           c.capo ? t("charts.capo", { n: c.capo }) : "", t("charts.n_chords", { count: c.bars })].filter(Boolean).join(" · "))}</div></div>
         ${c.mine ? `<span class="pill">${esc(t("charts.yours"))}</span>` : ""}${readinessRing(c.readiness, 44)}</header>
       <div class="chips">${c.chords.map(x => `<a class="chip" href="#/chords" title="${esc(t("charts.see_dictionary"))}">${esc(x)}</a>`).join("")}</div>
-      ${strumHtml(c.strum)}
+      ${strumHtml(c.strum, c.beats_per_bar)}
       ${c.note ? `<p class="muted small">${esc(note(c))}</p>` : ""}
       <div class="chart" hidden></div>
       <div class="row">

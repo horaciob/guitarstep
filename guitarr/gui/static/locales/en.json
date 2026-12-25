@@ -301,7 +301,8 @@
    "chart_time": "\"{{value}}\" isn't a time signature: write 4/4, 3/4 or 6/8.",
    "chart_missing": "That chart isn't here any more.",
    "chart_unknown": "Chords that aren't in the dictionary: {{chords}}.",
-   "chart_not_yours": "Only your own charts can be deleted."
+   "chart_not_yours": "Only your own charts can be deleted.",
+   "needs_https": "The browser only lets a page use the microphone and the camera at localhost or over https."
   },
   "practice": {
    "mark_hammer": "(hammer-on)",

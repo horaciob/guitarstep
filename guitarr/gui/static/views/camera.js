@@ -2,7 +2,7 @@
 // Calibration: 4 clicks on the neck (nut and fret 5, on the 1st and 6th strings). With that, each
 // fingertip is mapped to (string, fret) using the real fret spacing.
 import { t, tc } from "../lib/i18n.js";
-import { $, api, chordSvg, esc, strum, toast } from "../lib/ui.js";
+import { $, api, chordSvg, esc, mediaDevices, strum, toast } from "../lib/ui.js";
 import { listen } from "../lib/listen.js";
 
 const VENDOR = "/static/vendor";
@@ -154,7 +154,7 @@ export async function mount(el, { params }) {
     camBtn.disabled = true;                         // one request at a time
     try {
       msg.textContent = t("camera.asking");
-      const got = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const got = await mediaDevices().getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       if (root !== el) { got.getTracks().forEach(tr => tr.stop()); return; }     // you left while it asked: off again
       stream = got;
       camBtn.disabled = false;
@@ -171,7 +171,7 @@ export async function mount(el, { params }) {
       loop();
     } catch (e) {
       msg.hidden = false;
-      msg.textContent = e.name === "NotAllowedError" ? t("camera.no_permission") : t("camera.open_failed", { error: e.message });
+      msg.textContent = e.code === "needs_https" ? e.message : e.name === "NotAllowedError" ? t("camera.no_permission") : t("camera.open_failed", { error: e.message });
       stopCamera();
       camBtn.textContent = t("camera.turn_on");
     } finally { camBtn.disabled = false; }

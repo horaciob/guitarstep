@@ -214,6 +214,7 @@ function tapQuestion(box, head, nextBtn, token, item, i, isStopped, setAnswered,
     if (e.key === " " || e.key === "Enter") {
       if (e.target.closest("[data-q=next]")) return;
       e.preventDefault();
+      if (e.repeat) return;                                   // held down: one tap
       if (taps) tap();
       else if (!done && e.key === " ") startBtn.click();
     }
