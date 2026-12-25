@@ -5,6 +5,7 @@ there, as a guitar part is usually written.
 Times are in ticks of the bar, 24 to a quarter note: thirty-seconds (3), triplets (16, 8, 4) and dots are whole numbers."""
 from __future__ import annotations
 
+from bisect import bisect_right
 from xml.sax.saxutils import escape
 
 from . import theory
@@ -157,7 +158,8 @@ def bars(ref: Reference, time: str | None = None, fifths: int | None = None) -> 
         return start[b] + (j + p - int(p)) * info[b]["beat"]
 
     events: dict[int, list] = {b: [] for b in range(first, last + 1)}
-    bar_at = lambda tick: max(b for b in start if start[b] <= tick)
+    firsts = list(start.values())                            # where each bar starts, in order
+    bar_at = lambda tick: first + bisect_right(firsts, tick) - 1
     stop_at = start[last + 1] if last + 1 in start else total
 
     def put(a: int, z: int, notes: list | None) -> None:

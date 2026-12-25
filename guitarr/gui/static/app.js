@@ -288,6 +288,7 @@ function leaveChart() {
 }
 $("#pChartClear").addEventListener("click", () => {
   if (App.live) return;
+  if (hearing) stopHearing();
   leaveChart();
   history.replaceState(null, "", "#/practice");
   if (App.songs.length) onSongChange("p");
@@ -348,8 +349,9 @@ async function loadPreview() {
   try {
     const pv = await api("/api/preview", { json: body });
     if (my !== previewSeq || App.live) return;          // something else was picked, or you started
-    if (!band) stopHearing();                            // the band goes on with the other instrument's tab
     const what = body.chart ? `chart:${body.chart}` : body.song;
+    // the band and the recording go on with the other instrument's tab
+    if (hearing && !(band && hearing.record && App.what === what)) stopHearing();
     if (App.what !== what) { App.what = what; App.errorsAt.clear(); $("#liveReport").hidden = true; }
     App.preview = pv;
     App.lane = groupEvents(pv.notes);
@@ -371,6 +373,7 @@ async function loadPreview() {
   } catch (e) {
     toast(e.message);
     if (my !== previewSeq || App.live || App.what === (body.chart ? `chart:${body.chart}` : body.song)) return;
+    if (hearing) stopHearing();
     App.preview = App.lane = App.layout = App.what = null;            // not the tab of the song you had before
     $("#nowNote").firstChild.textContent = "—";
     $("#nowWhere").textContent = e.message;
@@ -780,7 +783,7 @@ function targetX() {
 const tabMoves = () => App.live || !!hearing || !!(band && (band.playing || band.at > 0));
 function drawTab() {
   const s = App.snap, active = tabMoves();
-  const beat = hearing ? App.layout.beatAt(hearing.time) : band && band.playing && App.layout ? App.layout.beatAt(band.time)
+  const beat = hearing ? App.layout && App.layout.beatAt(hearing.time) : band && band.playing && App.layout ? App.layout.beatAt(band.time)
     : App.live && s && s.running && s.mode === "tempo" ? s.pos + (App.preview.lead || 0) : null;
   drawLane(cv, {
     layout: App.layout, lane: App.lane, hidden: isHidden, k: App.k, x: App.x, active, picking: editing, big: App.live, icons: ICON,
@@ -865,8 +868,7 @@ function stopHearing() {
     if (band) band.at = 0;
     return drawTab();
   }
-  if (band) return pauseBand();
-  if (!hearing) return;
+  if (!hearing) return band && pauseBand();
   cancelAnimationFrame(hearing.raf);
   hearing.guitar.stop();
   hearing = null;

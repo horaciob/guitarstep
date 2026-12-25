@@ -2827,6 +2827,28 @@ def test_a_wide_shape_fits_in_its_diagram(app_page):
     p.wait_for_function(fits, timeout=3000)
 
 
+def test_back_to_your_songs_stops_the_chart_you_were_hearing(app_page, tmp_path):
+    p = app_page
+    _band_file(tmp_path / "trio.mid")
+    onboarded(p)
+    go(p, "practice")
+    expect(p.locator("#demoBtn")).to_be_visible()
+    p.locator("#pEmpty .songUpload").set_input_files(str(tmp_path / "trio.mid"))
+    expect(p.locator(".band-row")).to_have_count(3)
+    chart = p.request.get(p.base + "/api/charts").json()[0]["id"]
+    go(p, f"practice?chart={chart}")
+    p.evaluate(SOUNDS_STARTED + "; 0")
+    p.locator("#pListen").click()
+    p.wait_for_function("() => window.sounds > 0")
+    slowly(p, "**/api/preview", 600)                       # the band is there before the song's tab
+    p.locator("#pChartClear").click()
+    expect(p.locator(".band-row")).to_have_count(3)
+    p.wait_for_timeout(1000)
+    before = p.evaluate("window.sounds")
+    p.wait_for_timeout(2500)
+    assert p.evaluate("window.sounds") == before
+
+
 def test_leaving_while_the_tone_match_listens(app_page):
     p = app_page
     onboarded(p)
