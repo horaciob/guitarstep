@@ -7,11 +7,11 @@ Titles are built in the UI from `kind` + `params`, so they can be translated.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from urllib.parse import quote
 
 from . import warmup
-from . import catalog, checkup, comeback, goals, history, placement, plan, progress
+from . import catalog, checkup, comeback, config, goals, history, placement, plan, progress
 
 TUNE_MIN = 2
 REVIEW_MIN = 3
@@ -54,7 +54,7 @@ def _events_today(d: dict, today: str) -> list[dict]:
 
 
 def build(today: date | None = None) -> dict:
-    today = today or date.today()
+    today = today or config.today()
     t = today.isoformat()
     with progress._lock:
         d = progress._read()
@@ -196,7 +196,7 @@ def build(today: date | None = None) -> dict:
     goal = plan.get()["today"]["goal"]
     total = sum(s["minutes"] for s in steps)
     return dict(date=t, goal=goal, minutes=total, done=sum(s["done"] for s in steps), steps=steps, budget=budget,
-                budgets=list(progress.BUDGETS), generated=datetime.now().isoformat(timespec="seconds"))
+                budgets=list(progress.BUDGETS), generated=config.now().isoformat(timespec="seconds"))
 
 
 # what grows when there's time left over, and how much of the extra each one takes

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from . import config
+
 BONUS_XP = 20
 # id → (what counts, how many). "days" = days you practiced this week; anything else = awards with that code.
 CHALLENGES = {
@@ -22,12 +24,12 @@ PER_WEEK = 3
 
 
 def week_id(d: date | None = None) -> str:
-    y, w, _ = (d or date.today()).isocalendar()
+    y, w, _ = (d or config.today()).isocalendar()
     return f"{y}-W{w:02d}"
 
 
 def week_days(d: date | None = None) -> list[str]:
-    d = d or date.today()
+    d = d or config.today()
     monday = d - timedelta(days=d.weekday())
     return [(monday + timedelta(days=k)).isoformat() for k in range(7)]
 

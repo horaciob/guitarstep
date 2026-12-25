@@ -12,7 +12,6 @@ warn when you changed the input or the metronome output since.
 """
 from __future__ import annotations
 
-from datetime import datetime
 
 import numpy as np
 
@@ -35,7 +34,7 @@ def record(method: str, measured_ms: float, spread_ms: float, input_name: str | 
         data = config.load()
         lat = dict(data.get("latency", {}))
         same = lat.get("input") == input_name and lat.get("output") == output_name
-        now = datetime.now().isoformat(timespec="seconds")
+        now = config.now().isoformat(timespec="seconds")
         if method == "loopback":
             lat.update(method="loopback", system_ms=measured_ms, system_spread_ms=spread_ms, input=input_name,
                        output=output_name, at=now)

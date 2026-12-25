@@ -10,6 +10,7 @@ from __future__ import annotations
 import random
 from datetime import date
 
+from . import config
 from . import theory as th
 
 # drill → (positions, notes per beat, starting tempo, uses a key, the level it comes in the day's rotation from)
@@ -46,7 +47,7 @@ def unlocked(level: int = 99) -> list[str]:
 def today_plan(today: date | None = None, level: int = 99) -> dict:
     """{drill, key, position} for a day: the drill changes daily (among those of your level); key and position
     after each round of drills."""
-    n = (today or date.today()).toordinal()
+    n = (today or config.today()).toordinal()
     pool = unlocked(level)
     drill = pool[n % len(pool)]
     lap = n // len(pool)

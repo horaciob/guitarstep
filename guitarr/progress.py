@@ -7,9 +7,9 @@ as `code` + `params` so the UI can show them in any language.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from . import store
+from . import config, store
 
 _lock = store.Lock("progress")   # one read-modify-write at a time (across processes as a web service)
 
@@ -82,7 +82,7 @@ def ear_result(kind: str, score: float) -> dict:
     with _lock:
         d = _read()
         prev = d["ear"].get(kind, {}).get("best")
-        d["ear"][kind] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
+        d["ear"][kind] = dict(best=max(score, prev or 0), last=score, day=config.today().isoformat())
         out = dict(score=score, best=d["ear"][kind]["best"], record=prev is not None and score > prev, xp=0)
         if score >= 80:
             _award(d, 5, "ear", kind=kind, score=score)
@@ -102,7 +102,7 @@ def queue_add(ref: str, section: str) -> list[dict]:
         if not any(x["ref"] == ref and x["section"] == section for x in q):
             if len(q) >= QUEUE_MAX:
                 raise ValueError("queue_full")
-            q.append(dict(ref=ref, section=section, added=date.today().isoformat()))
+            q.append(dict(ref=ref, section=section, added=config.today().isoformat()))
         _write(d)
         return q
 
@@ -137,7 +137,7 @@ REVIEW_DAYS = (1, 3, 7, 14, 30, 60)
 
 
 def _review(d: dict, key: str, ok: bool, today: date | None = None) -> None:
-    today = today or date.today()
+    today = today or config.today()
     r = d["reviews"].get(key)
     if r is None:
         if ok:
@@ -168,7 +168,7 @@ def record_facts(facts: list[dict], today: date | None = None) -> None:
     1, 3, then 7 days ahead, and after that it's retired. Facts you never missed aren't tracked."""
     if not facts:
         return
-    t = (today or date.today())
+    t = (today or config.today())
     with _lock:
         d = _read()
         for f in facts:
@@ -200,13 +200,13 @@ def fact_route(f: dict) -> str:
 def weak_facts(d: dict | None = None, today: date | None = None, limit: int = 8) -> list[dict]:
     """Facts due today, the most missed first: [{key, label, lesson, exercise, misses}]."""
     d = d or get()
-    t = (today or date.today()).isoformat()
+    t = (today or config.today()).isoformat()
     due = [dict(key=k, **v) for k, v in d.get("facts", {}).items() if v["due"] <= t]
     return sorted(due, key=lambda f: (-f["misses"], f["due"]))[:limit]
 
 
 def due_reviews(d: dict, today: date | None = None) -> list[tuple[str, dict]]:
-    t = (today or date.today()).isoformat()
+    t = (today or config.today()).isoformat()
     return sorted(((k, r) for k, r in d["reviews"].items() if r["due"] <= t and not r.get("retired")), key=lambda kr: kr[1]["due"])
 
 
@@ -231,7 +231,7 @@ def _write(d: dict) -> None:
 
 def streak(days: list[str], today: date | None = None) -> int:
     """Consecutive practice days up to today (or up to yesterday if not yet today)."""
-    today = today or date.today()
+    today = today or config.today()
     have = {date.fromisoformat(d) for d in days}
     day = today if today in have else today - timedelta(days=1)
     n = 0
@@ -251,7 +251,7 @@ def level(xp: int) -> dict:
 
 def view(d: dict | None = None) -> dict:
     d = d or _read()
-    today = date.today().isoformat()
+    today = config.today().isoformat()
     return {**d, "streak": streak(d["days"]), "practiced_today": today in d["days"], "level": level(d["xp"])}
 
 
@@ -269,10 +269,10 @@ def event_text(e: dict) -> str:
 
 def _award(d: dict, xp: int, code: str, **params) -> None:
     d["xp"] += xp
-    today = date.today().isoformat()
+    today = config.today().isoformat()
     if today not in d["days"]:
         d["days"].append(today)
-    ev = dict(at=datetime.now().isoformat(timespec="seconds"), xp=xp, code=code, params=params)
+    ev = dict(at=config.now().isoformat(timespec="seconds"), xp=xp, code=code, params=params)
     d["events"] = ([ev] + d["events"])[:30]
     if code != "challenge":                     # this week's challenges: a bonus for each one completed
         from . import weekly
@@ -303,7 +303,7 @@ def chord_mastered(cid: str, via: str) -> dict:
         d = _read()
         rec = d["chords"].setdefault(cid, {})
         first = not rec
-        rec[via] = date.today().isoformat()
+        rec[via] = config.today().isoformat()
         _review(d, f"chord:{cid}", True)
         xp = XP["chord"] if first else 0
         _award(d, xp, "chord_mastered", chord=cid, via=via)
@@ -313,7 +313,7 @@ def chord_mastered(cid: str, via: str) -> dict:
 
 def check_step(step: str, done: bool) -> dict:
     """Ticks (or unticks) a step of today's practice that can't be detected, like tuning up."""
-    today = date.today().isoformat()
+    today = config.today().isoformat()
     with _lock:
         d = _read()
         steps = set(d["checked"].get(today, []))
@@ -476,7 +476,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                 best = d["rhythm"].get(key)
                 # a record needs the whole test with most strums heard: one lone strum is perfectly even
                 if complete and 2 * st["n"] >= (s.get("events") or 0) and (best is None or st["std"] < best["std"]):
-                    d["rhythm"][key] = dict(std=st["std"], within=st["within"], day=date.today().isoformat())
+                    d["rhythm"][key] = dict(std=st["std"], within=st["within"], day=config.today().isoformat())
                     out["record"] = best is not None
                 _award(d, 5, "rhythm", bpm=ctx.get("bpm"), within=st["within"])
                 out["xp"] = 5
@@ -484,7 +484,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             found = s.get("first_try", 0) + s.get("fixed", 0)
             prev = d["neck"].get(ctx["key"], {}).get("best")
             if found:
-                d["neck"][ctx["key"]] = dict(best=max(found, prev or 0), last=found, day=date.today().isoformat())
+                d["neck"][ctx["key"]] = dict(best=max(found, prev or 0), last=found, day=config.today().isoformat())
                 xp = 5 if found >= 10 else 2
                 _award(d, xp, "neck", found=found, seconds=ctx["seconds"])
                 out["xp"] = xp
@@ -493,7 +493,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
         elif kind == "improv":
             if score is not None:
                 prev = d["improv"].get(ctx["backing"], {}).get("best")
-                d["improv"][ctx["backing"]] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
+                d["improv"][ctx["backing"]] = dict(best=max(score, prev or 0), last=score, day=config.today().isoformat())
                 out.update(score=score, record=prev is not None and score > prev)
                 _award(d, 5, "improv", backing=ctx["backing"], score=score)
                 out["xp"] = 5
@@ -502,7 +502,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
         elif kind == "echo":
             if score is not None:
                 prev = d["ear"].get("echo", {}).get("best")
-                d["ear"]["echo"] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
+                d["ear"]["echo"] = dict(best=max(score, prev or 0), last=score, day=config.today().isoformat())
                 out.update(passed=score >= 75, score=score, need=75)
                 if score >= 75:
                     _award(d, 5, "ear", kind="echo", score=score)
@@ -513,7 +513,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                 prev = d["ear"].get(k, {}).get("best")
                 out.update(passed=score >= 75, score=score, need=75)
                 if ctx.get("first"):                  # only the first try counts: after it you've seen what was wrong
-                    d["ear"][k] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
+                    d["ear"][k] = dict(best=max(score, prev or 0), last=score, day=config.today().isoformat())
                     if score >= 75:
                         _award(d, 5, "ear", kind="dictation", score=score)
                         out["xp"] = 5
@@ -527,7 +527,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             if ok:
                 rec = d["chords"].setdefault(ctx["chord"], {})
                 first = not rec
-                rec["ear"] = date.today().isoformat()
+                rec["ear"] = config.today().isoformat()
                 if first:
                     _award(d, XP["chord"], "chord_mastered", chord=ctx["chord"], via="ear")
                     out.update(xp=XP["chord"], first=True)
@@ -537,7 +537,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             cur = warmup.goal(d["warmup"], drill)
             new = warmup.next_goal(cur, played, score if s.get("judged") and complete else None)
             prev = d["warmup"].get(drill, {})
-            d["warmup"][drill] = dict(bpm=new, best=max((score or 0) if complete else 0, prev.get("best") or 0), day=date.today().isoformat())
+            d["warmup"][drill] = dict(bpm=new, best=max((score or 0) if complete else 0, prev.get("best") or 0), day=config.today().isoformat())
             out.update(score=score, goal=new, raised=new > cur, need=warmup.PASS)
             if score is not None and s.get("judged"):
                 xp = 5 if new > cur else 2
@@ -549,7 +549,7 @@ def on_session(ctx: dict | None, report: dict) -> dict:
             best = d["drills"].get(pair, 0)
             out.update(changes=changes, best=max(best, changes), record=changes > best)
             d["drills"][pair] = max(best, changes)
-            d["drill_days"][pair] = date.today().isoformat()
+            d["drill_days"][pair] = config.today().isoformat()
             xp = changes // 2
             if xp:
                 _award(d, xp, "drill", chords=pair, changes=changes)

@@ -1,6 +1,7 @@
 """The web service: accounts, one data folder per user, and audio from the browser
 (against a real Postgres; skipped without one)."""
 import time
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -442,3 +443,29 @@ def test_metrics_for_a_monitor(links, monkeypatch):
     monkeypatch.setenv("GUITARR_METRICS_TOKEN", "s3cret")
     assert c.get("/api/metrics").status_code == 403
     assert c.get("/api/metrics", headers=dict(authorization="Bearer s3cret")).status_code == 200
+
+
+def test_the_day_is_the_users_and_not_the_servers(links):
+    """Playing in the evening in America counts for that day, also when a worker does the job."""
+    from datetime import datetime, timedelta
+
+    from guitarr import jobs
+    utc = datetime.now(ZoneInfo("UTC"))
+    west, east = "Pacific/Pago_Pago", "Pacific/Kiritimati"              # 25 hours apart: never the same day
+    days = {z: utc.astimezone(ZoneInfo(z)).date().isoformat() for z in (west, east)}
+    assert days[west] != days[east]
+    c = signed_in(links, "far@example.com")
+    for z in (west, east):
+        c.cookies.set("guitarr_zone", z)
+        assert c.get("/api/stats").json()["days"][-1]["date"] == days[z]
+    seen = []
+    jobs.handler("test_day")(lambda args: seen.append(config.today().isoformat()) or {})
+    try:
+        with config.use_user(accounts.set_password("far@example.com", "long-enough")["id"]), config.use_zone(west):
+            jobs.enqueue("test_day", {})
+        assert jobs.run_next() and seen == [days[west]]
+    finally:
+        jobs.HANDLERS.pop("test_day")
+    for odd in ("../../etc/passwd", "Nowhere/At_all", "", "Europe", "x" * 3000):         # the server's day, no error
+        c.cookies.set("guitarr_zone", odd)
+        assert abs(datetime.fromisoformat(c.get("/api/stats").json()["days"][-1]["date"]) - datetime.now()) < timedelta(days=2)

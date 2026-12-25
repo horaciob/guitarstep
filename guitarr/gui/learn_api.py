@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import File, UploadFile
 
-from .. import catalog, history, plan, progress, trash
+from .. import catalog, config, history, plan, progress, trash
 from ..reference import AUDIO_EXT
 
 from fastapi import APIRouter
@@ -395,10 +395,10 @@ def ear_finish(body: dict):
 def stats():
     """Minutes per day for the last 12 months (rounded to the minute) and, per song or chart practiced with the
     listener, the tempo reached in each session."""
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     days = plan.get_days()
-    today = date.today()
+    today = config.today()
     start = today - timedelta(days=364)
     grid = []
     for k in range(365):

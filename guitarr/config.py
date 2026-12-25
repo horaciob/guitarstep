@@ -18,6 +18,8 @@ import math
 import os
 import re
 import threading
+import zoneinfo
+from datetime import date, datetime
 from pathlib import Path
 
 # The data folder. Alone, the app keeps everything in it. As a web service each signed-in user
@@ -27,6 +29,7 @@ BASE = Path(os.environ.get("GUITARR_HOME", "~/.guitarr")).expanduser()
 CACHE_DIR = BASE / "cache"
 _home: contextvars.ContextVar[Path | None] = contextvars.ContextVar("guitarr_home", default=None)
 _user: contextvars.ContextVar[str | None] = contextvars.ContextVar("guitarr_user", default=None)
+_zone: contextvars.ContextVar[zoneinfo.ZoneInfo | None] = contextvars.ContextVar("guitarr_zone", default=None)
 _UNDER_HOME = dict(CONFIG_PATH="config.toml", SONGS_DIR="songs", TAKES_DIR="takes", HISTORY_DIR="history")
 
 
@@ -69,6 +72,40 @@ def use_user(user_id: str | None):
 def user_id() -> str | None:
     """The signed-in user of the web service (None for the local app)."""
     return _user.get()
+
+
+@contextlib.contextmanager
+def use_zone(name: str | None):
+    """Inside the block, days and times are those of this time zone ("America/Montevideo"): the web service's clock
+    isn't the user's. An unknown one leaves the computer's."""
+    try:
+        zone = zoneinfo.ZoneInfo(name) if name else None
+    except (ValueError, OSError, zoneinfo.ZoneInfoNotFoundError):
+        zone = None
+    tok = _zone.set(zone)
+    try:
+        yield
+    finally:
+        _zone.reset(tok)
+
+
+def zone() -> str | None:
+    z = _zone.get()
+    return z and z.key
+
+
+def now() -> datetime:
+    """The date and time where the user is (without its zone, as everything is stored)."""
+    return datetime.now(_zone.get()).replace(tzinfo=None)
+
+
+def today() -> date:
+    return now().date()
+
+
+def day_of(t: float) -> date:
+    """The user's day at a time.time()."""
+    return datetime.fromtimestamp(t, _zone.get()).date()
 
 
 def in_this_context(fn):

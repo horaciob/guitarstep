@@ -28,7 +28,7 @@ def save(result: dict, section: dict | None = None) -> Path | int:
     sid = song_id(ref.get("path", "song"), ref.get("track"), ref.get("level"))
     data = dict(result)
     data.pop("roll", None)  # the piano roll is heavy and can be regenerated
-    data.setdefault("date", datetime.now().isoformat(timespec="seconds"))
+    data.setdefault("date", config.now().isoformat(timespec="seconds"))
     data["song_id"] = sid
     if section:
         data["section"] = section
@@ -38,7 +38,7 @@ def save(result: dict, section: dict | None = None) -> Path | int:
             return _insert(conn, sid, data)
     folder = config.HISTORY_DIR / sid
     folder.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    stamp = config.now().strftime("%Y%m%d-%H%M%S-%f")
     path = folder / f"{stamp}-{data.get('kind', 'live')}.json"
     config.write_json(path, data)
     return path
@@ -58,7 +58,7 @@ def _insert(conn, sid: str, data: dict) -> int:
     try:
         datetime.fromisoformat(data["date"])
     except (KeyError, TypeError, ValueError):               # from a file: anything could be there
-        data["date"] = datetime.now().isoformat(timespec="seconds")
+        data["date"] = config.now().isoformat(timespec="seconds")
     return conn.execute("INSERT INTO practice_sessions (user_id, song_id, kind, played_at, data) "
                         "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                         (config.user_id(), sid, data.get("kind") or "live", data["date"], Jsonb(data))).fetchone()["id"]
@@ -104,7 +104,7 @@ def restore_session(sid: str, name: str, data: dict) -> None:
     if not store.in_db():
         config.write_json(config.HISTORY_DIR / sid / name, data)
         return
-    data.setdefault("date", datetime.now().isoformat(timespec="seconds"))
+    data.setdefault("date", config.now().isoformat(timespec="seconds"))
     with db.pool().connection() as conn:
         if not conn.execute("SELECT 1 FROM practice_sessions WHERE user_id = %s AND song_id = %s AND played_at = %s "
                             "AND kind = %s", (config.user_id(), sid, data["date"], data.get("kind") or "live")).fetchone():

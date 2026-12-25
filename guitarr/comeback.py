@@ -52,7 +52,7 @@ def best_at_speed(report: dict) -> float | None:
 
 def played(d: dict, ctx: dict, report: dict, today: date | None = None) -> str | None:
     """After a practice session: starts, moves or resets the reviews it settles. → the key of a song just learned."""
-    ref, today = ctx.get("ref"), today or date.today()
+    ref, today = ctx.get("ref"), today or config.today()
     if not ref or ctx.get("level", 3) != 3:
         return None
     score, track, a, z = best_at_speed(report), ctx.get("track"), ctx.get("start_bar"), ctx.get("end_bar")
@@ -85,7 +85,7 @@ def learned_bars(ref: str, track: str | None, a: int, z: int, name: str, today: 
 
 def view(today: date | None = None) -> list[dict]:
     """The songs and bars that will come back, the soonest first."""
-    t = (today or date.today()).isoformat()
+    t = (today or config.today()).isoformat()
     out = []
     for k, r in progress.get()["reviews"].items():
         w = r.get("what")

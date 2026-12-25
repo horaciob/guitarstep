@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from . import config
+
 # part → (what is asked of the listener, the unit of its result, True when less is better)
 PARTS = {
     "rhythm": (dict(rhythm=dict(bpm=80, bars=8, chord="Em")), "ms", True),
@@ -16,7 +18,7 @@ SAME = dict(ms=3, changes=2, pct=5, notes=2)           # a smaller difference th
 
 
 def month(today: date | None = None) -> str:
-    return (today or date.today()).isoformat()[:7]
+    return (today or config.today()).isoformat()[:7]
 
 
 def result(part: str, summary: dict, out: dict) -> float | None:

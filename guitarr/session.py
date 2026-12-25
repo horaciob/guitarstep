@@ -10,7 +10,6 @@ import threading
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -131,7 +130,7 @@ class LiveSession:
         self.take: Path | None = None         # where what was heard is, once it's saved
         self.error: str | None = None
         self.error_code: str | None = None    # its text in the page (errors.<code>)
-        self.started = datetime.now()
+        self.started = config.now()
 
     # ------------------------------------------------------------ control
     def stop(self) -> None:
@@ -507,7 +506,7 @@ def save_take(rec: Recorder, folder: Path) -> Path | None:
 
     if rec.n < rec.sr:
         return None
-    path = folder / f"take-{datetime.now():%Y%m%d-%H%M%S}.wav"
+    path = folder / f"take-{config.now():%Y%m%d-%H%M%S}.wav"
     try:
         folder.mkdir(parents=True, exist_ok=True)
         sf.write(path, rec.audio(), rec.sr)

@@ -1,6 +1,9 @@
 // Hash router, sidebar (progress + audio input) and language switcher.
 import { applyDom, initI18n, lang, LANGS, setLang, setStage, t } from "./lib/i18n.js";
 
+// the web service's clock isn't yours: your day changes at your midnight
+try { document.cookie = `guitarr_zone=${Intl.DateTimeFormat().resolvedOptions().timeZone}; path=/; max-age=31536000; samesite=lax`; } catch { /* no cookies */ }
+
 const [wording] = await Promise.all([fetch("/api/wording").then(r => r.ok ? r.json() : null).catch(() => null), initI18n()]);
 if (wording) setStage(wording.stage);
 applyDom();

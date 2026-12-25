@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import re
 import shutil
-from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,7 +55,7 @@ def keep(asked: str, played: str, audio: np.ndarray, sr: int) -> Path:
         asked, played = OTHER, re.sub(r"[^\w#+-]", "", asked)[:40] or "note"
     d = folder() / _file(asked)
     d.mkdir(parents=True, exist_ok=True)
-    p = d / f"{OK if played == asked else _file(played)}-{datetime.now():%Y%m%d%H%M%S%f}.wav"
+    p = d / f"{OK if played == asked else _file(played)}-{config.now():%Y%m%d%H%M%S%f}.wav"
     sf.write(p, audio, sr)
     return p
 

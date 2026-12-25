@@ -10,7 +10,6 @@ import contextlib
 import contextvars
 import json
 import threading
-from datetime import datetime
 import tomllib
 
 from . import config, db
@@ -93,7 +92,7 @@ def _from_file(name: str):
         return tomllib.loads(raw.decode("utf-8")) if p.suffix == ".toml" else json.loads(raw)
     except ValueError as e:
         if raw.strip(b"\0 \r\n\t"):                      # the next save starts a new one: this stays, to rescue it by hand
-            aside = p.with_name(f"{p.name}.{datetime.now():%Y%m%d-%H%M%S}.broken")
+            aside = p.with_name(f"{p.name}.{config.now():%Y%m%d-%H%M%S}.broken")
             with contextlib.suppress(FileNotFoundError):              # another request moved it first
                 p.rename(aside)
                 print(f"[guitarr] {p} can't be read ({e}): starting again without it. What it had is in {aside.name}", flush=True)

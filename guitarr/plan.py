@@ -24,7 +24,7 @@ import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import store
+from . import config, store
 from .errors import CodedError
 
 _lock = store.Lock("plan")       # one read-modify-write at a time (across processes as a web service)
@@ -64,7 +64,7 @@ def _read() -> dict:
         d["categories"].append(dict(id="free", name=None, default_min=0, active=True))
     if not d["since"]:              # the first day the plan existed: earlier days have no data
         known = sorted(d["days"])
-        d["since"] = known[0] if known else date.today().isoformat()
+        d["since"] = known[0] if known else config.today().isoformat()
     return d
 
 
@@ -186,7 +186,7 @@ def timer(action: str, category: str | None = None, now: float | None = None) ->
         d = _read()
         _settle(d, now)
         tm = d.get("timer")
-        today = date.fromtimestamp(now)
+        today = config.day_of(now)
         if action == "start":
             if tm:
                 raise PlanError("timer_busy", "Another timer is already running or paused")
@@ -245,7 +245,7 @@ def record_session(ctx: dict | None, report: dict, day: date | None = None) -> f
     cid = AUTO_CATEGORY.get((ctx or {}).get("type") or "practice", "repertoire")
     with _lock:
         d = _read()
-        _log(d, day or date.today(), cid, secs)
+        _log(d, day or config.today(), cid, secs)
         _write(d)
     return secs
 
@@ -261,7 +261,7 @@ def record_free_play(seconds, day: date | None = None) -> float:
         with _lock:
             d = _read()
             if any(c["id"] == "free" and c["active"] for c in d["categories"]):
-                _log(d, day or date.today(), "free", secs)
+                _log(d, day or config.today(), "free", secs)
                 _write(d)
             else:
                 secs = 0.0
@@ -276,8 +276,8 @@ def set_minutes(cid: str, minutes) -> dict:
         c = _cat(d, cid)
         if not c["active"]:
             raise PlanError("no_category", "No such category")
-        _freeze_past(d, date.today())
-        w = _week(d, date.today())
+        _freeze_past(d, config.today())
+        w = _week(d, config.today())
         if m == 0 and sum(v for k, v in w["minutes"].items() if k != cid) == 0:
             raise PlanError("zero_goal", "The plan needs at least one minute a day")
         w["minutes"][cid] = m
@@ -293,8 +293,8 @@ def set_weekly_goal(total_minutes) -> dict:
     daily = math.ceil(total / 7)
     with _lock:
         d = _read()
-        _freeze_past(d, date.today())
-        w = _week(d, date.today())
+        _freeze_past(d, config.today())
+        w = _week(d, config.today())
         ids = list(w["minutes"])
         if not ids:
             raise PlanError("no_category", "Add a category first")
@@ -344,8 +344,8 @@ def add_category(name: str, minutes) -> dict:
         else:
             c = dict(id="c" + uuid.uuid4().hex[:8], name=name, default_min=m, active=True)
             d["categories"].append(c)
-        _freeze_past(d, date.today())
-        _week(d, date.today())["minutes"][c["id"]] = m
+        _freeze_past(d, config.today())
+        _week(d, config.today())["minutes"][c["id"]] = m
         _write(d)
         return view(d)
 
@@ -360,8 +360,8 @@ def remove_category(cid: str) -> dict:
             raise PlanError("last_category", "Keep at least one category")
         if d.get("timer") and d["timer"]["category"] == cid:
             raise PlanError("timer_busy", "Stop its timer first")
-        _freeze_past(d, date.today())
-        w = _week(d, date.today())
+        _freeze_past(d, config.today())
+        w = _week(d, config.today())
         rest = sum(v for k, v in w["minutes"].items() if k != cid)
         if rest == 0:
             raise PlanError("zero_goal", "The plan needs at least one minute a day")
@@ -401,10 +401,10 @@ def view(d: dict | None = None, now: float | None = None) -> dict:
             d = _read()
             before = json.dumps(d, sort_keys=True)
             _settle(d, now)
-            _week(d, date.fromtimestamp(now))
+            _week(d, config.day_of(now))
             if json.dumps(d, sort_keys=True) != before:
                 _write(d)
-    today = date.fromtimestamp(now)
+    today = config.day_of(now)
     w = _week(d, today)
     start = week_start(today)
     goal = sum(w["minutes"].values())

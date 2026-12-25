@@ -17,7 +17,6 @@ import tomllib
 import uuid
 import zipfile
 import zlib
-from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
@@ -82,7 +81,7 @@ def write(target: Path | BinaryIO, takes: bool = False) -> None:
                     continue
             names.append(arc)
         z.writestr(MANIFEST, json.dumps(dict(app="guitarr", version=__version__, takes=takes,
-                                             created=datetime.now().isoformat(timespec="seconds"),
+                                             created=config.now().isoformat(timespec="seconds"),
                                              files=len(names)), indent=1))
 
 
@@ -90,7 +89,7 @@ KEEP_SAFETY = 3
 
 
 def filename() -> str:
-    return f"guitarr-backup-{datetime.now():%Y-%m-%d}.zip"
+    return f"guitarr-backup-{config.now():%Y-%m-%d}.zip"
 
 
 def _allowed(name: str) -> bool:
@@ -189,7 +188,7 @@ def _safety_copy(takes: bool) -> Path | None:
         return None
     folder = config.HOME / "backups"
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"before-restore-{datetime.now():%Y-%m-%d-%H%M%S}.zip"
+    path = folder / f"before-restore-{config.now():%Y-%m-%d-%H%M%S}.zip"
     part = path.with_suffix(".part")
     try:
         write(part, takes)

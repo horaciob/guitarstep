@@ -22,8 +22,8 @@ def service() -> bool:
     return db.enabled()
 
 
-def session_cookie(scope: dict) -> str | None:
-    """The sign-in cookie of a request or websocket (its ASGI scope)."""
+def session_cookie(scope: dict, name: str = accounts.COOKIE) -> str | None:
+    """The sign-in cookie (or another one) of a request or websocket (its ASGI scope)."""
     from http.cookies import SimpleCookie
     for k, v in scope.get("headers") or []:
         if k == b"cookie":
@@ -32,7 +32,7 @@ def session_cookie(scope: dict) -> str | None:
                 c.load(v.decode("latin-1"))
             except Exception:
                 return None
-            m = c.get(accounts.COOKIE)
+            m = c.get(name)
             return m.value if m else None
     return None
 

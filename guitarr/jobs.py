@@ -73,8 +73,8 @@ def enqueue(kind: str, args: dict) -> dict:
                          (user,)).fetchone()["n"]
         if n >= per_user():
             raise CodedError("too_many_jobs", "Wait for what's being prepared to finish first")
-        row = conn.execute("INSERT INTO jobs (user_id, kind, args) VALUES (%s, %s, %s) RETURNING *",
-                           (user, kind, Jsonb(args))).fetchone()
+        row = conn.execute("INSERT INTO jobs (user_id, kind, args, zone) VALUES (%s, %s, %s, %s) RETURNING *",
+                           (user, kind, Jsonb(args), config.zone())).fetchone()
     return public(row)
 
 
@@ -136,7 +136,7 @@ def run_next() -> bool:
             raise CodedError("job_failed", f"Unknown job: {row['kind']}")
         tok = _running.set(True)
         try:
-            with config.use_user(str(row["user_id"])), _beating(row["id"]):
+            with config.use_user(str(row["user_id"])), config.use_zone(row["zone"]), _beating(row["id"]):
                 result = fn(row["args"])
         finally:
             _running.reset(tok)

@@ -2541,6 +2541,7 @@ def test_an_input_that_is_unplugged_stays_chosen_and_says_what_happened(page, se
 def test_service_an_input_unplugged_while_you_play_ends_with_its_report(page, server_url, pg_url, monkeypatch):
     sent = _service(pg_url, monkeypatch)
     _sign_in(page, server_url, sent, "cable@example.com")
+    assert any(c["name"] == "guitarr_zone" and "/" in c["value"] or c["value"] == "UTC" for c in page.context.cookies())
     page.locator("#pSong option").first.wait_for(state="attached")
     page.goto(f"{server_url}/#/practice?chart=01-em-am")
     page.evaluate(FAKE_GUITAR.replace("return d.stream;", "window.fakeTrack = d.stream.getAudioTracks()[0]; return d.stream;"))

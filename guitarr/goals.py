@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from . import comeback, history, progress
+from . import comeback, config, history, progress
 from .errors import CodedError
 from .library import PASS_SCORE
 
@@ -23,7 +23,7 @@ class GoalError(CodedError):
 
 
 def add(ref: str, track: str | None, ref_track: str | None, name: str, by, bars: list[int], bar_s: float, today: date | None = None) -> None:
-    today = today or date.today()
+    today = today or config.today()
     try:
         day = date.fromisoformat(str(by))
     except ValueError:
@@ -113,5 +113,5 @@ def plan(g: dict, sessions: list[dict], today: date) -> dict:
 
 
 def view(today: date | None = None) -> list[dict]:
-    today = today or date.today()
+    today = today or config.today()
     return sorted((plan(g, _sessions(g), today) for g in progress.get()["goals"] if comeback.exists(g["ref"])), key=lambda g: g["by"])

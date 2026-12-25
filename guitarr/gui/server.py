@@ -212,7 +212,7 @@ class SignedInOnly:
         scope.setdefault("state", {})["user"] = user
         tok = _user.set(user and user["id"])
         try:
-            with config.use_user(user["id"] if user else None):
+            with config.use_user(user["id"] if user else None), config.use_zone(common.session_cookie(scope, "guitarr_zone")):
                 await self.app(scope, receive, send)
         finally:
             _user.reset(tok)

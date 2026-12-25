@@ -6,9 +6,8 @@ from __future__ import annotations
 
 import uuid
 from copy import deepcopy
-from datetime import datetime
 
-from . import store
+from . import config, store
 from .core import Note, Reference
 from .errors import CodedError
 
@@ -129,7 +128,7 @@ def started(ref: str, *, track: str | None, start_bar: int | None, end_bar: int 
         d = _read()
         _entry(d, ref)
         d["last"] = dict(ref=ref, track=track, start_bar=start_bar, end_bar=end_bar, mode=mode, speed=round(speed, 3),
-                         at=datetime.now().isoformat(timespec="seconds"))
+                         at=config.now().isoformat(timespec="seconds"))
         store.write("songs", d)
 
 
@@ -203,7 +202,7 @@ def by_heart(ref: str, track: str | None, first_bar: int, last_bar: int, whole: 
         d = _read()
         known = _entry(d, ref).setdefault("heart", [])
         known[:] = [k for k in known if (k["track"], k["from"], k["to"]) != (track, first_bar, last_bar)][-MAX_LOOPS:]
-        known.append({"track": track, "from": first_bar, "to": last_bar, "whole": whole, "at": datetime.now().isoformat(timespec="seconds")})
+        known.append({"track": track, "from": first_bar, "to": last_bar, "whole": whole, "at": config.now().isoformat(timespec="seconds")})
         store.write("songs", d)
 
 

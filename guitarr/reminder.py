@@ -81,7 +81,7 @@ def fmt_left(minutes: int) -> str:
 
 def due(now: datetime | None = None, cfg: dict | None = None, today_view: dict | None = None) -> str | None:
     """The message to send now, or None (disabled, too early, already sent, or goal met)."""
-    now = now or datetime.now()
+    now = now or config.now()
     cfg = cfg or get()
     if not cfg["enabled"] or cfg.get("last_sent") == now.date().isoformat():
         return None
@@ -97,7 +97,7 @@ def mark_sent(day: date | None = None) -> None:
     with config.editing():
         data = config.load()
         r = {**DEFAULTS, **data.get("reminder", {})}
-        r["last_sent"] = (day or date.today()).isoformat()
+        r["last_sent"] = (day or config.today()).isoformat()
         data["reminder"] = r
         config.save(data)
 
@@ -106,7 +106,7 @@ def check_once(now: datetime | None = None) -> bool:
     cfg = get()
     msg = due(now, cfg)
     if msg and cfg["desktop"] and notify(cfg["title"], msg):
-        mark_sent((now or datetime.now()).date())
+        mark_sent((now or config.now()).date())
         return True
     return False
 

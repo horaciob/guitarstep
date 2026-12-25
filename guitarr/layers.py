@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import shutil
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -80,7 +79,7 @@ def create(name: str, base: dict, bpm: float | None, beats_per_bar: int | None) 
         raise LayerError("bad_bpm", "Between 30 and 300 BPM, and 2 to 7 beats per bar")
     if bpm is not None and not 30 <= bpm <= 300 or not 2 <= (beats_per_bar or 4) <= 12:
         raise LayerError("bad_bpm", "Between 30 and 300 BPM, and 2 to 7 beats per bar")
-    p = dict(id=uuid.uuid4().hex[:12], name=_name(name), at=datetime.now().isoformat(timespec="seconds"), base=dict(base, gain=0.0, mute=False),
+    p = dict(id=uuid.uuid4().hex[:12], name=_name(name), at=config.now().isoformat(timespec="seconds"), base=dict(base, gain=0.0, mute=False),
              bpm=bpm and round(bpm, 2), beats_per_bar=beats_per_bar or 4, tracks=[])
     with _lock:
         d = _read()

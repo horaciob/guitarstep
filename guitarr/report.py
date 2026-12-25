@@ -2,13 +2,13 @@
 category, songs and charts played with the listener, what you earned, and your skills."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from . import history, plan, progress, skills
+from . import config, history, plan, progress, skills
 
 
 def week(today: date | None = None, days: int = 7) -> dict:
-    today = today or date.today()
+    today = today or config.today()
     span = [(today - timedelta(days=days - 1 - k)).isoformat() for k in range(days)]
     first = span[0]
     secs = plan.get_days()
@@ -29,7 +29,7 @@ def week(today: date | None = None, days: int = 7) -> dict:
                           last=scores[-1] if scores else None, first=scores[0] if scores else None))
     p = progress.get()
     events = [e for e in p["events"] if (e.get("at") or "")[:10] >= first]
-    return dict(start=first, end=span[-1], generated=datetime.now().isoformat(timespec="minutes"),
+    return dict(start=first, end=span[-1], generated=config.now().isoformat(timespec="minutes"),
                 minutes=sum(r["minutes"] for r in day_rows), active_days=sum(r["minutes"] > 0 for r in day_rows),
                 days=day_rows, categories=[dict(id=c["id"], name=c.get("name"), builtin=c.get("builtin", False))
                                            for c in cats.values()],
