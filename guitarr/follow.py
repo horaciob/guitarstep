@@ -349,7 +349,7 @@ class WaitFollower:
             return message("hit", label=ev.label(), detail=detail, dt_ms=None)
         if ev.allow and det.midi is not None and int(round(det.midi + self.judge.transpose)) in ev.allow:
             return None  # still on the way to it (picked before the bend, or sliding)
-        if self.k > 0:
+        if self.k > 0 or self.passes:                      # (looping: before the first one goes the last one)
             prev = self.events[self.k - 1]
             if (prev.is_chord or ev.is_chord) and set(prev.pitches) != set(ev.pitches) \
                     and self.judge(prev, det)[0] == "ok" \

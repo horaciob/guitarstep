@@ -1,9 +1,10 @@
 """File mode against the demo (known planted mistakes, see guitarr/demo.py)."""
 import numpy as np
+import pytest
 
 from guitarr import analysis
 from guitarr.analysis import FileOptions, align, compare, initial_shift, onset_tolerances
-from guitarr.core import Note
+from guitarr.core import Grid, Note, Reference
 from guitarr.reference import RefOptions, load_reference, transcribe
 
 
@@ -88,3 +89,14 @@ def test_demo_take_reports_its_groove(demo_dir):
     g = res["summary"]["groove"]
     assert g["timing"] and {r["pos"] for r in g["timing"]} <= {"beat", "and", "sixteenth", "triplet", "other"}
     assert g["dynamics"] is None or g["dynamics"]["code"] in ("even", "uneven", "off_softer", "off_louder")
+
+
+@pytest.mark.parametrize("gap", [1.0, 2.0, 4.0])
+def test_a_late_strum_is_told_however_slow_the_song(gap):
+    """The line that follows your tempo went through each strum on its own when they were far apart: always on time."""
+    chords = [[43, 47, 50, 55, 59, 67], [45, 52, 57, 60, 64], [48, 52, 55, 60, 64], [50, 57, 62, 66]]
+    ref = [Note(k * gap, (k + .9) * gap, p) for k in range(16) for p in chords[k % 4]]
+    slip, jitter = {5: .1, 9: .12, 12: -.1}, np.random.default_rng(1)
+    usr = [Note(n.start * 1.05 + slip.get(round(n.start / gap), 0) + jitter.uniform(-.008, .008), n.end * 1.05, n.pitch, .8) for n in ref]
+    out = compare(Reference(ref, Grid.from_bpm(240 / gap, 0, 4, 20), name="x"), usr, FileOptions(), log=lambda m: None)
+    assert {round(i["t"] / gap): i["dt_ms"] > 0 for i in out["issues"]} == {5: True, 9: True, 12: False}

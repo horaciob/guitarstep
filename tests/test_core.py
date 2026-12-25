@@ -45,3 +45,13 @@ def test_grid_from_bpm_has_no_length_limit():
     g = Grid.from_bpm(200, 0.0, 4, until=3600)   # one hour at 200 bpm > 4000 beats
     assert g.beats[-1] >= 3600
     assert g.bar_of(3000)[0] == int(3000 * 200 / 60 // 4) + 1
+
+
+def test_the_last_chord_still_strummed_when_the_loop_starts_again():
+    from guitarr.dsp import Detection, chord_template
+    from guitarr.follow import Event, Judge, WaitFollower
+    G, C = [43, 47, 50, 55, 59, 67], [48, 52, 55, 60, 64]
+    f = WaitFollower([Event(0, list(G)), Event(1, list(C))], Judge(), loop=True)
+    heard = lambda t, chord: f.on_detection(Detection(t, None, 0.0, chord_template(chord), -20.0))
+    assert [heard(t, x)["code"] for t, x in ((0, G), (1, C))] == ["hit", "hit"] and f.k == 0
+    assert heard(1.5, C) is None and f.events[0].errors == 0

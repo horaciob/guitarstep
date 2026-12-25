@@ -133,6 +133,7 @@ CHORDS = {
     "6":     ("6", ["P1", "M3", "P5", "M6"]),
     "m6":    ("m6", ["P1", "m3", "P5", "M6"]),
     "maj7":  ("maj7", ["P1", "M3", "P5", "M7"]),
+    "maj7#5": ("maj7#5", ["P1", "M3", "A5", "M7"]),
     "7":     ("7", ["P1", "M3", "P5", "m7"]),
     "m7":    ("m7", ["P1", "m3", "P5", "m7"]),
     "m7b5":  ("m7b5", ["P1", "m3", "d5", "m7"]),
@@ -218,7 +219,7 @@ def spell_in(root: str, quality: str, p: int) -> str:
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"]
 _TRIAD = {(4, 7): "maj", (3, 7): "min", (3, 6): "dim", (4, 8): "aug"}
 _SEVENTH = {(4, 7, 11): "maj7", (4, 7, 10): "7", (3, 7, 10): "m7", (3, 6, 10): "m7b5", (3, 6, 9): "dim7",
-            (3, 7, 11): "mmaj7", (4, 8, 11): "maj7"}
+            (3, 7, 11): "mmaj7", (4, 8, 11): "maj7#5"}
 _NINTH = {"maj7": "maj9", "7": "9", "m7": "m9"}
 
 
@@ -249,7 +250,7 @@ def roman(i: int, quality: str) -> str:
     base = ROMAN[i]
     minor = quality in ("min", "m7", "m9", "m11", "m6", "mmaj7", "m7b5", "dim", "dim7")
     r = base.lower() if minor else base
-    return r + {"dim": "°", "dim7": "°7", "m7b5": "ø7", "aug": "+", "maj7": "maj7", "7": "7", "m7": "7", "maj9": "maj9",
+    return r + {"dim": "°", "dim7": "°7", "m7b5": "ø7", "aug": "+", "maj7": "maj7", "maj7#5": "+maj7", "7": "7", "m7": "7", "maj9": "maj9",
                 "9": "9", "m9": "9", "mmaj7": "(maj7)"}.get(quality, "")
 
 
@@ -263,7 +264,8 @@ def tritone_sub(symbol: str) -> str:
 CHORD_SCALE = {"maj7": "major", "maj": "major", "6": "major", "maj9": "major", "7": "mixolydian", "9": "mixolydian",
                "13": "mixolydian", "7b9": "half_whole", "7#9": "altered", "7#11": "lydian", "7b13": "altered",
                "m7": "dorian", "min": "dorian", "m9": "dorian", "m6": "melodic_minor", "m11": "dorian",
-               "m7b5": "locrian", "dim7": "whole_half", "dim": "whole_half", "mmaj7": "melodic_minor"}
+               "m7b5": "locrian", "dim7": "whole_half", "dim": "whole_half", "mmaj7": "melodic_minor",
+               "7sus4": "mixolydian", "aug": "whole_tone"}
 
 
 # ---------------------------------------------------------------- the staff

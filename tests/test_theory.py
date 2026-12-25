@@ -134,3 +134,9 @@ def test_tritone_sub_and_rootless_voicings():
     v = th.voicings("E7b9", "drop2")[0]
     pcs = {p % 12 for p in th.shape_pitches(v["frets"])}
     assert 5 in pcs and 4 not in pcs                     # the b9 (F) is there; the root (E) is left out
+
+
+def test_the_third_chord_of_the_harmonic_minor_is_augmented():
+    c = th.harmonize("A", "harmonic_minor", "sevenths")[2]
+    assert (c["symbol"], c["roman"], c["notes"]) == ("Cmaj7#5", "III+maj7", ["C", "E", "G#", "B"])
+    assert [t["note"] for t in th.chord(c["symbol"])["tones"]] == c["notes"]

@@ -9,8 +9,12 @@ from __future__ import annotations
 import re
 
 CHORD = re.compile(r"^[A-G](?:#|b)?(?:maj|min|m|M|dim|aug|sus|add|°|ø|\+)?\d*(?:(?:sus|add|maj|b|#)\d+)*(?:\([^)]*\))?(?:/[A-G](?:#|b)?)?$")
-SECTION = re.compile(r"^\s*\[?\s*(intro|verse|pre-?chorus|chorus|bridge|solo|outro|interlude|instrumental|coda|"
-                     r"intro|estrofa|verso|estribillo|coro|puente|final)\b[^\]]*\]?\s*:?\s*$", re.I)
+_NAMES = (r"(?:intro|verse|pre-?chorus|chorus|bridge|solo|outro|interlude|instrumental|coda|"
+          r"estrofa|verso|estribillo|coro|puente|final)\b")
+# "[Chorus]", "Verse 2:", "Chorus x2", "Solo"… but not a lyric that starts with one of the words ("Solo quiero verte")
+SECTION = re.compile(rf"^\s*(?:\[\s*{_NAMES}[^\]]*\]\s*:?|{_NAMES}[^:\[\]]*:|{_NAMES}(?:\s*\d+)?(?:\s*\(?x\s?\d+\)?)?)\s*$", re.I)
+# "Intro: G D Em C", "[Solo] Am G": the section and its chords on the same line
+SECTION_CHORDS = re.compile(rf"^(\s*(?:\[\s*{_NAMES}[^\]]*\]\s*:?|{_NAMES}[^:\[\]]*:))\s*(\S.*)$", re.I)
 NOISE = {"|", "/", "-", "x2", "x3", "x4", "(x2)", "(x3)", "(x4)", "%", "N.C.", "NC"}
 
 
@@ -21,6 +25,11 @@ def is_chord(tok: str) -> bool:
 def chord_line(line: str) -> bool:
     toks = [t for t in line.split() if t not in NOISE]
     return bool(toks) and all(is_chord(t) for t in toks)
+
+
+def _with_chords(line: str) -> re.Match | None:
+    m = SECTION_CHORDS.match(line)
+    return m if m and chord_line(m.group(2)) else None
 
 
 def _clean(s: str) -> str:
@@ -56,6 +65,11 @@ def convert(text: str) -> dict:
     while i < len(lines):
         raw = lines[i].rstrip()
         i += 1
+        both = _with_chords(raw)
+        if both:
+            raw = both.group(1)
+            i -= 1
+            lines[i] = both.group(2)
         m = re.match(r"^\s*\{\s*(title|t|artist|subtitle|st)\s*:\s*(.*?)\s*\}\s*$", raw, re.I)
         if m:
             if m.group(1).lower() in ("title", "t"):
@@ -84,7 +98,7 @@ def convert(text: str) -> dict:
             toks = [(mm.start(), mm.group()) for mm in re.finditer(r"\S+", raw) if mm.group() not in NOISE]
             chords, cols = [t for _, t in toks], [c for c, _ in toks]
             nxt = lines[i].rstrip() if i < len(lines) else ""
-            if nxt.strip() and not chord_line(nxt) and not SECTION.match(nxt):
+            if nxt.strip() and not chord_line(nxt) and not SECTION.match(nxt) and not _with_chords(nxt):
                 i += 1
                 body += _row(chords, _split_lyric(nxt, cols))
             else:

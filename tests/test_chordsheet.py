@@ -52,3 +52,12 @@ def test_import_api():
     r = c.post("/api/charts/import-text", json=dict(text=SHEET)).json()
     assert r["bars"] == 10 and c.post("/api/charts/validate", json=dict(text=r["text"])).json()["chart"]
     assert c.post("/api/charts/import-text", json=dict(text="no chords here")).json()["error"]["code"] == "no_chords"
+
+
+def test_a_section_with_its_chords_and_lyrics_that_start_like_one():
+    r = chordsheet.convert("Intro: G D Em C\n[Solo] Am G\nChorus x2\nG        D\nSolo quiero verte\nEm      C\nFinal de la calle\nVerse 2 (quiet):\nG\nhey")
+    c = catalog.parse_chart(r["text"])
+    got = [(b["chord"], b.get("section"), b.get("lyric") or None) for b in c["bars"]]
+    assert got[:6] == [("G", "Intro", None), ("D", None, None), ("Em", None, None), ("C", None, None), ("Am", "Solo", None), ("G", None, None)]
+    assert got[6:] == [("G", "Chorus X2", "Solo"), ("D", None, "quiero verte"), ("Em", None, "Final"), ("C", None, "de la calle"),
+                       ("G", "Verse 2 (Quiet)", "hey")]

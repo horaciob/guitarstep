@@ -300,6 +300,8 @@ def cmd_live(args) -> None:
         if live:
             live.__exit__(None, None, None)
     print_live_report(report, ref.grid, str(args.reference) if args.reference else f"--chart {args.chart}")
+    if sess.error:                     # the input was unplugged halfway: up to there is what the report says
+        print(f"⚠️  {sess.error}")
     if not args.no_history and not args.simulate and report["summary"]["judged"]:
         history.save(report, section_of(args))
         _reward(report["summary"].get("score"), name=ref.name)

@@ -72,17 +72,21 @@ def refine_alignment(ref: list[Note], usr: list[Note], pairs, window: float) -> 
     well-matched notes. Onsets are far more reliable anchors than the sustain,
     and a single off-time note barely moves the line."""
     ok = [(usr[j].start, ref[i].start) for i, j, k in pairs if k == "ok"]
-    if len(ok) < 4:
+    # moments, not notes: a chord's notes are all one, and a line through a single moment would follow every slip
+    moments = len({round(b, 2) for _, b in ok})
+    if len(ok) < 4 or moments < 3:
         return None
+    need = min(5, moments)
     u, r = np.array(ok).T
     order = np.argsort(u)
     u, r = u[order], r[order]
+    at = np.round(r, 2)
     grid_t = np.arange(0, max(n.end for n in usr) + 1, 1 / FPS)
     out = np.empty_like(grid_t)
     for idx, t in enumerate(grid_t):
         w = window
         lo, hi = np.searchsorted(u, [t - w, t + w])
-        while hi - lo < 4:  # widen the window when there are few anchors
+        while hi - lo < 4 or len(np.unique(at[lo:hi])) < need:  # widen the window when there are few anchors
             w *= 1.5
             lo, hi = np.searchsorted(u, [t - w, t + w])
         a, b = np.polyfit(u[lo:hi], r[lo:hi], 1)
