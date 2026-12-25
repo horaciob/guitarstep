@@ -20,6 +20,10 @@ HARMONICS = {12: 12, 7: 19, 19: 19, 5: 24, 24: 24, 4: 28, 9: 28, 16: 28, 3: 31} 
 class GpError(ValueError):
     """The file can't be read (message ready to show)."""
 
+    def __init__(self, message: str, code: str = "song_unreadable"):
+        super().__init__(message)
+        self.code = code
+
 
 def load(path: Path) -> Score:
     """The score in the file. Don't change it: the last few read are kept, since a page asks for the same song several times."""
@@ -134,7 +138,7 @@ def _container(data: bytes) -> bytes:
             if name is None:
                 raise GpError("The Guitar Pro file has no score inside.")
             if z.getinfo(name).file_size > MAX_XML:
-                raise GpError("The score inside the file is too big.")
+                raise GpError("The score inside the file is too big.", "song_too_big")
             return z.read(name)
     raw = _inflate(data) if data[:4] == b"BCFZ" else data
     if raw[:4] != b"BCFS":
@@ -146,7 +150,7 @@ def _inflate(data: bytes) -> bytes:
     """BCFZ: a bit stream of runs copied from what's already out, and of literal bytes."""
     size = struct.unpack_from("<I", data, 4)[0]
     if size > MAX_XML:
-        raise GpError("The score inside the file is too big.")
+        raise GpError("The score inside the file is too big.", "song_too_big")
     src, pos, end = data[8:], 0, (len(data) - 8) * 8
     out = bytearray()
 

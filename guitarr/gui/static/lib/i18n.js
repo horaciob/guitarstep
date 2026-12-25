@@ -178,5 +178,5 @@ export function eventText(e) {
  *  (an unknown route, a malformed request): English and technical, so the generic text instead. */
 export function errorText(detail) {
   if (!detail || typeof detail === "string" || Array.isArray(detail)) return t("errors.generic");
-  return t(`errors.${detail.code}`, { defaultValue: detail.message });
+  return t(`errors.${detail.code}`, { ...detail.params, defaultValue: detail.message });
 }

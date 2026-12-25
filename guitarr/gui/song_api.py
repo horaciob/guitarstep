@@ -144,7 +144,7 @@ def _known(ref: str) -> str:
         try:
             catalog.get_chart(name)
         except catalog.CatalogError as e:
-            fail(404, "catalog", str(e))
+            fail(404, e.code, str(e), e.params)
     else:
         fail(400, "bad_ref", "Pick a song or a chart")
     return ref

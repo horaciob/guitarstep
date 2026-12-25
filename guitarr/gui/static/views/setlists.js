@@ -3,11 +3,9 @@ import { t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 
-let root = null;
 const tuningName = id => t(`instrument.t_${id}`, { defaultValue: id });
 
 export async function mount(el, { params = {} }) {
-  root = el;
   const [lists, charts, songs] = await Promise.all([api("/api/setlists"), api("/api/charts"), api("/api/songs").catch(() => [])]);
   const open = lists.find(s => s.id === params.id) || null;
   const chartTitle = c => c.mine ? c.title : tc(`charts.${c.id}.title`, c.title);
@@ -83,7 +81,13 @@ export async function mount(el, { params = {} }) {
   href();
   const items = open.items.map(({ kind, id }) => ({ kind, id }));
   const save = async next => {
-    try { await api(`/api/setlists/${open.id}`, { method: "PUT", json: { items: next } }); mount(el, { params }); }
+    try {
+      await api(`/api/setlists/${open.id}`, { method: "PUT", json: { items: next } });
+      const typed = note.value, shown = $(".assign-share", el).open;                  // the note you were writing stays
+      await mount(el, { params });
+      const now = $("#assignNote", el);
+      if (now && typed) { now.value = typed; now.dispatchEvent(new Event("input")); $(".assign-share", el).open = shown; }
+    }
     catch (e) { toast(e.message); }
   };
   $$(".setlist-item", el).forEach(li => {
@@ -109,5 +113,3 @@ export async function mount(el, { params = {} }) {
     $("#delNo", el).onclick = () => mount(el, { params });
   };
 }
-
-export function unmount() { root = null; }

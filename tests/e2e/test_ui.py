@@ -2558,3 +2558,76 @@ def test_service_an_input_unplugged_while_you_play_ends_with_its_report(page, se
     page.evaluate("fakeTrack.dispatchEvent(new Event('ended'))")
     expect(page.locator("#tStart")).to_have_text("Turn the tuner on")
     page.goto("about:blank")                                # no more requests once its database is gone
+
+
+def test_a_note_for_a_student_survives_adding_a_song(app_page):
+    p = app_page
+    onboarded(p)
+    sid = p.evaluate("""async () => (await (await fetch('/api/setlists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name": "Gig"}' })).json()).id""")
+    go(p, f"setlists?id={sid}")
+    p.locator(".assign-share summary").click()
+    p.fill("#assignNote", "Slowly first")
+    p.select_option("#addChart", "01-em-am")
+    expect(p.locator(".setlist-item")).to_have_count(1)
+    expect(p.locator("#assignNote")).to_have_value("Slowly first")
+    expect(p.locator("#assignDl")).to_have_attribute("href", re.compile("note=Slowly"))
+
+
+def test_the_notes_of_a_long_take_are_drawn_wherever_you_look(app_page):
+    """A canvas as wide as five minutes of music is more than a browser can draw."""
+    p = app_page
+    onboarded(p)
+    go(p, "practice?demo=1")
+    expect(p.locator("#toast")).to_contain_text("Demo")
+    go(p, "analyze")
+    p.route("**/api/analyze", lambda r: r.fulfill(json=dict(LONG_TAKE)))
+    p.locator("#aRun").click()
+    expect(p.locator("#rollCanvas")).to_be_visible()
+    ink = """() => { const c = document.querySelector('#rollCanvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 0; return n; }"""
+    for zoom in (120, 400):
+        p.evaluate("z => { const e = document.querySelector('#rollZoom'); e.value = z; e.dispatchEvent(new Event('input')); }", zoom)
+        for place in (0, 0.5, 1):
+            p.evaluate("f => { const w = document.querySelector('#rollWrap'); w.scrollLeft = f * w.scrollWidth; }", place)
+            p.wait_for_timeout(60)
+            assert p.evaluate(ink) > 500
+
+
+LONG_TAKE = dict(kind="file", take_name="demo-take.wav", take_info=None, bars=[], issues=[], downbeats=[2.0 * k for k in range(300)], reference=dict(path="demo-reference.mid"),
+                 roll=dict(ref=[[0.5 * k, 0.5 * k + 0.4, 52 + k % 12, "ok"] for k in range(1200)], user=[[0.5 * k, 0.5 * k + 0.4, 52 + k % 12, "ok"] for k in range(1200)]),
+                 summary=dict(score=100, correct=1200, ref_notes=1200, correct_pct=100, wrong=0, missing=0, extra=0, timing_loose=0, tempo_ratio=1, timing_mean_ms=0))
+
+
+def test_a_song_that_cant_be_read_doesnt_show_the_one_before(page, server_url, midi_bytes):
+    from guitarr import config
+    page.base = server_url
+    config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
+    (config.SONGS_DIR / "fine.mid").write_bytes(midi_bytes)
+    onboarded(page)
+    go(page, "practice?song=fine.mid")
+    expect(page.locator("#nowWhere")).to_contain_text("4 notes")
+    (config.SONGS_DIR / "broken.mid").write_bytes(b"nope")
+    go(page, "practice?song=broken.mid")
+    expect(page.locator("#nowWhere")).to_contain_text("it's damaged")
+    expect(page.locator("#nowNote")).to_contain_text("—")
+
+
+def test_what_is_wrong_with_a_chart_is_said_in_your_language(app_page):
+    p = app_page
+    onboarded(p)
+    p.evaluate("localStorage.setItem('guitarr.lang', 'es')")
+    go(p, "chart/new")
+    for text, says in (("tuning: raro\n| G |", '"raro" no es una afinación'), ("bpm: 900\n| G |", "bpm va de 20 a 300"), ("| G | C |\n> a | b | c", "Renglón 2: 3 partes de letra para 2 compases"),
+                       ("title: x", "Todavía no hay compases"), ("time: 0/4\n| G |", '"0/4" no es un compás')):
+        p.fill("#txt", text)
+        expect(p.locator("p.err").first).to_contain_text(says)
+
+
+def test_leaving_right_after_choosing_a_favorite_sound(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "rig")
+    p.locator(".quick-fav").first.wait_for()
+    p.route("**/api/rig/**", lambda r: (p.wait_for_timeout(300), r.continue_()))
+    p.locator(".quick-fav").first.click()
+    go(p, "theory")
+    p.wait_for_timeout(700)                                   # app_page fails on an uncaught error

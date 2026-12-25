@@ -20,7 +20,7 @@ def code(r):
     ("/api/config", dict(gate_db="nan"), "bad_number"), ("/api/config", dict(samplerate="1e999"), "bad_number"),
     ("/api/preview", dict(chart="02-d-a-e", start_bar=10**30), "bad_number"), ("/api/preview", dict(exercise=dict(lesson="strings")), "bad_request"),
     ("/api/preview", dict(exercise=[1]), "bad_request"), ("/api/preview", dict(checkup=[1]), "bad_part"),
-    ("/api/preview", dict(warmup=dict(drill="pentatonic", key="H")), "bad_key"), ("/api/preview", dict(chart=["x"]), "catalog"),
+    ("/api/preview", dict(warmup=dict(drill="pentatonic", key="H")), "bad_key"), ("/api/preview", dict(chart=["x"]), "chart_missing"),
     ("/api/preview", dict(drill=dict(chords=5)), "bad_request"), ("/api/live/start", dict(rhythm="x"), "bad_request"),
     ("/api/exercise/draw", dict(lesson=[1], exercise={}), "catalog"), ("/api/ear/draw", dict(kind=["echo"]), "bad_kind"),
     ("/api/theory/name", dict(frets=5), "bad_frets"), ("/api/guitars", dict(name="x", kind=[1]), "bad_kind"),

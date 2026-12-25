@@ -1,7 +1,7 @@
 // Practice tools: metronome, daily warm-up, random practice box, rhythm test, ear training and the strumming library.
 // Grading and records are decided on the server; random picks for warm-ups are just suggestions.
 import { msgIsError, msgText, t, tc } from "../lib/i18n.js";
-import { $, $$, api, audioCtx, chordSvg, click, esc, instrument, pluck, strum, toast } from "../lib/ui.js";
+import { $, $$, api, audioCtx, chordSvg, click, esc, instrument, pluck, toast } from "../lib/ui.js";
 import { neck } from "../lib/fretboard.js";
 import { listen } from "../lib/listen.js";
 import { runAnswers, say } from "../lib/answer.js";

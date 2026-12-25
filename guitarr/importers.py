@@ -31,7 +31,11 @@ MAX_FRET = 36
 
 
 class ImportError_(ValueError):
-    pass
+    """The file can't be read (message ready to show)."""
+
+    def __init__(self, message: str, code: str = "song_unreadable"):
+        super().__init__(message)
+        self.code = code
 
 
 # ---------------------------------------------------------------- ASCII tab
@@ -98,7 +102,7 @@ def parse_tab(text: str, bpm: float = DEFAULT_BPM, name: str = "tab") -> Referen
         blocks.append(cur)
     blocks = [b for b in blocks if len(b) >= 4]
     if not blocks:
-        raise ImportError_("No tablature found (lines like e|---0---|)")
+        raise ImportError_("No tablature found (lines like e|---0---|)", "no_tab_lines")
     if _low_string_on_top([s for s, _ in blocks[0]]):
         blocks = [list(reversed(b)) for b in blocks]
     names = [s for s, _ in blocks[0]]
@@ -137,7 +141,7 @@ def parse_tab(text: str, bpm: float = DEFAULT_BPM, name: str = "tab") -> Referen
                 c += 2 if wide else 1
             t += cols * col_len
     if not notes:
-        raise ImportError_("The tablature has no notes")
+        raise ImportError_("The tablature has no notes", "song_no_notes")
     notes.sort(key=lambda n: (n.start, n.pitch))
     grid = Grid.from_bpm(bpm, 0.0, 4, t + 10)
     return Reference(notes, grid, name=name, path=name, tuning=list(reversed(tuning_low_first)))
@@ -146,7 +150,7 @@ def parse_tab(text: str, bpm: float = DEFAULT_BPM, name: str = "tab") -> Referen
 def load_tab(path: Path, bpm: float | None = None) -> Reference:
     path = Path(path)
     if path.stat().st_size > MAX_BYTES:
-        raise ImportError_("The file is too big")
+        raise ImportError_("The file is too big", "song_too_big")
     ref = parse_tab(path.read_text(encoding="utf-8", errors="replace"), bpm or DEFAULT_BPM, path.stem)
     ref.path = str(path)
     return ref
@@ -158,7 +162,7 @@ _STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 
 def _xml_bytes(path: Path) -> bytes:
     if path.stat().st_size > MAX_BYTES:
-        raise ImportError_("The file is too big")
+        raise ImportError_("The file is too big", "song_too_big")
     data = path.read_bytes()
     if path.suffix.lower() == ".mxl" or data[:2] == b"PK":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -172,7 +176,7 @@ def _xml_bytes(path: Path) -> bytes:
                 raise ImportError_("No score inside the .mxl file")
             info = z.getinfo(root)
             if info.file_size > MAX_BYTES:
-                raise ImportError_("The file is too big")
+                raise ImportError_("The file is too big", "song_too_big")
             data = z.read(root)
     return data
 
@@ -202,7 +206,7 @@ def load_musicxml(path: Path) -> Reference:
         ref = _part(part, title, path)
         if ref is not None:
             return ref
-    raise ImportError_("The score has no notes")
+    raise ImportError_("The score has no notes", "song_no_notes")
 
 
 def _quarters(el, divisions: float) -> float:

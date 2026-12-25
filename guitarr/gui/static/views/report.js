@@ -1,6 +1,6 @@
 // The last 7 days on one printable page: for yourself, or to show a teacher. "Print" opens the browser's print
 // dialog, where "Save as PDF" makes a file.
-import { eventText, lang, t, tc } from "../lib/i18n.js";
+import { eventText, lang, t } from "../lib/i18n.js";
 import { $, api, esc } from "../lib/ui.js";
 import { catName, fmtHM } from "../lib/plan.js";
 

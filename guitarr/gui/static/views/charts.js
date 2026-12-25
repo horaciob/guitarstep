@@ -1,5 +1,5 @@
 // Chord charts: built-in exercises + your own. Play them with listening, view or edit them.
-import { t, tc } from "../lib/i18n.js";
+import { errorText, t, tc } from "../lib/i18n.js";
 import { $, $$, api, audioCtx, chordSvg, click, esc, strum, toast } from "../lib/ui.js";
 import { readinessRing } from "../lib/chips.js";
 
@@ -158,7 +158,7 @@ export async function mount(el) {
   const mine = list.filter(c => c.mine), builtin = list.filter(c => !c.mine);
   const title = c => c.mine ? c.title : tc(`charts.${c.id}.title`, c.title);
   const note = c => c.mine ? c.note : tc(`charts.${c.id}.note`, c.note);
-  const card = c => c.error ? `<article class="card"><b>${esc(c.id)}</b><p class="err">⚠️ ${esc(c.error)}</p>
+  const card = c => c.error ? `<article class="card"><b>${esc(c.id)}</b><p class="err">⚠️ ${esc(errorText(c.detail))}</p>
       <a class="btn small" href="#/chart/${encodeURIComponent(c.id)}">${esc(t("charts.fix"))}</a></article>` : `
     <article class="card song-card" data-id="${esc(c.id)}">
       <header><div><b>${esc(title(c))}</b>

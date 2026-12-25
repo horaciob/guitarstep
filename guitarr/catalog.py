@@ -44,7 +44,14 @@ HEADER_KEYS = {"title", "artist", "level", "bpm", "time", "capo", "strum", "note
 
 
 class CatalogError(Exception):
-    pass
+    """Message ready to show; the page has its own text for each code, with `params` in it."""
+
+    def __init__(self, message: str, code: str = "catalog", **params):
+        super().__init__(message)
+        self.code, self.params = code, params
+
+    def detail(self) -> dict:
+        return dict(code=self.code, message=str(self), params=self.params)
 
 
 # ---------------------------------------------------------------- glossary
@@ -175,9 +182,9 @@ def parse_chart(text: str, cid: str = "chart") -> dict:
         if raw.lstrip().startswith(">"):                  # lyrics for the chord line above, one cell per bar
             words = [w.strip() for w in raw.lstrip()[1:].split("|")]
             if not cells:
-                raise CatalogError(f"Line {ln}: lyrics ('>') need a line of chords above them")
+                raise CatalogError(f"Line {ln}: lyrics ('>') need a line of chords above them", "chart_lyrics_first", line=ln)
             if len(words) > len(cells):
-                raise CatalogError(f"Line {ln}: {len(words)} lyric cells for {len(cells)} bars")
+                raise CatalogError(f"Line {ln}: {len(words)} lyric cells for {len(cells)} bars", "chart_lyrics_many", line=ln, words=len(words), bars=len(cells))
             for k, first in enumerate(cells):
                 bars[first]["lyric"] = words[k] if k < len(words) else ""
             cells = []
@@ -205,7 +212,7 @@ def parse_chart(text: str, cid: str = "chart") -> dict:
             for name in names:
                 if name == "%":
                     if prev is None:
-                        raise CatalogError(f"Line {ln}: '%' with no chord before it")
+                        raise CatalogError(f"Line {ln}: '%' with no chord before it", "chart_repeat_first", line=ln)
                     name = prev
                 if name in ("-", "NC", "N.C."):
                     bars.append(dict(chord=None, beats=per, frets=[], section=section))
@@ -217,17 +224,17 @@ def parse_chart(text: str, cid: str = "chart") -> dict:
                     prev = name
                 section = None
     if not bars:
-        raise CatalogError("The chart has no bars (lines with chords separated by |).")
+        raise CatalogError("The chart has no bars (lines with chords separated by |).", "chart_empty")
     try:
         bpm = float(meta.get("bpm", 90))
         capo = int(meta.get("capo", 0) or 0)
         level = int(meta.get("level", 0) or 0)
     except ValueError as e:
-        raise CatalogError(f"Invalid header: {e}") from e
+        raise CatalogError(f"Invalid header: {e}", "chart_header") from e
     if not 20 <= bpm <= 300:
-        raise CatalogError("bpm must be between 20 and 300")
+        raise CatalogError("bpm must be between 20 and 300", "chart_bpm")
     if not 0 <= capo <= 12:
-        raise CatalogError("capo must be between 0 and 12")
+        raise CatalogError("capo must be between 0 and 12", "chart_capo")
     voicing = meta.get("voicing", "").lower()
     if voicing:
         unknown = _voice_chart(bars, voicing)
@@ -247,7 +254,7 @@ def _tuning(v: str) -> str:
 
     v = (v or "standard").strip().lower().replace(" ", "_").replace("-", "_")
     if v not in TUNINGS:
-        raise CatalogError(f"tuning: one of {', '.join(TUNINGS)} (not '{v}')")
+        raise CatalogError(f"tuning: one of {', '.join(TUNINGS)} (not '{v}')", "chart_tuning", value=v, options=", ".join(TUNINGS))
     return v
 
 
@@ -259,9 +266,9 @@ def _swing(v: str) -> float:
     try:
         r = float(v)
     except ValueError as e:
-        raise CatalogError(f"swing: write light, medium, hard or a number between 0.5 and 0.75 (not '{v}')") from e
+        raise CatalogError(f"swing: write light, medium, hard or a number between 0.5 and 0.75 (not '{v}')", "chart_swing") from e
     if not 0.5 <= r <= 0.75:
-        raise CatalogError("swing must be between 0.5 and 0.75")
+        raise CatalogError("swing must be between 0.5 and 0.75", "chart_swing")
     return 0.0 if r == 0.5 else r
 
 
@@ -296,7 +303,7 @@ def _voice_chart(bars: list[dict], voicing: str) -> list[str]:
 def _beats_per_bar(sig: str, ln: int) -> int:
     m = re.match(r"^\s*(\d+)\s*/\s*(\d+)\s*$", sig or "4/4")
     if not m or not 1 <= int(m.group(1)) <= 12:
-        raise CatalogError(f"Line {ln}: invalid time signature '{sig}' (e.g. 4/4, 3/4, 6/8)")
+        raise CatalogError(f"Line {ln}: invalid time signature '{sig}' (e.g. 4/4, 3/4, 6/8)", "chart_time", value=sig)
     return int(m.group(1))
 
 
@@ -343,7 +350,7 @@ def charts() -> list[dict]:
         try:
             c = parse_chart(text, cid)
         except CatalogError as e:
-            rows.append(dict(id=cid, title=cid, mine=mine, error=str(e)))
+            rows.append(dict(id=cid, title=cid, mine=mine, error=str(e), detail=e.detail()))
             continue
         chords_used = list(dict.fromkeys(b["chord"] for b in c["bars"] if b["chord"]))
         level = c["level"] if mine else taught_at()["charts"].get(cid, c["level"])     # built-in: the course decides
@@ -361,7 +368,7 @@ def chart_text(cid: str) -> tuple[str, bool]:
         return mine, True
     p = DATA_DIR / "charts" / f"{cid}.txt"
     if "/" in cid or "\\" in cid or not p.is_file():
-        raise CatalogError(f"Chart '{cid}' not found (see: guitarr charts)")
+        raise CatalogError(f"Chart '{cid}' not found (see: guitarr charts)", "chart_missing")
     return p.read_text(encoding="utf-8"), False
 
 
@@ -374,7 +381,7 @@ def save_chart(text: str, cid: str | None = None) -> dict:
     """Saves one of your charts: with its id, over the one there is; without, as a new one with an id from its title."""
     c = parse_chart(text, cid or "new")
     if c["missing"]:
-        raise CatalogError(f"Unknown chords: {', '.join(c['missing'])} (see the chord dictionary)")
+        raise CatalogError(f"Unknown chords: {', '.join(c['missing'])} (see the chord dictionary)", "chart_unknown", chords=", ".join(c["missing"]))
     new, cid = cid is None, cid or slug(c["title"])
     if (DATA_DIR / "charts" / f"{cid}.txt").exists():             # a built-in one
         cid = f"{cid}-mine"
@@ -413,7 +420,7 @@ def restore_chart(cid: str, text: str) -> None:
 
 def delete_chart(cid: str) -> None:
     if cid not in _user_charts():
-        raise CatalogError("Only your own charts can be deleted.")
+        raise CatalogError("Only your own charts can be deleted.", "chart_not_yours")
     if store.in_db():
         with db.pool().connection() as conn:
             conn.execute("DELETE FROM user_charts WHERE user_id = %s AND id = %s", (config.user_id(), cid))
@@ -424,7 +431,7 @@ def delete_chart(cid: str) -> None:
 def chart_from_chord(cid: str, times: int = 1) -> dict:
     ch = get_chord(cid)
     if ch is None:
-        raise CatalogError(f"Unknown chord '{cid}'")
+        raise CatalogError(f"Unknown chord '{cid}'", "chart_unknown", chords=str(cid))
     return dict(id=f"chord-{cid}", title=ch["id"], bpm=60, beats_per_bar=1, capo=0,
                 bars=[dict(chord=cid, beats=1, frets=ch["frets"]) for _ in range(times)])
 
@@ -435,7 +442,7 @@ def chart_alternating(names: list[str], times: int) -> dict:
         for n in names:
             ch = get_chord(n)
             if ch is None:
-                raise CatalogError(f"Unknown chord '{n}'")
+                raise CatalogError(f"Unknown chord '{n}'", "chart_unknown", chords=str(n))
             bars.append(dict(chord=n, beats=1, frets=ch["frets"]))
     return dict(id="change-" + "-".join(names), title=" ↔ ".join(names), bpm=60, beats_per_bar=1, capo=0, bars=bars)
 

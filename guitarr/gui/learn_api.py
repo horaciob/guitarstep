@@ -47,7 +47,7 @@ def api_chart(cid: str):
         text, mine = catalog.chart_text(cid)
         return dict(id=cid, text=text, mine=mine, chart=catalog.parse_chart(text, cid))
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
 
 
 @router.post("/api/charts/import-text")
@@ -103,7 +103,7 @@ def api_chart_validate(body: dict):
         return dict(ok=not c["missing"], chart=c, unknown=c["missing"],
                     error=(f"Unknown chords: {', '.join(c['missing'])}" if c["missing"] else None))
     except catalog.CatalogError as e:
-        return dict(ok=False, error=str(e))
+        return dict(ok=False, error=str(e), detail=e.detail())
 
 
 @router.post("/api/charts/transpose")
@@ -215,7 +215,7 @@ def exercise_draw(body: dict):
         ex = catalog.get_exercise(body.get("lesson"), body.get("exercise"))
         return quiz.draw(body["lesson"], ex, ex.get("min", 80))
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     except quiz.QuizError as e:
         fail(400, "quiz", str(e))
 
@@ -265,7 +265,7 @@ def exercise_variation(body: dict):
     try:
         ex = catalog.get_exercise(body.get("lesson", ""), body.get("exercise", ""))
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     v = quiz.make_variant(body["lesson"], ex)
     if v is None:
         fail(400, "no_variation", "This exercise doesn't move to another key")
@@ -277,7 +277,7 @@ def lesson_seen(body: dict):
     try:
         catalog.get_lesson(body.get("lesson", ""))
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     progress.mark_seen(body["lesson"])
     return dict(ok=True)
 
@@ -289,7 +289,7 @@ def lesson_testout(body: dict):
     try:
         ls = catalog.get_lesson(body.get("lesson", ""))
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     return quiz.testout_start(ls["id"], ls)
 
 
@@ -316,7 +316,7 @@ def chart_sections_get(cid: str):
     try:
         chart = catalog.get_chart(cid)
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     saved = progress.get()["sections"].get(cid, {})
     secs = [dict(s, state=saved.get(s["key"], {}).get("state", "not_started"), bpm=saved.get(s["key"], {}).get("bpm"),
                  preset=saved.get(s["key"], {}).get("preset")) for s in catalog.chart_sections(chart)]
@@ -328,7 +328,7 @@ def chart_sections_set(cid: str, body: dict):
     try:
         chart = catalog.get_chart(cid)
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     if str(body.get("key")) not in {s["key"] for s in catalog.chart_sections(chart)}:
         fail(400, "bad_section", "That chart has no such section")
     try:

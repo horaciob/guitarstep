@@ -397,7 +397,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
         if body.get("chart"):
             return RefOptions(chart=catalog.get_chart(body["chart"]), **common), dict(ctx, chart=True)
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
     except theory.TheoryError:
         fail(400, "bad_key", "Unknown key")
     except (KeyError, TypeError, AttributeError) as e:         # not what the page sends
@@ -438,7 +438,7 @@ def _prepare_job(args: dict) -> dict:
                                   onset_threshold=args.get("onset_threshold", 0.5),
                                   frame_threshold=args.get("frame_threshold", 0.3)), log=lambda m: None)
     except ReferenceError as e:
-        raise CodedError("reference", str(e))
+        raise CodedError(e.code, str(e))
     return dict(song=args["song"])
 
 
@@ -447,7 +447,7 @@ def ref_from(body: dict):
     try:
         return _load(opts)
     except ReferenceError as e:
-        fail(400, "reference", str(e))
+        fail(400, e.code, str(e))
 
 
 def _section(body: dict) -> dict | None:
@@ -998,7 +998,7 @@ def song_theory(name: str, track: str | None = None):
     try:
         ref = _load(RefOptions(path=song_path(name), track=track or None))
     except ReferenceError as e:
-        fail(400, "reference", str(e))
+        fail(400, e.code, str(e))
     return songtheory.analyze(ref)
 
 
@@ -1173,7 +1173,7 @@ def tracks(name: str):
     try:
         return list_tracks(p)
     except ReferenceError as e:
-        fail(400, "reference", str(e))
+        fail(400, e.code, str(e))
     except Exception:                       # whatever is wrong inside the file
         fail(400, "unreadable", "That file can't be read, or has no notes")
 
@@ -1186,7 +1186,7 @@ def song_band(name: str):
     try:
         return band.describe(_band_song(name))
     except ReferenceError as e:
-        fail(400, "reference", str(e))
+        fail(400, e.code, str(e))
 
 
 @app.get("/api/songs/{name}/band.mid")
@@ -1200,7 +1200,7 @@ def song_band_midi(name: str, track: int | None = None, sound: str | None = None
     try:
         return Response(band.whole_midi(_band_song(name), track, sound, without, min(2.0, max(0.25, speed))), media_type="audio/midi")
     except ReferenceError as e:
-        fail(400, "reference", str(e))
+        fail(400, e.code, str(e))
 
 
 def _band_song(name: str) -> Path:
@@ -1404,7 +1404,7 @@ def live_start(body: dict):
         try:
             ref = _load(ropts)
         except ReferenceError as e:
-            fail(400, "reference", str(e))
+            fail(400, e.code, str(e))
         a = audio_settings()
         sim = take_path(body["simulate"]) if body.get("simulate") else None
         # the guitar is in the browser: it streams the audio to /ws/stream (attach) once this returns
@@ -1662,7 +1662,7 @@ def _probe_session(first: dict, sr: int):
     try:
         ref = _load(ropts)
     except ReferenceError as e:
-        raise CodedError("reference", str(e))
+        raise CodedError(e.code, str(e))
     except jobs.JobPending:
         raise CodedError("preparing", "This recording is still being transcribed; try again in a while")
     a = audio_settings()

@@ -107,7 +107,7 @@ def _load(path: Path) -> tuple[mido.MidiFile, list[Line], list[dict]]:
     except (OSError, EOFError, ValueError, KeyError, IndexError) as e:
         raise ReferenceError(f"Could not read the MIDI file: {e}") from e
     if not lines:
-        raise ReferenceError("The MIDI file has no tracks with notes.")
+        raise ReferenceError("The MIDI file has no tracks with notes.", "song_no_notes")
     _place(lines)
     return mid, lines, _rows(path, mid, lines)
 
@@ -148,7 +148,7 @@ def _as_midi(path: Path):
     try:
         sc = gp.load(path)
     except gp.GpError as e:
-        raise ReferenceError(str(e)) from e
+        raise ReferenceError(str(e), e.code) from e
     mid, parts = score.midi(sc)
     listed = [k for k, p in enumerate(sc.parts) if not p.drum]
     with tempfile.TemporaryDirectory() as d:

@@ -208,7 +208,7 @@ def test_a_damaged_midi_file_says_so_everywhere():
     good = _midi()
     for data in (b"", b"not a midi file", good[:30], good[:-9]):
         r = _opens("broken.mid", data)
-        assert r["band"].status_code == 400 and r["band"].json()["detail"]["code"] == "reference"
+        assert r["band"].status_code == 400 and r["band"].json()["detail"]["code"] == "song_unreadable"
     days = _midi(mido.MetaMessage("set_tempo", tempo=500000, time=2 ** 27))                 # it would last for days
     assert "make no sense" in _opens("days.mid", days)["preview"].json()["detail"]["message"]
 

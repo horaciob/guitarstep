@@ -319,6 +319,7 @@ async function openFocus(el, segs, ls, ex, chordData, exTitle, start = false, mo
       view = { ...ex, steps: v.steps ?? ex.steps, shapes: v.shapes ?? ex.shapes };
       suffix = ` · ${t(`flow.var_${v.label.code}`, v.label)}`;
     } catch (e) { return toast(e.message); }
+    if (!el.isConnected) return;
   }
   // start with the least help you haven't passed yet
   const guidance = mode.testout ? 0 : focus?.ex === ex && focus.guidance != null ? focus.guidance
@@ -573,7 +574,7 @@ async function openTestOut(el, segs, ls, chordData, exTitle) {
         go.onclick = () => openTestOut(el, segs, ls, chordData, exTitle);
       } else if (rep.final) playFinal(rep.final);
       else {
-        focus.changed = true;
+        if (focus) focus.changed = true;
         msg.className = "ex-msg ok";
         msg.textContent = t("lesson.tested_out_done") + (rep.award.xp ? ` · +${rep.award.xp} XP` : "");
         go.textContent = t("lesson.focus_back");

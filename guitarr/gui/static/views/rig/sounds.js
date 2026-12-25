@@ -166,7 +166,7 @@ export function applySearch() {
 const artistIds = () => Object.keys(ARTISTS).sort((a, b) => fold(t(`rig.preset.${a}`)).localeCompare(fold(t(`rig.preset.${b}`))));
 
 export function renderQuick() {
-  const outer = $("#rigQuick", root);
+  const outer = root && $("#rigQuick", root);                 // you may have left while it was saving
   if (!outer) return;
   if (!$("#presetSearch", outer)) {
     outer.innerHTML = `<div class="rig-search" role="search">
@@ -233,6 +233,7 @@ export function renderQuick() {
   $$(".quick-fav", box).forEach(b => b.onclick = async () => {
     const id = b.dataset.fav, inFavs = !!b.closest("#favSounds");
     try { await rig.toggleFavorite(id); } catch (e) { toast(e.message); }
+    if (!root) return;
     renderQuick();
     const all = $$(`.quick-fav[data-fav="${id}"]`, root);      // keep the keyboard where it was
     const again = all.find(x => !!x.closest("#favSounds") === inFavs) || all[all.length - 1];

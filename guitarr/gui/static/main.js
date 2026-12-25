@@ -89,7 +89,12 @@ async function route() {
   view.hidden = false;
   const load = VIEWS[name];
   if (!load) { location.hash = "#/home"; return; }
-  const mod = await load();
+  let mod;
+  try { mod = await load(); } catch (e) {                 // no connection, or the app was updated meanwhile
+    console.error(e);
+    if (my === seq) view.innerHTML = `<div class="panel"><p class="field-error">${esc(t("errors.offline"))}</p></div>`;
+    return;
+  }
   if (my !== seq) return;           // you navigated elsewhere while it was loading
   current = mod;
   // each visit draws in its own box: a page still loading when you leave doesn't write over the next one

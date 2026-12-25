@@ -17,7 +17,7 @@ def chord(name: str, semitones: int) -> str:
         return name
     m = re.fullmatch(r"([A-G][#b]?)([^/]*)(?:/([A-G][#b]?))?", name)
     if not m:
-        raise catalog.CatalogError(f"Unknown chords: {name}")
+        raise catalog.CatalogError(f"Unknown chords: {name}", "chart_unknown", chords=name)
     move = lambda note: catalog._simple(theory.transpose(note, theory.BY_SEMITONES[semitones % 12]))
     new = move(m.group(1)) + m.group(2) + (f"/{move(m.group(3))}" if m.group(3) else "")
     known = catalog.find_chord(new)

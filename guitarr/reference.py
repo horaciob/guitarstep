@@ -31,7 +31,11 @@ Log = Callable[[str], None]
 
 
 class ReferenceError(Exception):
-    """User-facing error while loading a reference (message ready to show)."""
+    """User-facing error while loading a reference (message ready to show; the page has its own text for each code)."""
+
+    def __init__(self, message: str, code: str = "song_unreadable"):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -195,7 +199,7 @@ def separate_guitar(path: Path, log: Log = print) -> Path:
         subprocess.run([sys.executable, "-m", "demucs", "-n", "htdemucs_6s", "--two-stems", "guitar",
                         "-o", str(outdir), str(path)], check=True)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
-        raise ReferenceError("Demucs failed. Is it installed? pip install demucs") from e
+        raise ReferenceError("Demucs failed. Is it installed? pip install demucs", "separate_failed") from e
     log(f"[demucs] isolated guitar: {out}")
     return out
 
@@ -453,7 +457,7 @@ def _pick(items, track: str | None, name_of, is_guitar, path: Path, log: Log):
             or [x for x in items if track.lower() == name(x)] \
             or [x for x in items if track.lower() in name(x)]     # "1" is a number before a piece of a name, and "Guitar" isn't "Guitar 2"
         if not sel:
-            raise ReferenceError(f"Track '{track}' not found. List the tracks with: guitarr tracks {path}")
+            raise ReferenceError(f"Track '{track}' not found. List the tracks with: guitarr tracks {path}", "track_missing")
         return sel[0]
     if len(items) > 1:
         guitars = [x for x in items if is_guitar(x)] or items
@@ -468,7 +472,7 @@ def load_midi(path: Path, track: str | None = None, log: Log = print) -> Referen
     tabbed = string_groups(path, pm)
     insts = tabbed or _midi_instruments(pm)
     if not insts:
-        raise ReferenceError("The MIDI file has no tracks with notes.")
+        raise ReferenceError("The MIDI file has no tracks with notes.", "song_no_notes")
     if tabbed:                                           # one channel per string: the tab is in the file already
         g = _pick(tabbed, track, lambda x: x["name"], lambda x: len(x["tuning"]) == 6, path, log)
         inst, notes = None, g["notes"]
@@ -497,11 +501,11 @@ def load_gp(path: Path, track: str | None = None, log: Log = print) -> Reference
     sc = _gp_score(path)
     parts = _gp_parts(sc)
     if not parts:
-        raise ReferenceError("The file has no guitar tracks.")
+        raise ReferenceError("The file has no guitar tracks.", "song_no_notes")
     part = _pick(parts, track, lambda p: p.name, lambda p: len(p.tuning) in (6, 7, 8), path, log)
     ref = score.reference(sc, part, str(path), path.stem)
     if not ref.notes:
-        raise ReferenceError(f"Track '{part.name}' has no notes.")
+        raise ReferenceError(f"Track '{part.name}' has no notes.", "song_no_notes")
     if any(n.string is None for n in ref.notes):         # written on two staves: no strings in the file
         ref.tuning = config.instrument_tuning()
         assign_tab(ref.notes, ref.tuning)
@@ -512,7 +516,7 @@ def _gp_score(path: Path):
     try:
         return gp.load(path)
     except gp.GpError as e:
-        raise ReferenceError(str(e)) from e
+        raise ReferenceError(str(e), e.code) from e
 
 
 # ---------------------------------------------------------------- chord charts
@@ -549,7 +553,7 @@ def load_chart(chart: dict) -> Reference:
             notes.append(Note(start, t + dur * 0.95, OPEN_STRINGS[i] + capo + int(f), 0.8, 6 - i, int(f), b.get("chord")))
         t += dur
     if not notes:
-        raise ReferenceError("The chart has no chords with a known fingering.")
+        raise ReferenceError("The chart has no chords with a known fingering.", "chart_no_chords")
     grid = Grid.from_bpm(bpm, 0.0, bpb, t + 10)
     return Reference(sorted(notes, key=lambda n: (n.start, n.pitch)), grid, name=chart.get("title") or "chart",
                      path=f"chart:{chart.get('id') or chart.get('title') or 'chart'}", capo=capo,
@@ -629,7 +633,7 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
         raise ReferenceError("Missing reference.")
     path = Path(opts.path)
     if not path.exists():
-        raise ReferenceError(f"File not found: {path}")
+        raise ReferenceError(f"File not found: {path}", "song_missing")
     ext = path.suffix.lower()
     if ext in MIDI_EXT:
         try:
@@ -642,7 +646,7 @@ def load_reference(opts: RefOptions, log: Log = print) -> Reference:
         try:
             ref = load_tab(path, opts.bpm) if ext in TAB_EXT else load_musicxml(path)
         except ImportError_ as e:
-            raise ReferenceError(str(e)) from None
+            raise ReferenceError(str(e), e.code) from None
         except Exception as e:                   # a broken file: it fails in many ways
             raise ReferenceError(f"Could not read the file: {e}") from e
         if any(n.string is None for n in ref.notes):          # MusicXML without fingerings
@@ -702,5 +706,5 @@ def _slice(ref: Reference, opts: RefOptions, log: Log) -> Reference:
         ref.muted = [n for n in ref.muted if t0 - 0.02 <= n.start < t1 - 0.02]
         log(f"Practicing bars {opts.start_bar or 1}–{opts.end_bar or 'end'} ({len(ref.notes)} notes)")
     if not ref.notes:
-        raise ReferenceError("The reference has no notes (empty bar range?).")
+        raise ReferenceError("The reference has no notes (empty bar range?).", "section_empty" if opts.start_bar or opts.end_bar or opts.spot else "song_no_notes")
     return ref

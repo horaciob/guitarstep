@@ -5,7 +5,7 @@ import { errorText, setStage, t } from "./lib/i18n.js";
 import { levelDialog } from "./lib/level.js";
 import { browserOutputs, canChooseOutput, chooseOutput, chosenOutput } from "./lib/output.js";
 import { browserInputs, chooseInput, chosenInput, isService, lastInputName, startCalibration } from "./lib/browser-input.js";
-import { $, api, esc, instrument, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
+import { $, api, esc, loadInstrument, NOTE_NAMES, toast } from "./lib/ui.js";
 import { levelVerdict, meterHtml, onPlugged, openInput, setGate, setMeter } from "./lib/input.js";
 import { renderGuitars } from "./lib/guitars.js";
 import { renderPedal, stopLearning } from "./lib/pedal.js";

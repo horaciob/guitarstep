@@ -14,8 +14,8 @@ from ..errors import CodedError
 STATIC = Path(__file__).parent / "static"
 
 
-def fail(status: int, code: str, message: str) -> NoReturn:
-    raise HTTPException(status, detail=dict(code=code, message=message))
+def fail(status: int, code: str, message: str, params: dict | None = None) -> NoReturn:
+    raise HTTPException(status, detail=dict(code=code, message=message, **({"params": params} if params else {})))
 
 
 def service() -> bool:
@@ -149,4 +149,4 @@ def _catalog(fn, *a):
     try:
         return fn(*a)
     except catalog.CatalogError as e:
-        fail(400, "catalog", str(e))
+        fail(400, e.code, str(e), e.params)

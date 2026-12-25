@@ -39,7 +39,7 @@ def _chart(cid) -> dict:
     try:
         return catalog.get_chart(cid)
     except catalog.CatalogError as e:
-        fail(404, "catalog", str(e))
+        fail(404, e.code, str(e), e.params)
 
 
 @router.get("/api/layers/{pid}")

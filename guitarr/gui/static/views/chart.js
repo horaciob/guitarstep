@@ -1,5 +1,5 @@
 // Chart editor (plain-text format) with a live preview.
-import { t, tc } from "../lib/i18n.js";
+import { errorText, t, tc } from "../lib/i18n.js";
 import { $, $$, api, esc, toast } from "../lib/ui.js";
 import { barsHtml, strumHtml } from "./charts.js";
 import { renderSections } from "../lib/sections.js";
@@ -86,9 +86,9 @@ export async function mount(el, { segs, params = {} }) {
   const validate = async () => {
     const my = ++asked;
     let r;
-    try { r = await api("/api/charts/validate", { json: { text: txt.value } }); } catch (e) { r = { error: e.message }; }
+    try { r = await api("/api/charts/validate", { json: { text: txt.value } }); } catch (e) { r = { detail: { message: e.message } }; }
     if (my !== asked) return r;                    // you typed more: the newer answer is shown
-    if (!r.chart) { pv.innerHTML = `<p class="err">⚠️ ${esc(r.error)}</p>`; return r; }
+    if (!r.chart) { pv.innerHTML = `<p class="err">⚠️ ${esc(errorText(r.detail))}</p>`; return r; }
     const c = r.chart;
     pv.innerHTML = `<h2>${esc(c.title)}</h2>${chipsHtml({ tuning: c.tuning, bpm: c.bpm, time: `${c.beats_per_bar}/4`, capo: c.capo, swing: c.swing })}
       ${r.unknown && r.unknown.length ? `<p class="err">⚠️ ${t("chart.unknown_html", { chords: esc(r.unknown.join(", ")), interpolation: { escapeValue: false } })}</p>` : ""}

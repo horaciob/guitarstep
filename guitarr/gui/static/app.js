@@ -368,7 +368,16 @@ async function loadPreview() {
     soundHint();
     showWhat();
     drawTab();
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    toast(e.message);
+    if (my !== previewSeq || App.live || App.what === (body.chart ? `chart:${body.chart}` : body.song)) return;
+    App.preview = App.lane = App.layout = App.what = null;            // not the tab of the song you had before
+    $("#nowNote").firstChild.textContent = "—";
+    $("#nowWhere").textContent = e.message;
+    $("#tabEditRow").hidden = $("#spots").hidden = $("#loopList").hidden = true;
+    renderBars();
+    drawTab();
+  }
 }
 
 // ------------------------------------------------------------------ the passages you keep missing
@@ -1081,7 +1090,6 @@ function animate(now) {
   }
   requestAnimationFrame(animate);
 }
-window.addEventListener("resize", () => drawRoll());
 new ResizeObserver(() => drawTab()).observe(cv);          // the window, the menu or the playing layout changed its width
 
 // ------------------------------------------------------------------ reports (shared)
@@ -1293,7 +1301,7 @@ function renderAnalysis(r) {
         <span><i style="background:var(--gl-octave)"></i>${esc(t("analyze.legend_octave"))}</span>
         <span><i style="background:var(--gl-info)"></i>${esc(t("analyze.legend_extra"))}</span>
       </div>
-      <div class="rollwrap" id="rollWrap"><canvas id="rollCanvas"></canvas></div>
+      <div class="rollwrap" id="rollWrap"><div id="rollWide"><canvas id="rollCanvas"></canvas></div></div>
       ${r.take_name ? takePlayer(r.take_name, r.take_info) : ""}
     </div>`;
   bindTakePlayers($("#aResult"));
@@ -1301,23 +1309,26 @@ function renderAnalysis(r) {
   rep.innerHTML = renderReport(r);
   bindReport(rep, r);
   $("#rollZoom").addEventListener("input", drawRoll);
-  drawRoll();
+  $("#rollWrap").addEventListener("scroll", drawRoll);
+  new ResizeObserver(drawRoll).observe($("#rollWrap"));         // the window, the menu, or you were on another page when it was ready
 }
 
+/** Only the part in sight: a canvas as wide as a whole song is more than browsers can draw (it stays blank). */
 function drawRoll() {
   const r = App.roll;
-  const c = $("#rollCanvas");
-  if (!r || !c) return;
+  const c = $("#rollCanvas"), wrap = $("#rollWrap");
+  if (!r || !c || !wrap.clientWidth) return;
   const pps = +$("#rollZoom").value;   // pixels per second
   const all = [...r.roll.ref, ...r.roll.user];
   const tEnd = Math.max(...all.map(n => n[1])) + 0.5;
   const pMin = Math.min(...all.map(n => n[2])) - 2, pMax = Math.max(...all.map(n => n[2])) + 2;
   const rowH = Math.max(6, Math.min(14, 360 / (pMax - pMin + 1)));
   const left = 44, W = Math.ceil(left + tEnd * pps + 20), H = Math.ceil((pMax - pMin + 1) * rowH + 30);
-  const dpr = window.devicePixelRatio || 1;
-  c.width = W * dpr; c.height = H * dpr; c.style.width = W + "px"; c.style.height = H + "px";
+  $("#rollWide").style.width = W + "px";
+  const dpr = window.devicePixelRatio || 1, seen = Math.min(W, wrap.clientWidth), from = wrap.scrollLeft;
+  c.width = seen * dpr; c.height = H * dpr; c.style.width = seen + "px"; c.style.height = H + "px";
   const g = c.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.setTransform(dpr, 0, 0, dpr, -from * dpr, 0);
   const X = tm => left + tm * pps, Y = p => 22 + (pMax - p) * rowH;
   const col = STATUS_COLOR();
   g.font = "10px ui-monospace, Menlo, monospace";
