@@ -2391,7 +2391,7 @@ def test_dictation_corrects_each_note(app_page):
     text = p.inner_text("#view")
     for part in ("2 of 4 notes right", "1 extra note", "1 fret too high", "missing", "right, in another octave"):
         assert part in text
-    assert "D4" not in text
+    assert "D4" not in text.replace(p.inner_text("#dcStart"), "")            # (it may say that it starts on a D4)
     p.click("#dcShow")
     assert "D4" in p.inner_text(".dict-notes") and p.inner_text("#dcGo") == "Try again"
 
@@ -2887,3 +2887,13 @@ def test_two_quick_clicks_raise_a_chart_two_semitones(app_page):
     p.locator('[data-semi="1"]').dblclick()
     expect(p.locator("#txt")).to_have_value(re.compile("A"))
     expect(p.locator("#keyMoved")).to_contain_text("+2")
+
+
+def test_the_warmup_is_heard_whatever_tempo_you_type(app_page):
+    p = app_page
+    onboarded(p)
+    go(p, "tools?tab=warmup")
+    p.fill("#wBpm", "-1")
+    p.evaluate(SOUNDS_STARTED + "; 0")
+    p.click("#wHear")                                      # app_page fails on an error in the page
+    assert p.evaluate("window.sounds") > 4

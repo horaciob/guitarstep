@@ -219,7 +219,7 @@ export async function warmup(box, params = {}) {
   $("#wSurprise", box).onclick = () => go({ surprise: Date.now() });
   if ($("#wToday", box)) $("#wToday", box).onclick = () => go({});
   $("#wHear", box).onclick = () => {
-    const spb = 60 / (+$("#wBpm", box).value || w.goal) / w.per_beat;
+    const spb = 60 / Math.max(30, Math.min(240, +$("#wBpm", box).value || w.goal)) / w.per_beat;
     w.steps.forEach((st, i) => pluck(st.pitch, 0.1 + i * spb, 0.3));
   };
   let task = null;

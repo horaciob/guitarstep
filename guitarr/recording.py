@@ -288,7 +288,7 @@ def clip(p: Path, speed: float = 1.0, semitones: int = 0, start: float = 0.0, en
     import soundfile as sf
 
     from .reference import file_hash
-    out = config.CACHE_DIR / "clips" / f"{file_hash(p, 'clip-v1', round(speed, 3), semitones, round(start, 3), end and round(end, 3), sr, mono)}.flac"
+    out = config.CACHE_DIR / "clips" / f"{file_hash(p, 'clip-v2', round(speed, 3), semitones, round(start, 3), end and round(end, 3), sr, mono)}.flac"
     if out.exists():
         out.touch()
         return out
@@ -317,21 +317,23 @@ def clip(p: Path, speed: float = 1.0, semitones: int = 0, start: float = 0.0, en
 
 
 def _stretch(y: np.ndarray, sr: int, speed: float, semitones: int) -> np.ndarray:
-    out, late = _stretched(y, sr, speed, semitones), int(round(_late(sr, speed) * sr))
+    out, shifted = _stretched(y, sr, speed, semitones)
+    late = int(round(_late(sr, speed) * sr)) if shifted else 0
     return np.roll(np.pad(out, ((0, 0), (0, abs(late)))), -late, axis=1)[:, :out.shape[1]].copy()
 
 
 @functools.lru_cache(maxsize=64)
 def _late(sr: int, speed: float) -> float:
-    """How late (or early, negative) what does the stretching puts an attack: tens of ms when it's very slow, and it
+    """How late (or early, negative) ffmpeg's stretching puts an attack: tens of ms when it's very slow, and it
     depends on its version, so it's measured with one."""
     y, n = np.zeros((1, 3 * sr), np.float32), np.arange(int(0.25 * sr))
     y[0, sr:sr + len(n)] = np.random.default_rng(0).standard_normal(len(n)) * np.exp(-n / (0.015 * sr)) * 0.3
     rise = lambda x: int(np.argmax(np.diff(np.convolve(np.abs(x), np.ones(sr // 400) / (sr // 400), "same")[::sr // 1000]))) * (sr // 1000)
-    return (rise(_stretched(y, sr, speed, 0)[0]) - rise(y[0]) / speed) / sr
+    return (rise(_stretched(y, sr, speed, 0)[0][0]) - rise(y[0]) / speed) / sr
 
 
-def _stretched(y: np.ndarray, sr: int, speed: float, semitones: int) -> np.ndarray:
+def _stretched(y: np.ndarray, sr: int, speed: float, semitones: int) -> tuple[np.ndarray, bool]:
+    """The stretched audio, and whether its attacks are shifted (ffmpeg's; librosa leaves them around their place)."""
     import librosa
     import soundfile as sf
     want = int(round(y.shape[1] / speed))
@@ -342,10 +344,10 @@ def _stretched(y: np.ndarray, sr: int, speed: float, semitones: int) -> np.ndarr
             subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(a), "-af",
                             f"rubberband=tempo={speed:.6f}:pitch={2 ** (semitones / 12):.8f}:channels=together", "-c:a", "pcm_f32le", str(b)],
                            check=True, capture_output=True)
-            return librosa.util.fix_length(sf.read(str(b), dtype="float32", always_2d=True)[0].T, size=want).copy()
+            return librosa.util.fix_length(sf.read(str(b), dtype="float32", always_2d=True)[0].T, size=want).copy(), True
     if semitones:
         y = librosa.effects.pitch_shift(y, sr=sr, n_steps=semitones)
-    return librosa.util.fix_length(librosa.effects.time_stretch(y, rate=speed), size=want).copy()
+    return librosa.util.fix_length(librosa.effects.time_stretch(y, rate=speed), size=want).copy(), False
 
 
 class Record:
