@@ -483,7 +483,11 @@ def save_take(rec: Recorder, folder: Path) -> Path | None:
 
     if rec.n < rec.sr:
         return None
-    folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"take-{datetime.now():%Y%m%d-%H%M%S}.wav"
-    sf.write(path, rec.audio(), rec.sr)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        sf.write(path, rec.audio(), rec.sr)
+    except (OSError, sf.SoundFileError):          # no space left: what you played still counts
+        path.unlink(missing_ok=True)
+        return None
     return path

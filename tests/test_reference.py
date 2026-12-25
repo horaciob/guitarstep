@@ -121,3 +121,11 @@ def test_transcription_cache(demo_dir, monkeypatch):
     monkeypatch.setattr(reference, "_quiet_import_basic_pitch", boom)
     again = reference.transcribe(demo_dir / "take.wav")
     assert [(n.start, n.pitch) for n in again] == [(n.start, n.pitch) for n in first]
+
+
+def test_a_track_by_its_whole_name_first(tmp_path):
+    """"Guitar" is also a piece of "Guitar 2"."""
+    from guitarr.reference import _pick
+    items = [dict(n="Guitar 2"), dict(n="Guitar"), dict(n="Bass")]
+    pick = lambda t: _pick(items, t, lambda x: x["n"], lambda x: True, tmp_path, lambda m: None)["n"]
+    assert [pick(t) for t in ("guitar", "Guitar 2", "bas", "2")] == ["Guitar", "Guitar 2", "Bass", "Bass"]

@@ -9,6 +9,9 @@ and falls back to the English `message`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import errno
+import io
 import json
 import os
 import re
@@ -25,12 +28,12 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..errors import CodedError
-from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify
+from .. import __version__, accounts, backup, catalog, comeback, config, db, ear, guitars, history, jobs, latency, library, plan, progress, quota, reminder, rig, routine, signalcheck, simplify, theory
 from ..audio_io import AudioError, FileSource, MicSource, StreamSource, devices
 from ..reference import AUDIO_EXT, REFERENCE_EXT, RefOptions, ReferenceError, list_tracks, load_reference, ring_ends
 
 from . import common
-from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, service, song_path, take_path
+from .common import STATIC, SameOriginOnly, _float, _int, _safe_name, fail, kept_name, service, song_path, take_path
 from .learn_api import _strums, router as _learn_routes
 from .layers_api import router as _layers_routes
 from .recording_api import for_session, get_ready, router as _recording_routes
@@ -47,6 +50,17 @@ async def coded_error(request, e: CodedError):
     """Errors the user can fix (a bad name, too many presets…): 400 with their code."""
     from fastapi.responses import JSONResponse
     return JSONResponse(status_code=400, content=dict(detail=dict(code=e.code, message=str(e))))
+
+
+@app.exception_handler(OSError)
+async def disk_error(request, e: OSError):
+    """What the disk refuses and you can do something about; anything else is an error of ours."""
+    from fastapi.responses import JSONResponse
+    if e.errno == errno.ENAMETOOLONG:
+        return JSONResponse(status_code=400, content=dict(detail=dict(code="bad_filename", message="Invalid file name")))
+    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        return JSONResponse(status_code=507, content=dict(detail=dict(code="disk_full", message="There's no space left on the disk")))
+    raise e
 
 
 @app.exception_handler(jobs.JobPending)
@@ -194,6 +208,13 @@ def no_server_audio() -> None:
 
 
 # ---------------------------------------------------------------- helpers
+def _later(seconds: float, fn) -> None:
+    """Runs `fn` after a while; closing the app doesn't wait for it."""
+    t = threading.Timer(seconds, fn)
+    t.daemon = True
+    t.start()
+
+
 def audio_settings() -> dict:
     a = dict(config.load()["audio"])
     if a.get("device") is None:
@@ -212,10 +233,11 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
     ctx = dict(type="practice")
     if body.get("checkup"):                           # a part of the monthly checkup: always asked the same way
         from .. import checkup
-        if body["checkup"] not in checkup.PARTS:
+        part = str(body["checkup"])
+        if part not in checkup.PARTS:
             fail(400, "bad_part", "Unknown part")
-        opts, ctx = ref_options(checkup.PARTS[body["checkup"]][0])
-        return opts, dict(ctx, checkup=body["checkup"], first=True)
+        opts, ctx = ref_options(checkup.PARTS[part][0])
+        return opts, dict(ctx, checkup=part, first=True)
     if body.get("fix"):                               # one of the passages you keep missing (repair.py), on its own
         try:
             common = dict(spot=(float(body["fix"]["from"]), float(body["fix"]["to"])))
@@ -257,7 +279,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             if drill not in warmup.DRILLS:
                 fail(400, "bad_drill", "Unknown drill")
             bpm = max(30.0, min(240.0, _float(w.get("bpm")) or warmup.goal(progress.get()["warmup"], drill)))
-            key, pos = w.get("key") or "A", int(w.get("position") or 0)
+            key, pos = w.get("key") or "A", _int(w.get("position")) or 0
             return RefOptions(timed=warmup.timed(drill, key, pos), bpm=bpm), dict(type="warmup", mode="tempo", drill=drill, bpm=bpm)
         if body.get("echo"):                          # the phrase drawn in the tools (melodic echo)
             from .. import quiz
@@ -306,7 +328,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             key = f"{''.join(map(str, strings))}{'#' if sharps else ''}-{seconds}"
             return RefOptions(tab=steps), dict(type="neck", mode="wait", seconds=seconds, key=key)
         if body.get("improv"):                        # improvising over a backing; every note heard against the chord
-            from .. import improv, theory
+            from .. import improv
             r = body["improv"]
             backing = r.get("backing") or "blues_a"
             if backing not in improv.BACKINGS:
@@ -327,7 +349,7 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
         if body.get("drill"):
             chords = list(body["drill"]["chords"])[:2]
             return RefOptions(chart=catalog.chart_alternating(chords, 60)), dict(
-                type="drill", chords=chords, mode="wait", seconds=int(body["drill"].get("seconds", 60)))
+                type="drill", chords=chords, mode="wait", seconds=max(10, min(600, _int(body["drill"].get("seconds")) or 60)))
         if body.get("teach"):                         # a strum recorded on purpose, to fit the judge to your guitar (ear.py)
             asked, played = str(body["teach"].get("asked")), str(body["teach"].get("played"))
             if catalog.get_chord(asked) is None or catalog.get_chord(played) is None:
@@ -340,16 +362,23 @@ def ref_options(body: dict) -> tuple[RefOptions, dict]:
             return RefOptions(chart=catalog.get_chart(body["chart"]), **common), dict(ctx, chart=True)
     except catalog.CatalogError as e:
         fail(404, "catalog", str(e))
+    except theory.TheoryError:
+        fail(400, "bad_key", "Unknown key")
+    except (KeyError, TypeError, AttributeError) as e:         # not what the page sends
+        fail(400, "bad_request", f"That can't be read: {e}")
     if not body.get("song"):
         fail(400, "no_song", "Pick a song")
-    ref, track = f"song:{_safe_name(body['song'])}", body.get("track") or None
+    ref, track = f"song:{_safe_name(body['song'])}", str(body.get("track") or "") or None
+    bpm = _float(body.get("bpm")) or None
+    if bpm is not None and not 20 <= bpm <= 400:
+        fail(400, "bad_grid", "Use 20–400 BPM and 1–16 beats per bar")
     if body.get("level") and ctx["type"] == "practice":       # an easier version (simplify.py), or the one that grows with you
-        level = library.level(ref, track) if body["level"] == "grow" else simplify.LEVELS.get(body["level"], 3)
+        level = library.level(ref, track) if body["level"] == "grow" else simplify.LEVELS.get(str(body["level"]), 3)
         common["level"], ctx["level"], ctx["grow"] = level, level, body["level"] == "grow"
     return RefOptions(
         path=song_path(body["song"]), track=track,
-        bpm=_float(body.get("bpm")), first_beat=_float(body.get("first_beat")) or 0.0,
-        beats_per_bar=_int(body.get("beats_per_bar")) or 4, separate=bool(body.get("separate")),
+        bpm=bpm, first_beat=_float(body.get("first_beat")) or 0.0,
+        beats_per_bar=max(1, min(16, _int(body.get("beats_per_bar")) or 4)), separate=bool(body.get("separate")),
         edits=library.edits(ref, track), **common,
     ), ctx
 
@@ -525,15 +554,15 @@ def get_config():
 @app.post("/api/config")
 def set_config(body: dict):
     audio = {k: body.get(k) for k in config.AUDIO_KEYS}
-    for k in ("channel", "samplerate"):
+    for k in ("channel", "samplerate", "hum_hz"):
         audio[k] = _int(audio[k])
     for k in ("latency_ms", "gate_db", "sensitivity"):
         audio[k] = _float(audio[k])
     for k in ("device", "output_device"):
         if audio[k] in ("", None):
             audio[k] = None
-        elif str(audio[k]).lstrip("-").isdigit():
-            audio[k] = int(audio[k])
+        else:
+            audio[k] = int(audio[k]) if str(audio[k]).lstrip("-").isdecimal() else str(audio[k])
     with config.editing():
         data = config.load()
         for k, v in audio.items():
@@ -556,8 +585,8 @@ def api_today_budget(body: dict):
     """How much time you have today (15, 30, 60 or 120 minutes, or none): the plan is rebuilt to fit."""
     m = body.get("minutes")
     try:
-        progress.set_budget(None if m in (None, "", 0) else int(m))
-    except (ValueError, TypeError):
+        progress.set_budget(None if m in (None, "", 0) else _int(m))
+    except ValueError:
         fail(400, "bad_budget", "Pick 15, 30, 60 or 120 minutes")
     return routine.build()
 
@@ -654,7 +683,7 @@ def api_instrument():
 def api_instrument_set(body: dict):
     from ..core import TUNINGS
     tuning = body.get("tuning")
-    if tuning is not None and tuning not in TUNINGS:
+    if tuning is not None and str(tuning) not in TUNINGS:
         fail(400, "bad_tuning", "Unknown tuning")
     lefty, low_top = body.get("left_handed"), body.get("tab_low_on_top")
     config.save_instrument(tuning=tuning, left_handed=None if lefty is None else bool(lefty),
@@ -699,8 +728,8 @@ def api_backup(takes: bool = False):
 
 
 @app.post("/api/backup")
-async def api_restore(file: UploadFile = File(...)):
-    data = await file.read(MAX_UPLOAD + 1)
+def api_restore(file: UploadFile = File(...)):
+    data = file.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         fail(400, "backup_too_big", "The backup is too big")
     quota.check(len(data) + backup.unpacked_size(data))     # its files, and the safety copy of what's there
@@ -786,8 +815,8 @@ def api_rig_irs():
 
 
 @app.post("/api/rig/irs")
-async def api_rig_ir_upload(file: UploadFile = File(...)):
-    data = await file.read(rig.IR_MAX_BYTES + 1)
+def api_rig_ir_upload(file: UploadFile = File(...)):
+    data = file.file.read(rig.IR_MAX_BYTES + 1)
     quota.check(len(data))
     return rig.save_ir(file.filename, data)
 
@@ -804,17 +833,15 @@ def api_rig_ir_delete(name: str):
 
 
 @app.post("/api/rig/capture")
-async def rig_capture(di: UploadFile = File(...), amp: UploadFile = File(...)):
+def rig_capture(di: UploadFile = File(...), amp: UploadFile = File(...)):
     """Fits the capture pedal from a direct recording and the same playing through an amp (experimental)."""
-    import io
-
     import soundfile as sf
 
     from .. import capture
 
     try:
-        x, sr_x = sf.read(io.BytesIO(await di.read(50 * 1024 * 1024)))
-        y, sr_y = sf.read(io.BytesIO(await amp.read(50 * 1024 * 1024)))
+        x, sr_x = sf.read(io.BytesIO(di.file.read(50 * 1024 * 1024)))
+        y, sr_y = sf.read(io.BytesIO(amp.file.read(50 * 1024 * 1024)))
     except Exception:
         fail(400, "bad_audio", "Both files must be audio recordings (WAV, FLAC or OGG)")
     try:
@@ -832,6 +859,17 @@ def api_rig_preset_delete(pid: str):
 
 
 # ---------------------------------------------------------------- songs
+def _song_files() -> list[Path]:
+    """Your songs, the newest first. Hidden files aren't songs: a Mac leaves "._name.mid" ones in its zips and USB
+    drives, and a song on its way in has one too."""
+    found = []
+    for p in config.SONGS_DIR.iterdir():
+        if p.suffix.lower() in REFERENCE_EXT and not p.name.startswith("."):
+            with contextlib.suppress(OSError):        # deleted meanwhile
+                found.append((p.stat().st_mtime, p))
+    return [p for _, p in sorted(found, key=lambda x: -x[0])]
+
+
 @app.get("/api/songs")
 def songs():
     config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -839,14 +877,13 @@ def songs():
     out = []
     saved, mine = progress.get()["sections"], library.entries()
     own = lambda n: mine.get(f"song:{n}", {}).get("title")
-    for p in sorted(config.SONGS_DIR.iterdir(), key=lambda p: -p.stat().st_mtime):
-        if p.suffix.lower() in REFERENCE_EXT:
-            st = saved.get(f"song:{p.name}", {})
-            readiness = None
-            if st:                                    # only songs you've started tracking: reading every file is slow
-                keys = [s["key"] for s in _song_sections(p.name)]
-                readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
-            out.append(dict(name=p.name, title=own(p.name), ext=p.suffix.lower(), preset=presets.get(p.name, {}), readiness=readiness))
+    for p in _song_files():
+        st = saved.get(f"song:{p.name}", {})
+        readiness = None
+        if st:                                        # only songs you've started tracking: reading every file is slow
+            keys = [s["key"] for s in _song_sections(p.name)]
+            readiness = progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys])
+        out.append(dict(name=p.name, title=own(p.name), ext=p.suffix.lower(), preset=presets.get(p.name, {}), readiness=readiness))
     if service():                       # kept in your browser, held here while you use them
         from .. import private_songs
         have = {s["name"] for s in out}
@@ -863,13 +900,13 @@ def songs():
 
 
 @app.post("/api/songs/private")
-async def private_song_put(file: UploadFile = File(...)):
+def private_song_put(file: UploadFile = File(...)):
     """A score kept in your browser, handed over to be used now: held in memory, never saved (web service)."""
     from .. import private_songs
     if not service():
         fail(404, "not_a_service", "Songs kept in the browser exist only in the web service")
-    data = await file.read(private_songs.MAX_BYTES + 1)
-    return dict(name=private_songs.put(file.filename or "", data))
+    data = file.file.read(private_songs.MAX_BYTES + 1)
+    return dict(name=private_songs.put(kept_name(file.filename), data))
 
 
 @app.delete("/api/songs/private/{name}")
@@ -935,7 +972,7 @@ def song_sections_get(name: str):
 
 @app.post("/api/songs/{name}/sections")
 def song_sections_set(name: str, body: dict):
-    if body.get("key") not in {s["key"] for s in _song_sections(name)}:
+    if str(body.get("key")) not in {s["key"] for s in _song_sections(name)}:
         fail(400, "bad_section", "That song has no such section")
     try:
         progress.set_section(f"song:{name}", body["key"], body.get("state"), _float(body.get("bpm")), body.get("preset"))
@@ -956,6 +993,10 @@ def song_video(name: str, body: dict):
 
 
 # ---------------------------------------------------------------- setlists
+SETLIST_ERRORS = {"no_setlist": "Setlist not found", "empty_name": "Give the setlist a name", "long_name": "Use 80 characters or fewer",
+                  "duplicate_name": "There's already a setlist with that name"}
+
+
 def _setlist_view(s: dict) -> dict:
     from .. import setlists
 
@@ -973,10 +1014,10 @@ def _setlist_view(s: dict) -> dict:
             except catalog.CatalogError:
                 row.update(title=it["id"], exists=False)
         else:
-            p = config.SONGS_DIR / _safe_name(it["id"])
+            here = comeback.exists(f"song:{it['id']}")             # in your folder, or in this browser (web service)
             st = saved.get(f"song:{it['id']}", {})
-            keys = [x["key"] for x in _song_sections(it["id"])] if st and p.exists() else []
-            row.update(title=library.title(f"song:{it['id']}") or it["id"], exists=p.exists(),
+            keys = [x["key"] for x in _song_sections(it["id"])] if st and here else []
+            row.update(title=library.title(f"song:{it['id']}") or it["id"], exists=here,
                        readiness=progress.section_mastery([st.get(k, {}).get("state", "not_started") for k in keys]) if keys else None)
         items.append(row)
     return dict(s, items=items, warnings=setlists.warnings(s["items"]))
@@ -996,8 +1037,7 @@ def setlists_create(body: dict):
     try:
         return _setlist_view(setlists.create(body.get("name", "")))
     except setlists.SetlistError as e:
-        fail(400, str(e), {"empty_name": "Give the setlist a name", "long_name": "Use 80 characters or fewer",
-                            "duplicate_name": "There's already a setlist with that name"}.get(str(e), str(e)))
+        fail(400, str(e), SETLIST_ERRORS.get(str(e), str(e)))
 
 
 @app.get("/api/setlists/{sid}")
@@ -1017,7 +1057,7 @@ def setlists_update(sid: str, body: dict):
     try:
         return _setlist_view(setlists.update(sid, body.get("items"), body.get("name"), body.get("note")))
     except setlists.SetlistError as e:
-        fail(404 if str(e) == "no_setlist" else 400, str(e), "Setlist not found" if str(e) == "no_setlist" else "Invalid setlist")
+        fail(404 if str(e) == "no_setlist" else 400, str(e), SETLIST_ERRORS.get(str(e), "Invalid setlist"))
 
 
 @app.get("/api/setlists/{sid}/assignment")
@@ -1059,13 +1099,13 @@ def setlists_delete(sid: str):
 
 
 @app.post("/api/songs")
-async def upload_song(file: UploadFile = File(...)):
+def upload_song(file: UploadFile = File(...)):
     from ..importers import MAX_BYTES, looks_like_tab
 
-    name = _safe_name(file.filename)
+    name = kept_name(file.filename)
     config.SONGS_DIR.mkdir(parents=True, exist_ok=True)
     if Path(name).suffix.lower() == ".txt":                # a text tab: keep it as .tab
-        text = (await file.read(MAX_BYTES + 1)).decode("utf-8", errors="replace")
+        text = file.file.read(MAX_BYTES + 1).decode("utf-8", errors="replace")
         if not looks_like_tab(text):
             fail(400, "bad_format", "That text file doesn't look like a tablature")
         name = Path(name).stem + ".tab"
@@ -1092,12 +1132,13 @@ def make_demo():
 
 @app.get("/api/songs/{name}/tracks")
 def tracks(name: str):
+    p = song_path(name)
     try:
-        return list_tracks(song_path(name))
-    except HTTPException:
-        raise
-    except Exception as e:
+        return list_tracks(p)
+    except ReferenceError as e:
         fail(400, "reference", str(e))
+    except Exception:                       # whatever is wrong inside the file
+        fail(400, "unreadable", "That file can't be read, or has no notes")
 
 
 @app.get("/api/songs/{name}/band")
@@ -1248,19 +1289,24 @@ def _save_upload(file: UploadFile, path: Path) -> None:
 
 
 def _store_take(file: UploadFile) -> str:
-    name = _safe_name(file.filename)
+    name = kept_name(file.filename)
     _save_upload(file, config.TAKES_DIR / name)
     return name
 
 
 @app.post("/api/takes")
-async def upload_take(file: UploadFile = File(...)):
+def upload_take(file: UploadFile = File(...)):
     return dict(name=_store_take(file))
 
 
 @app.post("/api/analyze")
 def analyze(options: str = Form(...), take: UploadFile | None = File(None)):
-    body = json.loads(options)
+    try:
+        body = json.loads(options)
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        fail(400, "bad_request", "The options can't be read")
     tname = _store_take(take) if take is not None and take.filename else take_path(body.get("take") or "").name
     # transcribing the take takes a while: a job (the page waits for its result), except against a song kept in
     # the browser, which only this process holds: then here
@@ -1291,7 +1337,7 @@ def _analyze(body: dict, tname: str) -> dict:
             transpose=_int(body.get("transpose")) or 0,
             timing_tol=(_float(body.get("timing_tol_ms")) or 60) / 1000), log=msgs.append)
     except (ReferenceError, ValueError) as e:
-        fail(400, "analysis", str(e))
+        fail(400, getattr(e, "code", "analysis"), str(e))
     res["messages"] = [m.strip() for m in msgs if m.strip().startswith("⚠")]
     res["take_name"] = tpath.name
     from .. import takeclick
@@ -1324,7 +1370,7 @@ def live_start(body: dict):
         if browser and not (sr and 8000 <= sr <= 192000):
             fail(400, "bad_sample_rate", "Send the browser's sample rate (sr)")
         mode = ctx.get("mode") or body.get("mode", "wait")
-        speed = ctx.get("speed") or _float(body.get("speed")) or 1.0
+        speed = ctx.get("speed") or max(0.1, min(4.0, _float(body.get("speed")) or 1.0))
         chart = ropts.chart is not None
         try:
             rec = for_session(body, browser, a.get("output_device")) if mode == "tempo" and not sim and ctx["type"] == "practice" else None
@@ -1379,7 +1425,9 @@ def live_start(body: dict):
                 if ctx.get("level", 3) < 3:
                     rep["reference"]["level"] = simplify.NAMES[ctx["level"]]
                 if ctx["type"] == "practice" and rep["summary"]["judged"] and not opts.simulate:
-                    S.saved = history.save(rep, section)
+                    saved = history.save(rep, section)
+                    if S.session is sess:           # not over a session you started meanwhile
+                        S.saved = saved
                     if what:
                         library.finished(what, report=rep, **spot)
                         if ctx.get("grow") and section is None:
@@ -1399,7 +1447,7 @@ def live_start(body: dict):
                     rep["award"]["next"] = catalog.next_step(ctx["lesson"], ctx["exercise"], rep["award"], progress.get())
                 rep["award"]["practice_s"] = plan.record_session(ctx, rep)
                 rep["context"] = ctx
-                if S.session is sess:           # not over a session you started meanwhile
+                if S.session is sess:
                     S.final = rep
             except Exception as e:  # kept in sess.error for the UI
                 sess.error = sess.error or str(e)
@@ -1410,9 +1458,9 @@ def live_start(body: dict):
         S.thread = threading.Thread(target=config.in_this_context(run), daemon=True)
         S.thread.start()
         if sess.remote:                 # a browser that never sends audio doesn't keep it busy
-            threading.Timer(15, lambda: sess.src.n or sess.stop()).start()
+            _later(15, lambda: sess.src.n or sess.stop())
         if ctx["type"] in ("drill", "neck"):  # the chord-change minute and the neck game stop by themselves
-            threading.Timer(ctx["seconds"] + 1.5, sess.stop).start()
+            _later(ctx["seconds"] + 1.5, sess.stop)
     return dict(ok=True, session=sess.id, events=len(sess.events), context=ctx, stream=sess.remote,
                 grid_bpm=round(60 / ref.grid.beat_len(ref.notes[0].start), 1))
 
@@ -1432,7 +1480,7 @@ def live_dispute(body: dict):
     your guitar, and stops counting it among what to work on."""
     sess, rep, i = S.session, S.final, _int(body.get("issue"))
     issues = (rep or {}).get("issues") or []
-    if not sess or rep.get("simulated") or i is None or not 0 <= i < len(issues):
+    if not sess or not rep or rep.get("simulated") or i is None or not 0 <= i < len(issues):
         fail(404, "no_session", "That session isn't there any more")
     it = issues[i]
     if it["type"] not in ("wrong", "missed", "fixed") or it.get("at") is None:
@@ -1518,6 +1566,8 @@ def _wants_browser(ws: WebSocket) -> bool:
 async def _browser_source(ws: WebSocket) -> StreamSource:
     """The first message of a browser input: {"type": "start", "sr"}; binary frames follow."""
     first = await ws.receive_json()
+    if not isinstance(first, dict):
+        first = {}
     sr = _int(first.get("sr"))
     if first.get("type") != "start" or not sr or not 8000 <= sr <= 192000:
         raise CodedError("bad_start", "Send a start message with the sample rate first")
@@ -1594,6 +1644,8 @@ async def ws_stream(ws: WebSocket):
     probe = False
     try:
         first = await ws.receive_json()
+        if not isinstance(first, dict):
+            first = {}
         if first.get("type") == "attach" and first.get("to") == "calibrate":
             sess = None
             src = S.calib_src
@@ -1693,6 +1745,8 @@ async def ws_stream(ws: WebSocket):
                 _push_frame(src, msg["bytes"])
                 continue
             m = json.loads(msg.get("text") or "{}")
+            if not isinstance(m, dict):
+                continue
             if m.get("type") == "stop":
                 stopped = True
                 break
@@ -1719,7 +1773,8 @@ async def ws_stream(ws: WebSocket):
             recv.cancel()
         if _dropped():                   # the session waits a moment for the browser to attach again
             src.attached = False
-            threading.Timer(STREAM_RECONNECT_S, lambda: src.attached or src.end()).start()
+            src.drops = n = getattr(src, "drops", 0) + 1            # dropping again gets its own wait
+            _later(STREAM_RECONNECT_S, lambda: src.attached or src.drops != n or src.end())
         else:
             src.end()
         if probe:
@@ -1847,7 +1902,7 @@ def api_signal_measure(body: dict):
         r = signalcheck.analyze_strum(y, probe.sr)
     elif step == "notes":
         sil = S.signal.get("silence", {}).get("result", {})
-        r = signalcheck.analyze_notes(y, probe.sr, int(body.get("expected") or 6), config.instrument_tuning(),
+        r = signalcheck.analyze_notes(y, probe.sr, _int(body.get("expected")) or 6, config.instrument_tuning(),
                                       sil.get("floor_db"), sil.get("hum_hz"))
     else:
         fail(400, "bad_step", "Unknown step")
@@ -1868,10 +1923,11 @@ def api_signal_clip(step: str):
 def api_signal_apply(body: dict):
     """Saves what the check found: noise gate, sensitivity and the hum filter."""
     keys = {}
-    if body.get("gate_db") is not None:
-        keys["gate_db"] = max(-90.0, min(-20.0, float(body["gate_db"])))
-    if body.get("sensitivity") is not None:
-        keys["sensitivity"] = max(0.3, min(3.0, float(body["sensitivity"])))
+    gate, sens = _float(body.get("gate_db")), _float(body.get("sensitivity"))
+    if gate is not None:
+        keys["gate_db"] = max(-90.0, min(-20.0, gate))
+    if sens is not None:
+        keys["sensitivity"] = max(0.3, min(3.0, sens))
     with config.editing():
         data = config.load()
         data["audio"].update(keys)
@@ -1896,12 +1952,8 @@ def calibrate_start(body: dict | None = None):
     browser = service() or body.get("input") == "browser"
     if not browser:
         no_server_audio()
-    if S.calib.get("running"):
-        fail(409, "busy", "Calibration already running")
-    if S.session and S.session.running:
-        fail(409, "busy", "Stop practicing first")
     a = audio_settings()
-    bpm = _float(body.get("bpm")) or 90
+    bpm = max(40.0, min(200.0, _float(body.get("bpm")) or 90))
     loop = body.get("mode") == "loopback"
     channel = (_int(body.get("channel")) or a.get("channel") or 1) if loop else (a.get("channel") or 1)
     calib = dict(running=True, beat=0, total=13 if loop else 16, warmup=not loop, result=None, mode="loopback" if loop else "play")
@@ -1913,7 +1965,12 @@ def calibrate_start(body: dict | None = None):
         src = StreamSource(sr)
         clicks, tones, _, _ = calibration_clicks(bpm, loopback=loop)
         calib.update(stream=True, clicks=[[round(t, 4), k] for t, k in clicks], tones=tones and list(tones.values()))
-    S.calib, S.calib_src = calib, src
+    with S.lock:
+        if S.calib.get("running"):
+            fail(409, "busy", "Calibration already running")
+        if S.session and S.session.running:
+            fail(409, "busy", "Stop practicing first")
+        S.calib, S.calib_src = calib, src
     names = (str(body.get("input_name") or "")[:200] or None, None) if browser else _device_names(a)
 
     def run():
@@ -1928,7 +1985,7 @@ def calibrate_start(body: dict | None = None):
 
     threading.Thread(target=config.in_this_context(run), daemon=True).start()
     if src:      # a browser that never sends its input ends it
-        threading.Timer(15, lambda: src.n or src.end()).start()
+        _later(15, lambda: src.n or src.end())
     return calib
 
 
@@ -2012,7 +2069,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) 
         common.ALLOWED_HOSTS = None
     else:
         common.ALLOWED_HOSTS = common.LOOPBACK_HOSTS | {common.host_name(host)}
-    url = f"http://{host}:{port}/"
+    shown = {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "[::1]"}.get(host) or (f"[{host}]" if ":" in host else host)
+    url = f"http://{shown}:{port}/"
     if service():
         from ..db import migrate
         waiting = migrate.pending(db.url())
@@ -2020,7 +2078,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) 
             raise SystemExit(f"The database needs {len(waiting)} migration(s): run guitarr db migrate")
     print(f"guitarr {__version__} — open {url}  (Ctrl+C to quit)")
     if open_browser:
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+        _later(1.0, lambda: webbrowser.open(url))
     if not service():                         # desktop notifications: for the single-user app
         reminder.start_loop()
     if service():

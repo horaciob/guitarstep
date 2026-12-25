@@ -54,4 +54,4 @@ def check(adding: int = 0) -> None:
     """Refuses to keep `adding` more bytes over the quota (web service only)."""
     if store.in_db() and used_bytes() + max(0, adding) > limit_bytes():
         raise CodedError("quota_exceeded", f"Your space is full ({round(limit_bytes() / MB)} MB): "
-                                           "delete takes or songs you don't need")
+                                           "delete takes or songs you don't need, and empty the trash")

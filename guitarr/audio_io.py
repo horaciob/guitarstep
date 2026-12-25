@@ -144,6 +144,9 @@ class FileSource:
         self._stop.set()
 
 
+MAX_GAP_S = 120        # the longest silence a lost connection can leave (a session waits 10 s for it)
+
+
 class StreamSource:
     """Audio pushed from elsewhere (a browser over a WebSocket) as if it were the live input.
 
@@ -160,7 +163,7 @@ class StreamSource:
         self._ended = False
 
     def push(self, start: int, samples: np.ndarray) -> None:
-        if self._ended:
+        if self._ended or start > self.n + MAX_GAP_S * self.sr:      # after hours of nothing: not a real place
             return
         if start > self.n:          # a gap: fill it so the clock stays right
             self.overflows += 1
@@ -168,7 +171,7 @@ class StreamSource:
             self.n = start
         skip = self.n - start       # an overlap (resent chunk): drop what we already have
         if skip < len(samples):
-            blk = np.asarray(samples[skip:], np.float32)
+            blk = np.nan_to_num(np.asarray(samples[skip:], np.float32))
             self.q.put(blk)
             self.n += len(blk)
 

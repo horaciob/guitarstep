@@ -19,11 +19,11 @@ def layers_all():
 @router.post("/api/layers")
 def layers_new(body: dict):
     """{name, base: {kind: click | song | recording | chart, id, times}, bpm, beats_per_bar}"""
-    b = body.get("base") or {}
+    b = body["base"] if isinstance(body.get("base"), dict) else {}
     kind, bpm, bpb = b.get("kind"), _float(body.get("bpm")), _int(body.get("beats_per_bar"))
     base = dict(kind=kind)
     if kind == "chart":
-        c = _chart(b.get("id"))
+        c = _chart(str(b.get("id")))
         base.update(id=c["id"], times=max(1, min(8, _int(b.get("times")) or 2)))
         bpm, bpb = float(c["bpm"]), int(c.get("beats_per_bar") or 4)
     elif kind in ("song", "recording"):

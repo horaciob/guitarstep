@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, UploadFile
 
 from .. import catalog, config, history, library, progress, recording, trash
 from ..reference import GP_EXT, MIDI_EXT
-from .common import _float, _int, _safe_name, fail, song_path
+from .common import _float, _int, _safe_name, fail, kept_name, song_path
 
 router = APIRouter()
 _importing = threading.Lock()
@@ -86,7 +86,7 @@ def song_import(file: UploadFile = File(...)):
     from ..reference import REFERENCE_EXT, list_tracks
     from .server import _save_upload
 
-    name, folder = _safe_name(file.filename), config.SONGS_DIR
+    name, folder = kept_name(file.filename), config.SONGS_DIR
     if Path(name).suffix.lower() not in REFERENCE_EXT:
         fail(400, "bad_format", "Unsupported format: upload MIDI, Guitar Pro, MusicXML, a text tab or audio")
     part = folder / f".{uuid.uuid4().hex}{Path(name).suffix.lower()}"
@@ -158,7 +158,7 @@ def loops(ref: str):
 @router.post("/api/loops")
 def loop_add(body: dict):
     return library.add_loop(_known(body.get("ref")), body.get("name"), _int(body.get("start_bar")), _int(body.get("end_bar")),
-                            body.get("track") or None)
+                            str(body.get("track") or "") or None)
 
 
 @router.delete("/api/loops/{lid}")
@@ -218,7 +218,7 @@ def edits_set(name: str, body: dict):
     """op: change (id and string+fret, or beats: how much later it plays, or length in beats), remove (id),
     add (bar, beat, string, fret, length), grid (bpm, first_beat, beats_per_bar) or reset."""
     from ..reference import AUDIO_EXT
-    p, name, track, op = song_path(name), _safe_name(name), body.get("track") or None, body.get("op")
+    p, name, track, op = song_path(name), _safe_name(name), str(body.get("track") or "") or None, body.get("op")
     key = f"song:{name}"
     if op == "reset":
         library.reset_edits(key, track)
@@ -259,7 +259,7 @@ def edits_set(name: str, body: dict):
                 patch |= dict(s=max(0.0, g.beat_time(a + d)), e=g.beat_time(z + d))
             if body.get("length"):
                 patch |= dict(s=n.start, e=g.beat_time(a + float(body["length"])))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         fail(400, "bad_note", "Say when it plays, its string and its fret")
     library.edit_note(key, track, ref, nid, patch)
     return _edited(name, track)

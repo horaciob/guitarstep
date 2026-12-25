@@ -84,7 +84,7 @@ def _use(d: dict, g: dict) -> None:
 
 def add(name, kind) -> dict:
     """The first one takes the settings you have now; the next ones start from their kind's, on the same input."""
-    if kind not in KINDS:
+    if str(kind) not in KINDS:
         raise CodedError("bad_kind", "Choose what kind of guitar it is")
     with _lock:
         d = _read()

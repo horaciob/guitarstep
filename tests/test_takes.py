@@ -58,3 +58,22 @@ def test_a_deleted_take_answers_404_to_head():
     make("here.wav", 1)
     assert c.head("/takes/here.wav").status_code == 200
     assert c.head("/takes/gone.wav").status_code == 404
+
+
+def test_a_full_disk_does_not_lose_the_report(tmp_path, monkeypatch):
+    import errno
+
+    import numpy as np
+    import soundfile as sf
+
+    from guitarr.dsp import Recorder
+    from guitarr.session import save_take
+    rec = Recorder(8000)
+    rec.append(np.zeros(16000, np.float32))
+    assert save_take(rec, tmp_path / "a").exists()
+
+    def full(path, *a, **k):
+        open(path, "wb").write(b"RIFF")
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(sf, "write", full)
+    assert save_take(rec, tmp_path / "b") is None and list((tmp_path / "b").iterdir()) == []

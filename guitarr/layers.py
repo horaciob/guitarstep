@@ -97,6 +97,8 @@ def update(pid: str, body: dict) -> dict:
         p = _find(d, pid)
         x = _track(p, body["track"]) if body.get("track") else p["base"] if body.get("base") else p
         new = body["base"] if body.get("base") else body
+        if not isinstance(new, dict):
+            raise LayerError("bad_base", "Pick what to play over")
         if "name" in new and x is not p["base"]:
             x["name"] = _name(new["name"])
         if x is not p:

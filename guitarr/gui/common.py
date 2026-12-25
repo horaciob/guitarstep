@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import NoReturn
 
 from fastapi import HTTPException
 
 from .. import accounts, catalog, config, db, jobs
+from ..errors import CodedError
 
 STATIC = Path(__file__).parent / "static"
 
 
-def fail(status: int, code: str, message: str):
+def fail(status: int, code: str, message: str) -> NoReturn:
     raise HTTPException(status, detail=dict(code=code, message=message))
 
 
@@ -84,10 +86,22 @@ class SameOriginOnly:
 
 # ---------------------------------------------------------------- request helpers
 def _safe_name(name: str) -> str:
-    n = Path(name or "").name
+    n = Path(str(name or "").replace("\0", "")).name
     if not n or n.startswith("."):
         fail(400, "bad_filename", "Invalid file name")
     return n
+
+
+MAX_FILE_NAME = 200       # bytes: Linux takes 255, and some files get a longer ending (.click.json, " (2)")
+
+
+def kept_name(name: str) -> str:
+    """The name an uploaded file is kept with: a very long one is cut, never its ending."""
+    n = _safe_name(name).encode("utf-8", "replace").decode()
+    if len(n.encode()) <= MAX_FILE_NAME:
+        return n
+    ext = Path(n).suffix if len(Path(n).suffix.encode()) <= 20 else ""
+    return n[:len(n) - len(ext)].encode()[:MAX_FILE_NAME - len(ext)].decode(errors="ignore").rstrip() + ext
 
 
 def song_path(name: str) -> Path:
@@ -110,12 +124,25 @@ def take_path(name: str) -> Path:
     return p
 
 
-def _int(v):
-    return int(v) if v not in (None, "", "null") else None
+def _number(v, kind):
+    """A number of a request; None when it's empty."""
+    if v in (None, "", "null"):
+        return None
+    try:
+        n = kind(v)
+        if abs(n) <= 1e9:                  # not NaN or infinity either
+            return n
+    except (TypeError, ValueError, OverflowError):
+        pass
+    raise CodedError("bad_number", "That isn't a number")
 
 
-def _float(v):
-    return float(v) if v not in (None, "", "null") else None
+def _int(v) -> int | None:
+    return _number(v, int)
+
+
+def _float(v) -> float | None:
+    return _number(v, float)
 
 
 def _catalog(fn, *a):

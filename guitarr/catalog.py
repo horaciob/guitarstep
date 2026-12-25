@@ -226,6 +226,8 @@ def parse_chart(text: str, cid: str = "chart") -> dict:
         raise CatalogError(f"Invalid header: {e}") from e
     if not 20 <= bpm <= 300:
         raise CatalogError("bpm must be between 20 and 300")
+    if not 0 <= capo <= 12:
+        raise CatalogError("capo must be between 0 and 12")
     voicing = meta.get("voicing", "").lower()
     if voicing:
         unknown = _voice_chart(bars, voicing)
@@ -302,16 +304,24 @@ def _user_charts() -> dict[str, str]:
     """Your charts: {id: text}. Files in user_dir(), or rows of `user_charts` as a web service (where
     the files kept before the database are moved in on first use)."""
     if not store.in_db():
-        return {p.stem: p.read_text(encoding="utf-8") for p in sorted(user_dir().glob("*.txt"))} if user_dir().exists() else {}
+        return dict(_chart_files())
     with db.pool().connection() as conn:
         if user_dir().is_dir():
             store.lock_moving_in(conn, "charts")
         if user_dir().is_dir():                # still there once it's ours to move
-            for p in sorted(user_dir().glob("*.txt")):
-                _put_chart(conn, p.stem, p.read_text(encoding="utf-8"))
+            for cid, text in _chart_files():
+                _put_chart(conn, cid, text)
             user_dir().rename(user_dir().with_name(user_dir().name + ".imported"))
         rows = conn.execute("SELECT id, text FROM user_charts WHERE user_id = %s ORDER BY id", (config.user_id(),)).fetchall()
     return {r["id"]: r["text"] for r in rows}
+
+
+def _chart_files():
+    """(id, text) of the charts in user_dir(), where you can leave files of your own: one that isn't UTF-8 is read
+    with marks where it can't be, and the hidden ones a Mac leaves ("._name.txt") aren't charts."""
+    for p in sorted(user_dir().glob("*.txt")) if user_dir().is_dir() else ():
+        if p.is_file() and not p.name.startswith("."):
+            yield p.stem, p.read_text(encoding="utf-8", errors="replace")
 
 
 def _put_chart(conn, cid: str, text: str) -> None:
@@ -345,6 +355,7 @@ def charts() -> list[dict]:
 
 
 def chart_text(cid: str) -> tuple[str, bool]:
+    cid = str(cid)
     mine = _user_charts().get(cid)
     if mine is not None:
         return mine, True
@@ -360,13 +371,15 @@ def get_chart(cid: str) -> dict:
 
 
 def save_chart(text: str, cid: str | None = None) -> dict:
+    """Saves one of your charts: with its id, over the one there is; without, as a new one with an id from its title."""
     c = parse_chart(text, cid or "new")
     if c["missing"]:
         raise CatalogError(f"Unknown chords: {', '.join(c['missing'])} (see the chord dictionary)")
-    cid = cid or slug(c["title"])
-    builtin = (DATA_DIR / "charts" / f"{cid}.txt").exists()
-    if builtin:
+    new, cid = cid is None, cid or slug(c["title"])
+    if (DATA_DIR / "charts" / f"{cid}.txt").exists():             # a built-in one
         cid = f"{cid}-mine"
+    if new:                                                       # never over another one with the same title
+        cid = free_id(cid)
     if store.in_db():
         _user_charts()            # moves files kept before the database in first
         with db.pool().connection() as conn:
@@ -374,6 +387,14 @@ def save_chart(text: str, cid: str | None = None) -> dict:
     else:
         config.write_text_atomic(user_dir() / f"{cid}.txt", text.strip() + "\n")
     return dict(id=cid, title=c["title"])
+
+
+def free_id(cid: str) -> str:
+    """`cid`, or "cid-2", "cid-3"… when you have one with that id."""
+    taken, base, k = _user_charts(), cid, 2
+    while cid in taken:
+        cid, k = f"{base}-{k}", k + 1
+    return cid
 
 
 def user_charts() -> dict[str, str]:

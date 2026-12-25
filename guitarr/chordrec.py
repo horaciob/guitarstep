@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import catalog
+from .reference import readable
 
 ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 SHAPES = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10]}
@@ -89,6 +90,7 @@ def chart_text(bars: list[list[str | None]], bpm: float, title: str, bpb: int = 
 def from_audio(path: Path, title: str | None = None, bpb: int = 4, max_seconds: float = 600) -> dict:
     import librosa
 
+    readable(path)
     y, sr = librosa.load(str(path), sr=22050, mono=True, duration=max_seconds)
     if len(y) < sr:
         raise ValueError("The recording is too short.")

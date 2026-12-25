@@ -83,9 +83,7 @@ def restore(tid: str) -> dict:
         x = json.loads((d / ITEM).read_text(encoding="utf-8"))
         name = x.get("name")
         if x["kind"] == "chart":
-            taken, base, k = catalog.user_charts(), name, 2
-            while name in taken:
-                name, k = f"{base}-{k}", k + 1
+            name = catalog.free_id(name)
             catalog.restore_chart(name, x["text"])
         elif x["kind"] == "song":
             if not x.get("private"):

@@ -288,7 +288,7 @@ def _checked(patch: dict, ref: Reference, note: Note | None) -> dict:
     try:
         out = {k: round(float(patch[k]), 3) for k in ("s", "e") if patch.get(k) is not None}
         out |= {k: int(patch[k]) for k in ("string", "fret") if patch.get(k) is not None}
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise LibraryError("bad_note", "Say when it plays, its string and its fret") from None
     if ("string" in out) != ("fret" in out) or not out \
             or ("string" in out and not (1 <= out["string"] <= len(ref.tuning) and 0 <= out["fret"] <= MAX_FRET)):

@@ -103,7 +103,7 @@ def _minutes(v) -> int:
         f = float(v)
     except (TypeError, ValueError):
         raise PlanError("bad_minutes", "Minutes must be a whole number") from None
-    if f != int(f):
+    if not f.is_integer():                 # nor is NaN or infinity
         raise PlanError("bad_minutes", "Minutes must be a whole number")
     m = int(f)
     if m < 0:
@@ -314,7 +314,7 @@ def _minutes_total(v) -> int:
         f = float(v)
     except (TypeError, ValueError):
         raise PlanError("bad_minutes", "Minutes must be a whole number") from None
-    if f != int(f):
+    if not f.is_integer():
         raise PlanError("bad_minutes", "Minutes must be a whole number")
     if f < 0:
         raise PlanError("negative_minutes", "Time can't be negative")

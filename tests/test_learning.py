@@ -291,6 +291,30 @@ def test_exercise_and_lesson_awards():
     assert progress.event_text(p["events"][0]) == f"Lesson completed: {lid}"
 
 
+def test_a_run_stopped_halfway_does_not_pass_the_exercise():
+    """Its score is only of what you played: one right note would be 100%."""
+    lid = "first-change"
+    ctx = [dict(type="exercise", lesson=lid, exercise=e["id"], min=e["min"]) for e in catalog.get_lesson(lid)["exercises"]]
+    for x in ctx:
+        out = progress.on_session(x, _report(100, judged=1))
+        assert not out["passed"] and out["xp"] == 0
+    p = progress.get()
+    assert p["exercises"] == {} and p["lessons"] == [] and p["reviews"] == {}
+    progress.on_session(ctx[0], _report(100))
+    key = f"exercise:{lid}/{ctx[0]['exercise']}"
+    with progress._lock:
+        d = progress._read()
+        d["reviews"][key]["step"] = 2
+        progress._write(d)
+    progress.on_session(ctx[0], _report(100, judged=1))
+    assert progress.get()["reviews"][key]["step"] == 2
+    progress.on_session(ctx[0], _report(30, judged=2))                          # it wasn't going well: that does say something
+    assert progress.get()["reviews"][key]["step"] == 0
+    for kind, more in (("echo", {}), ("dictation", dict(level=1, first=True))):
+        assert progress.on_session(dict(type=kind, **more), _report(100, judged=1))["passed"] is False
+    assert progress.get()["ear"] == {}
+
+
 def test_chord_and_drill_awards():
     out = progress.on_session(dict(type="chord", chord="Em"), _report(100, judged=1, events=1, first=1))
     assert out["passed"] and out["xp"] == progress.XP["chord"]

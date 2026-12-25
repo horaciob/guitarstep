@@ -108,10 +108,10 @@ def queue_add(ref: str, section: str) -> list[dict]:
 
 
 def queue_remove(ref: str | None = None, section: str | None = None) -> list[dict]:
-    """Removes one pinned item (or all of them, with no arguments)."""
+    """Removes one pinned item, everything pinned of a song or chart (without a section), or all of them (with no arguments)."""
     with _lock:
         d = _read()
-        d["queue"] = [] if ref is None else [x for x in d.get("queue", []) if not (x["ref"] == ref and x["section"] == section)]
+        d["queue"] = [] if ref is None else [x for x in d.get("queue", []) if x["ref"] != ref or section is not None and x["section"] != section]
         _write(d)
         return d["queue"]
 
@@ -346,7 +346,7 @@ def _record_exercise(d: dict, lid: str, eid: str, score: float | None, need: flo
     if variant:
         out = dict(xp=0, passed=passed, score=score, need=need, variant=True)
         prev = d["variations"].get(key)
-        if score is not None and (prev is None or score > prev):
+        if score is not None and complete and (prev is None or score > prev):
             d["variations"][key] = score
         if passed and (prev is None or prev < need):
             _award(d, XP["variation"], "variation_passed", lesson=lid, exercise=eid)
@@ -357,9 +357,9 @@ def _record_exercise(d: dict, lid: str, eid: str, score: float | None, need: flo
         d["guidance"][key] = guidance
     prev = d["exercises"].get(key)
     out: dict = dict(xp=0, passed=passed, score=score, need=need, guidance=guidance, hints=hints)
-    if score is not None and (prev is None or score > prev):
+    if score is not None and complete and (prev is None or score > prev):      # stopped halfway, a good score proves nothing
         d["exercises"][key] = score
-    if score is not None:
+    if score is not None and (complete or score < need):
         _review(d, f"exercise:{key}", passed)
     if passed and (prev is None or prev < need):
         _award(d, XP["exercise"], "exercise_passed", lesson=lid, exercise=eid)
@@ -497,10 +497,10 @@ def on_session(ctx: dict | None, report: dict) -> dict:
                 out.update(score=score, record=prev is not None and score > prev)
                 _award(d, 5, "improv", backing=ctx["backing"], score=score)
                 out["xp"] = 5
+        elif kind in ("echo", "dictation") and score is not None and not complete:
+            out.update(passed=False, score=score, need=75)
         elif kind == "echo":
-            if score is not None and not complete:
-                out.update(passed=False, score=score, need=75)
-            elif score is not None:
+            if score is not None:
                 prev = d["ear"].get("echo", {}).get("best")
                 d["ear"]["echo"] = dict(best=max(score, prev or 0), last=score, day=date.today().isoformat())
                 out.update(passed=score >= 75, score=score, need=75)

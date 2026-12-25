@@ -33,7 +33,7 @@ def cleanup(days, now: float | None = None) -> dict:
     """Takes (and their click files) older than `days` go to the trash; 0 means all of them."""
     try:
         days = int(days)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         days = None
     if days not in AGES:
         raise CodedError("bad_days", "Choose how old the takes to delete are")

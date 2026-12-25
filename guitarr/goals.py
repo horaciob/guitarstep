@@ -37,7 +37,7 @@ def add(ref: str, track: str | None, ref_track: str | None, name: str, by, bars:
         same = lambda g: g["ref"] == ref and g.get("track") == track
         old = next((g for g in d["goals"] if same(g)), None)
         rest = [g for g in d["goals"] if not same(g)]
-        if len(rest) >= MAX_GOALS:
+        if sum(comeback.exists(g["ref"]) for g in rest) >= MAX_GOALS:      # a deleted song's goal isn't shown: it doesn't count
             raise GoalError("goal_max", f"Up to {MAX_GOALS} goals at once: remove one first")
         d["goals"] = [*rest, dict(ref=ref, track=track, ref_track=ref_track, name=name, by=day.isoformat(),
                                   set=old["set"] if old else today.isoformat(), bars=bars, bar_s=round(bar_s, 3))]

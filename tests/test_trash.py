@@ -69,6 +69,29 @@ def test_charts_and_takes_come_back_and_old_things_go():
     assert trash.view()["items"] == [] and list((config.HOME / "trash").iterdir()) == []
 
 
+def test_a_chart_that_cannot_be_read_goes_to_the_trash_too():
+    catalog.restore_chart("odd", "title: Odd\nbpm: fast\n\nG | D\n")               # a file you wrote by hand
+    text = catalog.user_charts()["odd"]
+    c.post("/api/today/queue", json=dict(chart="odd", section="song"))
+    r = c.delete("/api/charts/odd")
+    assert r.status_code == 200 and catalog.user_charts() == {}
+    c.post(f"/api/trash/{r.json()['trash']}/restore")
+    assert catalog.user_charts() == dict(odd=text)
+
+
+def test_what_is_deleted_leaves_todays_list(tmp_path):
+    from guitarr import progress
+    _import("Song.mid", _midi(tmp_path / "a.mid"))
+    cid = c.post("/api/charts", json=dict(text="title: Mine\nbpm: 80\n\nG | D")).json()["id"]
+    for ref, section in (("song:Song.mid", "a"), ("song:Song.mid", "b"), (f"chart:{cid}", "a"), ("chart:01-em-am", "a")):
+        progress.queue_add(ref, section)
+    c.delete("/api/songs/Song.mid")
+    c.delete(f"/api/charts/{cid}")
+    assert [x["ref"] for x in progress.get()["queue"]] == ["chart:01-em-am"]
+    progress.queue_add("chart:01-em-am", "b")
+    assert [x["section"] for x in progress.queue_remove("chart:01-em-am", "a")] == ["b"]
+
+
 def test_strums_travel_in_the_backup():
     import numpy as np
     ear.keep("G", "A", np.zeros(4410, "float32"), 44100)

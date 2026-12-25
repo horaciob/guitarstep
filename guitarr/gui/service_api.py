@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import os
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Path, Request
 from fastapi.responses import FileResponse
 
 from .. import accounts, jobs, quota
 from . import common
 
 router = APIRouter()
+RowId = Annotated[int, Path(ge=0, le=2**63 - 1)]          # what a Postgres bigint takes
 
 
 def _need_service():
@@ -156,7 +158,7 @@ def class_send(student_id: str, body: dict):
 
 
 @router.post("/api/class/assignments/{assignment_id}")
-def class_answer(assignment_id: int, body: dict):
+def class_answer(assignment_id: RowId, body: dict):
     from .. import classes
     _need_service()
     return classes.answer(assignment_id, bool(body.get("accept")))
@@ -171,7 +173,7 @@ def class_share_take(teacher_id: str, body: dict):
 
 
 @router.get("/api/class/takes/{shared_id}/audio")
-def class_take_audio(shared_id: int):
+def class_take_audio(shared_id: RowId):
     from .. import classes
     _need_service()
     p = classes.shared_take_path(shared_id)
@@ -179,7 +181,7 @@ def class_take_audio(shared_id: int):
 
 
 @router.post("/api/class/takes/{shared_id}/comments")
-def class_take_comment(shared_id: int, body: dict):
+def class_take_comment(shared_id: RowId, body: dict):
     from .. import classes
     _need_service()
     return classes.comment(shared_id, body.get("text"), body.get("bar"))
@@ -217,7 +219,7 @@ def admin_user(user_id: str, body: dict, request: Request):
 
 
 @router.get("/api/jobs/{job_id}")
-def job_state(job_id: int):
+def job_state(job_id: RowId):
     """A job of yours: {id, kind, status: queued | running | done | failed, result, error}."""
     _need_service()
     j = jobs.get(job_id)

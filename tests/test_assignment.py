@@ -42,3 +42,21 @@ def test_a_different_chart_with_the_same_id_is_kept():
 def test_not_an_assignment():
     c = TestClient(app)
     assert c.post("/api/assignments", json=dict(hello=1)).json()["detail"]["code"] == "not_assignment"
+
+
+def test_another_version_from_the_teacher_never_replaces_your_charts():
+    long = "a" * 60
+    texts = [f"title: {long}\nbpm: {bpm}\n\nG | C\n" for bpm in (70, 80, 90)]
+    c, mine = TestClient(app), catalog.save_chart(texts[0])["id"]
+    send = lambda text: c.post("/api/assignments", json=dict(guitarr_assignment=1, name="X", items=[dict(kind="chart", id=mine, text=text)])).json()
+    (a,), (b,) = send(texts[1])["charts"], send(texts[2])["charts"]
+    assert [catalog.get_chart(x)["bpm"] for x in (mine, a, b)] == [70, 80, 90]
+    again = send(texts[1])
+    assert again["charts"] == [] and again["setlist"]["items"][0]["id"] == a
+
+
+def test_items_that_are_not_files_of_yours_are_left_out():
+    c = TestClient(app)
+    r = c.post("/api/assignments", json=dict(guitarr_assignment=1, name="X", items=[
+        dict(kind="song", id="../../etc/passwd"), dict(kind="song", id=".hidden"), dict(kind="song"), dict(kind="chart")])).json()
+    assert r["missing_songs"] == ["passwd"] and [i["id"] for i in r["setlist"]["items"]] == ["passwd"]

@@ -2,7 +2,6 @@
 training, stats over time and the theory tools."""
 from __future__ import annotations
 
-import asyncio
 import json
 import shutil
 from pathlib import Path
@@ -14,7 +13,7 @@ from ..reference import AUDIO_EXT
 
 from fastapi import APIRouter
 
-from .common import _catalog, _float, fail, song_path
+from .common import _catalog, _float, _int, fail, song_path
 
 router = APIRouter()
 
@@ -65,7 +64,7 @@ def chart_import_text(body: dict):
 
 
 @router.post("/api/charts/from-audio")
-async def chart_from_audio(file: UploadFile = File(...)):
+def chart_from_audio(file: UploadFile = File(...)):
     """A first-draft chart from a recording you upload (chords per bar, the tempo); nothing is kept."""
     import tempfile
 
@@ -79,9 +78,9 @@ async def chart_from_audio(file: UploadFile = File(...)):
         with open(tmp, "wb") as f:
             shutil.copyfileobj(file.file, f)
         try:
-            return await asyncio.to_thread(chordrec.from_audio, tmp, Path(file.filename).stem)
+            return chordrec.from_audio(tmp, Path(file.filename).stem)
         except ValueError as e:
-            fail(400, "no_beat", str(e))
+            fail(400, getattr(e, "code", "no_beat"), str(e))
 
 
 @router.post("/api/songs/{name}/chart")
@@ -94,13 +93,13 @@ def song_chart(name: str):
     try:
         return chordrec.from_audio(p, Path(name).stem)
     except ValueError as e:
-        fail(400, "no_beat", str(e))
+        fail(400, getattr(e, "code", "no_beat"), str(e))
 
 
 @router.post("/api/charts/validate")
 def api_chart_validate(body: dict):
     try:
-        c = catalog.parse_chart(body.get("text", ""), "preview")
+        c = catalog.parse_chart(str(body.get("text") or ""), "preview")
         return dict(ok=not c["missing"], chart=c, unknown=c["missing"],
                     error=(f"Unknown chords: {', '.join(c['missing'])}" if c["missing"] else None))
     except catalog.CatalogError as e:
@@ -111,10 +110,7 @@ def api_chart_validate(body: dict):
 def api_chart_transpose(body: dict):
     """The chart's text with every chord `semitones` higher (negative: lower)."""
     from .. import transpose
-    try:
-        n = int(body.get("semitones") or 0)
-    except (TypeError, ValueError):
-        n = 99
+    n = _int(body.get("semitones")) or 0
     if not -11 <= n <= 11:
         fail(400, "bad_semitones", "Move it between 1 and 11 semitones")
     return dict(text=_catalog(transpose.text, str(body.get("text") or ""), n))
@@ -129,17 +125,24 @@ def api_chart_capo(body: dict):
 
 @router.post("/api/charts")
 def api_chart_save(body: dict):
-    cid = body.get("id")
-    if cid:
+    cid = str(body.get("id") or "") or None
+    if cid and cid not in catalog.user_charts():          # a file you put there keeps its name ("My Song.txt")
         cid = catalog.slug(cid)
-    return _catalog(catalog.save_chart, body.get("text", ""), cid)
+    return _catalog(catalog.save_chart, str(body.get("text") or ""), cid)
 
 
 @router.delete("/api/charts/{cid}")
 def api_chart_delete(cid: str):
-    text = catalog.user_charts().get(cid)
+    text, tid = catalog.user_charts().get(cid), None
+    if text is not None:                    # to the trash first, whatever is written in it
+        try:
+            title = catalog.parse_chart(text, cid)["title"]
+        except catalog.CatalogError:
+            title = cid
+        tid = trash.put("chart", title, name=cid, text=text)
     _catalog(catalog.delete_chart, cid)
-    return dict(ok=True, trash=trash.put("chart", catalog.parse_chart(text, cid)["title"], name=cid, text=text))
+    progress.queue_remove(f"chart:{cid}")
+    return dict(ok=True, trash=tid)
 
 
 def _figure(f: dict) -> dict:
@@ -209,7 +212,7 @@ def exercise_draw(body: dict):
     from .. import quiz
 
     try:
-        ex = catalog.get_exercise(body.get("lesson", ""), body.get("exercise", ""))
+        ex = catalog.get_exercise(body.get("lesson"), body.get("exercise"))
         return quiz.draw(body["lesson"], ex, ex.get("min", 80))
     except catalog.CatalogError as e:
         fail(404, "catalog", str(e))
@@ -222,7 +225,7 @@ def exercise_check(body: dict):
     from .. import quiz
 
     try:
-        r = quiz.check(str(body.get("token", "")), int(body.get("index", -1)), body.get("answer"))
+        r = quiz.check(str(body.get("token", "")), _int(body.get("index", -1)), body.get("answer"))
     except (quiz.QuizError, ValueError) as e:
         fail(400, "quiz_expired", str(e))
     progress.record_facts(quiz.take_facts())               # weak spots: misses come back, right answers space out
@@ -326,7 +329,7 @@ def chart_sections_set(cid: str, body: dict):
         chart = catalog.get_chart(cid)
     except catalog.CatalogError as e:
         fail(404, "catalog", str(e))
-    if body.get("key") not in {s["key"] for s in catalog.chart_sections(chart)}:
+    if str(body.get("key")) not in {s["key"] for s in catalog.chart_sections(chart)}:
         fail(400, "bad_section", "That chart has no such section")
     try:
         progress.set_section(cid, body["key"], body.get("state"), _float(body.get("bpm")), body.get("preset"))
@@ -357,19 +360,19 @@ CYCLE_MAX, CYCLE_MIN = 200, 8                         # rounds drawn for an inte
 def ear_draw(body: dict):
     from .. import quiz
 
-    kind = body.get("kind")
+    kind = str(body.get("kind"))
     if kind == "echo":
         d = quiz.draw("__tools__", quiz.TOOLS_ECHO, 75)
         return d
     if kind == "cycle":                               # the interval cycle: a long run, scored on what you heard
-        module, mode = body.get("module") or "3-5", body.get("mode") or "melodic"
+        module, mode = str(body.get("module") or "3-5"), body.get("mode") or "melodic"
         if module not in quiz.EAR_MODULES or mode not in ("melodic", "harmonic", "both"):
             fail(400, "bad_kind", "Unknown interval module")
         return quiz.draw("__tools__", dict(id=f"ear-cycle-{module}", kind="quiz", quiz="interval_ear", count=CYCLE_MAX,
                                            intervals=quiz.EAR_MODULES[module], mode=mode, all_choices=True), 80)
     if kind not in EAR_KINDS:
         fail(400, "bad_kind", "Unknown ear-training kind")
-    return quiz.draw("__tools__", dict(id=f"ear-{kind}", kind="quiz", count=int(body.get("count") or 10), **EAR_KINDS[kind]), 80)
+    return quiz.draw("__tools__", dict(id=f"ear-{kind}", kind="quiz", count=max(1, min(CYCLE_MAX, _int(body.get("count")) or 10)), **EAR_KINDS[kind]), 80)
 
 
 @router.post("/api/ear/finish")
@@ -474,7 +477,7 @@ def theory_name(body: dict):
     from .. import theory as th
 
     frets = body.get("frets") or []
-    if len(frets) != 6 or any(not isinstance(f, int) or not -1 <= f <= 24 for f in frets):
+    if not isinstance(frets, list) or len(frets) != 6 or any(not isinstance(f, int) or not -1 <= f <= 24 for f in frets):
         fail(400, "bad_frets", "Six frets, from the 6th string to the 1st (-1 = not played)")
     pitches = th.shape_pitches(frets)
     return dict(names=th.name_chord(pitches), notes=[th.plain_name(p) for p in pitches])
@@ -672,7 +675,7 @@ def api_progress_chord(body: dict):
 
 @router.post("/api/progress/tutorial")
 def api_progress_tutorial(body: dict):
-    url = (body.get("url") or "").strip() or None
+    url = str(body.get("url") or "").strip() or None
     if url and not url.startswith(("https://", "http://")):
         fail(400, "bad_url", "Paste a link starting with https://")
     _catalog(catalog.get_lesson, body.get("lesson", ""))

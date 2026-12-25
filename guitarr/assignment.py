@@ -4,7 +4,9 @@ at 80 BPM"); the student imports the file and gets the same setlist, with the no
 Progress goes back the other way with the weekly report (print or PDF)."""
 from __future__ import annotations
 
-from . import catalog, setlists
+from pathlib import Path
+
+from . import catalog, comeback, setlists
 
 VERSION = 1
 MAX_NOTE = 2000
@@ -34,8 +36,6 @@ def import_(data: dict) -> dict:
     """Creates the setlist (and the charts it carries). Returns {setlist, charts: [ids], missing_songs: [names]}."""
     if not isinstance(data, dict) or data.get("guitarr_assignment") != VERSION or not isinstance(data.get("items"), list):
         raise AssignmentError("not_assignment")
-    from . import config
-
     items, charts, missing = [], [], []
     for it in data["items"][:setlists.MAX_ITEMS]:
         if not isinstance(it, dict):
@@ -46,13 +46,16 @@ def import_(data: dict) -> dict:
                 existing, mine = catalog.chart_text(ref)
             except catalog.CatalogError:
                 existing, mine = None, False
-            if existing is None or (mine and existing.strip() != str(it["text"]).strip()):
-                cid = ref if existing is None else f"{ref}-teacher"
-                try:
-                    ref = catalog.save_chart(str(it["text"]), catalog.slug(cid))["id"]
-                except catalog.CatalogError as e:
-                    raise AssignmentError(f"bad_chart:{e}") from e
-                charts.append(ref)
+            text = str(it["text"]).strip()
+            if existing is None or (mine and existing.strip() != text):          # never over one of yours
+                cid = next((k for k, v in catalog.user_charts().items() if v.strip() == text), None)
+                if cid is None:
+                    try:
+                        cid = catalog.save_chart(text, catalog.free_id(catalog.slug(ref if existing is None else f"{ref}-teacher")))["id"]
+                    except catalog.CatalogError as e:
+                        raise AssignmentError(f"bad_chart:{e}") from e
+                    charts.append(cid)
+                ref = cid
             items.append(dict(kind="chart", id=ref))
         elif kind == "chart":
             try:
@@ -61,8 +64,11 @@ def import_(data: dict) -> dict:
                 continue                                 # a built-in chart this version doesn't have
             items.append(dict(kind="chart", id=ref))
         elif kind == "song":
+            ref = Path(ref).name
+            if not ref or ref.startswith(".") or len(ref) > 300:
+                continue
             items.append(dict(kind="song", id=ref))
-            if not (config.SONGS_DIR / ref).exists():
+            if not comeback.exists(f"song:{ref}"):
                 missing.append(ref)
     base = str(data.get("name") or "Assignment").strip()[:70] or "Assignment"
     names = {s["name"].casefold() for s in setlists.all_lists()}

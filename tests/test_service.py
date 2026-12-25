@@ -367,6 +367,14 @@ def test_one_address_cant_ask_for_links_to_many_emails(links, monkeypatch):
     assert r.json()["detail"]["code"] == "too_many_requests" and "spam9@example.com" not in links
 
 
+def test_a_number_postgres_cannot_hold_is_not_an_error_of_ours(links):
+    c = signed_in(links, "ids@example.com")
+    for n in (10 ** 30, -1):
+        for r in (c.get(f"/api/jobs/{n}"), c.get(f"/api/class/takes/{n}/audio"), c.post(f"/api/class/assignments/{n}", json=dict(accept=True))):
+            assert r.status_code == 422
+    assert c.get(f"/api/jobs/{2 ** 63 - 1}").json()["detail"]["code"] == "no_job"
+
+
 def test_one_address_cant_guess_many_passwords(links, monkeypatch):
     from guitarr import accounts
     monkeypatch.setattr(accounts, "IP_FAILED", 2)
@@ -390,9 +398,13 @@ def test_a_score_kept_in_the_browser_is_used_but_never_saved(links, pg_url, midi
     assert not [p for p in home.rglob("*") if p.name == "mine.mid"]
     assert not _db(pg_url, "SELECT 1 FROM user_documents WHERE data::text LIKE '%%MThd%%'")
     assert "mine.mid" not in str(zipfile_names(c.get("/api/backup").content))
+    sid = c.post("/api/setlists", json=dict(name="Gig")).json()["id"]
+    item = lambda: c.put(f"/api/setlists/{sid}", json=dict(items=[dict(kind="song", id="mine.mid")])).json()["items"][0]
+    assert item()["exists"] is True                                # in the browser, not missing
     assert signed_in(links, "other@example.com").get("/api/songs/mine.mid/tracks").json()["detail"]["code"] == "song_not_loaded"
     assert c.delete("/api/songs/private/mine.mid").status_code == 200
     assert c.get("/api/songs/mine.mid/tracks").json()["detail"]["code"] == "song_not_loaded"
+    assert item()["exists"] is False
     bad = c.post("/api/songs/private", files=dict(file=("take.wav", b"RIFF")))
     assert bad.json()["detail"]["code"] == "bad_format"           # recordings aren't kept this way
 

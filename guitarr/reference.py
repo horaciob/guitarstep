@@ -19,6 +19,7 @@ import numpy as np
 
 from . import config, gp, score
 from .core import STANDARD_TUNING, TUNINGS, Grid, Note, Reference, shifted
+from .errors import CodedError
 from .gp import GP_EXT
 
 MIDI_EXT = {".mid", ".midi"}
@@ -116,6 +117,20 @@ def _quiet_import_basic_pitch():
     return predict, ICASSP_2022_MODEL_PATH
 
 
+def readable(path: Path) -> None:
+    """Fails with a message for you when a recording is empty or isn't audio, whatever its name says."""
+    import librosa
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            y, _ = librosa.load(str(path), sr=None, mono=True, duration=1.0)
+    except Exception as e:                   # each decoder fails its own way
+        raise CodedError("recording_unreadable", "That recording can't be read, or it's empty") from e
+    if not len(y):
+        raise CodedError("recording_unreadable", "That recording can't be read, or it's empty")
+
+
 def transcribe(path: Path, onset_threshold: float = 0.5, frame_threshold: float = 0.3,
                min_amp: float = 0.2, use_cache: bool = True) -> list[Note]:
     path = Path(path)
@@ -128,6 +143,7 @@ def transcribe(path: Path, onset_threshold: float = 0.5, frame_threshold: float 
             raw = None
     if raw is None:
         predict, model = _quiet_import_basic_pitch()
+        readable(path)
         with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():  # CoreML prints debug output
             warnings.simplefilter("ignore")
             _, _, events = predict(
@@ -405,8 +421,10 @@ def string_tracks(path: Path) -> list[dict]:
 
 def _pick(items, track: str | None, name_of, is_guitar, path: Path, log: Log):
     if track is not None:
+        name = lambda x: (name_of(x) or "").lower()
         sel = [x for k, x in enumerate(items) if track == str(k)] \
-            or [x for x in items if track.lower() in (name_of(x) or "").lower()]     # "1" is a number before a piece of a name
+            or [x for x in items if track.lower() == name(x)] \
+            or [x for x in items if track.lower() in name(x)]     # "1" is a number before a piece of a name, and "Guitar" isn't "Guitar 2"
         if not sel:
             raise ReferenceError(f"Track '{track}' not found. List the tracks with: guitarr tracks {path}")
         return sel[0]

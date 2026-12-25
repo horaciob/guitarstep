@@ -25,7 +25,8 @@ def exists(ref: str) -> bool:
         except catalog.CatalogError:
             return False
     from . import private_songs
-    return (config.SONGS_DIR / Path(name).name).exists() or private_songs.path(name) is not None
+    name = Path(name).name
+    return bool(name) and (config.SONGS_DIR / name).is_file() or private_songs.path(name) is not None
 
 
 def route(ref: str, track: str | None = None, a: int | None = None, z: int | None = None, speed: float = 1.0, mode: str = "tempo") -> str:

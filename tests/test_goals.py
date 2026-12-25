@@ -67,3 +67,14 @@ def test_api_and_today():
     assert code(chart=others[2]) == "goal_max"
     assert len(c.post("/api/goals", json=dict(chart=CID, by=(date.today() + timedelta(days=9)).isoformat())).json()) == 3      # another date, same goal
     assert len(c.delete("/api/goals", params=dict(ref=f"chart:{CID}")).json()) == 2
+
+
+def test_a_deleted_charts_goal_leaves_its_place():
+    by = (date.today() + timedelta(days=20)).isoformat()
+    mine = [c.post("/api/charts", json=dict(text=f"title: Mine {k}\nbpm: 80\n\nG | D")).json()["id"] for k in range(4)]
+    for x in mine[:3]:
+        assert c.post("/api/goals", json=dict(chart=x, by=by)).status_code == 200
+    assert c.post("/api/goals", json=dict(chart=mine[3], by=by)).json()["detail"]["code"] == "goal_max"
+    c.delete(f"/api/charts/{mine[0]}")
+    assert len(c.get("/api/goals").json()) == 2
+    assert len(c.post("/api/goals", json=dict(chart=mine[3], by=by)).json()) == 3

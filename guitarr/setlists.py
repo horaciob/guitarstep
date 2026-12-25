@@ -36,16 +36,21 @@ def all_lists() -> list[dict]:
         return _read()
 
 
-def create(name: str) -> dict:
-    name = (name or "").strip()
+def _name(data: list[dict], name, but: str | None = None) -> str:
+    name = str(name or "").strip()
     if not name:
         raise SetlistError("empty_name")
     if len(name) > 80:
         raise SetlistError("long_name")
+    if any(s["name"].casefold() == name.casefold() and s["id"] != but for s in data):
+        raise SetlistError("duplicate_name")
+    return name
+
+
+def create(name: str) -> dict:
     with _lock:
         data = _read()
-        if any(s["name"].casefold() == name.casefold() for s in data):
-            raise SetlistError("duplicate_name")
+        name = _name(data, name)
         s = dict(id=uuid.uuid4().hex[:10], name=name, items=[])
         data.append(s)
         _write(data)
@@ -68,17 +73,14 @@ def update(sid: str, items: list[dict] | None = None, name: str | None = None, n
         if s is None:
             raise SetlistError("no_setlist")
         if name is not None:
-            name = name.strip()
-            if not name:
-                raise SetlistError("empty_name")
-            s["name"] = name[:80]
+            s["name"] = _name(data, name, sid)
         if note is not None:
-            s["note"] = note.strip()[:2000]
+            s["note"] = str(note).strip()[:2000]
         if items is not None:
             clean = []
-            for it in items[:MAX_ITEMS]:
-                kind, ref = it.get("kind"), str(it.get("id", ""))
-                if kind not in ("chart", "song") or not ref:
+            for it in items[:MAX_ITEMS] if isinstance(items, list) else [None]:
+                kind, ref = (it.get("kind"), str(it.get("id") or "")) if isinstance(it, dict) else (None, "")
+                if kind not in ("chart", "song") or not ref or len(ref) > 300 or kind == "song" and (ref != Path(ref).name or ref.startswith(".")):
                     raise SetlistError("bad_item")
                 clean.append(dict(kind=kind, id=ref))
             s["items"] = clean

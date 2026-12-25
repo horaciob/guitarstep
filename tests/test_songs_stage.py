@@ -106,3 +106,16 @@ def test_chart_tone_header():
     from guitarr import catalog
     assert catalog.parse_chart("tone: blues_crunch\nA7 | D7\n")["tone"] == "blues_crunch"
     assert catalog.parse_chart("A7 | D7\n")["tone"] is None
+
+
+def test_setlists_refuse_what_they_cannot_show():
+    c = TestClient(app)
+    code = lambda r: r.json()["detail"]["code"]
+    a, b = (c.post("/api/setlists", json=dict(name=n)).json()["id"] for n in ("Gig", "Rehearsal"))
+    put = lambda **k: c.put(f"/api/setlists/{b}", json=k)
+    assert code(put(name="gig")) == "duplicate_name" and code(put(name="x" * 81)) == "long_name" and code(put(name=" ")) == "empty_name"
+    assert put(name="REHEARSAL").json()["name"] == "REHEARSAL"                    # its own name, written another way
+    for items in ("x", [1], [dict(kind="song", id=".hidden")], [dict(kind="song", id="a/b.mid")], [dict(kind="song")], [dict(kind="band", id="x")]):
+        assert code(put(items=items)) == "bad_item"
+    assert code(c.put("/api/setlists/none", json=dict(name="x"))) == "no_setlist"
+    assert c.get(f"/api/setlists/{a}").status_code == 200

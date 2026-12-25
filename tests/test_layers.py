@@ -84,3 +84,16 @@ def test_over_a_chart(home):
     n = len(one) - 44100
     assert np.max(np.abs(two[:n // 2])) > .1 and np.max(np.abs(two[-44100 - n // 2:-44100])) > .1       # it plays to the end
     assert config.HOME.exists()
+
+
+def test_a_browsers_chunk_from_nowhere_is_dropped():
+    """The place of a chunk comes from the page: a wild one mustn't become hours of silence in the server's memory."""
+    from guitarr.audio_io import StreamSource
+    s = StreamSource(48000)
+    s.push(0, np.ones(100, np.float32))
+    s.push(2 ** 60, np.ones(100, np.float32))
+    assert s.n == 100
+    s.push(48000, np.array([np.nan, np.inf, .5], np.float32))                    # a second lost: silence, and no NaN goes in
+    assert s.n == 48003 and s.overflows == 1
+    got = np.concatenate([s.q.get_nowait() for _ in range(s.q.qsize())])
+    assert len(got) == 48003 and np.isfinite(got).all()

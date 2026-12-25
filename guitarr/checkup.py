@@ -28,7 +28,7 @@ def result(part: str, summary: dict, out: dict) -> float | None:
         return out.get("changes") if summary.get("judged") else None
     if part == "neck":
         return out.get("found") if summary.get("judged") else None
-    if part == "fingers" and summary.get("judged") != summary.get("events"):
+    if part in ("fingers", "ear") and summary.get("judged") != summary.get("events"):
         return None
     return round(summary["score"]) if summary.get("score") is not None else None
 

@@ -315,3 +315,11 @@ def test_weekly_report_has_the_last_seven_days():
     r = TestClient(app).get("/api/report/week").json()
     assert len(r["days"]) == 7 and r["days"][-1]["date"] == r["end"] and r["minutes"] == 0
     assert {"songs", "events", "skills", "streak", "categories"} <= set(r)
+
+
+@pytest.mark.parametrize("v", ["nan", "inf", float("nan"), float("-inf"), 1.5, "x", None, []])
+def test_minutes_that_are_not_a_number(v):
+    for fn in (plan._minutes, plan._minutes_total):
+        with pytest.raises(plan.PlanError) as e:
+            fn(v)
+        assert e.value.code == "bad_minutes"
