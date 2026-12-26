@@ -4,7 +4,7 @@ These files are copied verbatim (but one, below) so the web UI works offline, wi
 
 | Path | Package | Version | License | Source |
 |---|---|---|---|---|
-| `i18next/i18next.js` | i18next (ESM build, `dist/esm/i18next.js`) | 27.2.16 | MIT (see `i18next/LICENSE`) | https://www.npmjs.com/package/i18next |
+| `i18next/i18next.js` | i18next (ESM build, `dist/esm/i18next.js`) | 27.2.17 | MIT (see `i18next/LICENSE`) | https://www.npmjs.com/package/i18next |
 | `tasks-vision/vision_bundle.mjs` | @mediapipe/tasks-vision | 1.5.0 | Apache-2.0 | https://www.npmjs.com/package/@mediapipe/tasks-vision |
 | `mediapipe/wasm/*` | @mediapipe/tasks-vision (`wasm/`) | 1.5.0 | Apache-2.0 | same package |
 | `mediapipe/hand_landmarker.task` | MediaPipe Hand Landmarker model (float16) | 1 | Apache-2.0 | https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker |

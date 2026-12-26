@@ -18,16 +18,16 @@ dependencies = [
     "numpy==2.4.6",
     "scipy==1.17.1",
     "rich==15.0.0",
-    "fastapi==0.168.4",
+    "fastapi==0.168.5",
     "uvicorn[standard]==0.58.0",
     "python-multipart==0.0.37",
-    "psycopg[binary]==3.3.10",  # Postgres, for the web service (GUITARR_DATABASE_URL)
+    "psycopg[binary]==3.3.11",  # Postgres, for the web service (GUITARR_DATABASE_URL)
     "psycopg-pool==3.3.4",
     "setuptools<81",           # pkg_resources, still used by a basic-pitch dependency
 ]
 
 [project.optional-dependencies]
-dev = ["ruff==0.17.8", "pytest==9.2.0", "httpx2==2.18.1", "pytest-playwright==0.10.0", "playwright==1.66.1", "axe-playwright-python==0.1.10"]
+dev = ["ruff==0.17.8", "pytest==9.2.0", "httpx2==2.18.2", "pytest-playwright==0.10.0", "playwright==1.66.1", "axe-playwright-python==0.1.10"]
 separate = ["demucs"]
 
 [project.scripts]

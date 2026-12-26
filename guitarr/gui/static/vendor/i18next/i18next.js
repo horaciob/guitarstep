@@ -202,11 +202,21 @@ const deepFind = (obj, path, keySeparator = '.') => {
 };
 const getCleanedCode = code => code?.replace(/_/g, '-');
 const isSpace = c => c === ' ' || c === '\t' || c === '\n' || c === '\r';
-const hasUnclosedParen = str => {
+const splitFormats = (str, separator) => {
+  const formats = [];
   let depth = 0;
   let quoted = false;
   let prev = '';
+  let start = 0;
   for (let i = 0; i < str.length; i += 1) {
+    if (separator && depth === 0 && str.startsWith(separator, i)) {
+      formats.push(str.slice(start, i));
+      i += separator.length - 1;
+      start = i + 1;
+      quoted = false;
+      prev = '';
+      continue;
+    }
     const c = str[i];
     if (quoted) {
       if (c === "'") {
@@ -224,19 +234,7 @@ const hasUnclosedParen = str => {
       if (!isSpace(c)) prev = c;
     }
   }
-  return depth > 0;
-};
-const splitFormats = (str, separator) => {
-  const raw = str.split(separator);
-  const formats = [];
-  for (let i = 0; i < raw.length; i += 1) {
-    let f = raw[i];
-    while (hasUnclosedParen(f) && i + 1 < raw.length) {
-      i += 1;
-      f = `${f}${separator}${raw[i]}`;
-    }
-    formats.push(f);
-  }
+  formats.push(str.slice(start));
   return formats;
 };
 
@@ -524,6 +522,7 @@ function keysFromSelector(selector, opts) {
 }
 
 const isZeroCount = count => count === 0 || typeof count === 'bigint' && !count;
+const CHILD = {};
 const shouldHandleAsObject = res => !isString(res) && typeof res !== 'boolean' && typeof res !== 'number';
 class Translator extends EventEmitter {
   constructor(services, options = {}) {
@@ -578,7 +577,7 @@ class Translator extends EventEmitter {
       namespaces: isString(namespaces) ? [namespaces] : namespaces
     };
   }
-  translate(keys, o, lastKey) {
+  translate(keys, o, lastKey, isChild) {
     let opt = typeof o === 'object' ? {
       ...o
     } : o;
@@ -601,10 +600,14 @@ class Translator extends EventEmitter {
     }) : String(k));
     const returnDetails = opt.returnDetails !== undefined ? opt.returnDetails : this.options.returnDetails;
     const keySeparator = opt.keySeparator !== undefined ? opt.keySeparator : this.options.keySeparator;
+    const lookupOpt = isChild === CHILD ? {
+      ...opt,
+      nsSeparator: false
+    } : opt;
     const {
       key,
       namespaces
-    } = this.extractFromKey(keys[keys.length - 1], opt);
+    } = this.extractFromKey(keys[keys.length - 1], lookupOpt);
     const namespace = namespaces[namespaces.length - 1];
     let nsSeparator = opt.nsSeparator !== undefined ? opt.nsSeparator : this.options.nsSeparator;
     if (nsSeparator === undefined) nsSeparator = ':';
@@ -636,7 +639,7 @@ class Translator extends EventEmitter {
       }
       return key;
     }
-    const resolved = this.resolve(keys, opt);
+    const resolved = this.resolve(keys, lookupOpt);
     let res = resolved?.res;
     const resUsedKey = resolved?.usedKey || key;
     const resExactUsedKey = resolved?.exactUsedKey || key;
@@ -685,24 +688,15 @@ class Translator extends EventEmitter {
         for (const m in resForObjHndl) {
           if (Object.prototype.hasOwnProperty.call(resForObjHndl, m)) {
             const deepKey = `${newKeyToUse}${keySeparator}${m}`;
+            const childOpt = {
+              ...opt,
+              joinArrays: false,
+              ns: namespaces
+            };
             if (hasDefaultValue && !res) {
-              copy[m] = this.translate(deepKey, {
-                ...opt,
-                defaultValue: shouldHandleAsObject(defaultValue) ? defaultValue[m] : undefined,
-                ...{
-                  joinArrays: false,
-                  ns: namespaces
-                }
-              });
-            } else {
-              copy[m] = this.translate(deepKey, {
-                ...opt,
-                ...{
-                  joinArrays: false,
-                  ns: namespaces
-                }
-              });
+              childOpt.defaultValue = shouldHandleAsObject(defaultValue) ? defaultValue[m] : undefined;
             }
+            copy[m] = this.translate(deepKey, childOpt, undefined, CHILD);
             if (copy[m] === deepKey) copy[m] = resForObjHndl[m];
           }
         }
@@ -730,7 +724,7 @@ class Translator extends EventEmitter {
         this.logger.log(updateMissing ? 'updateKey' : 'missingKey', lng, namespace, needsPluralHandling && !updateMissing ? `${key}${this.pluralResolver.getSuffix(lng, opt.count, opt)}` : key, updateMissing ? defaultValue : res);
         if (keySeparator && this.logger.debug) {
           const fk = this.resolve(key, {
-            ...opt,
+            ...lookupOpt,
             keySeparator: false
           });
           if (fk && fk.res) this.logger.warn('Seems the loaded translations were in flat JSON format instead of nested. Either set keySeparator: false on init or make sure your translations are published in nested format.');
@@ -1296,8 +1290,8 @@ class Interpolator {
       }
       return new RegExp(pattern, 'g');
     };
-    this.regexp = getOrResetRegExp(this.regexp, `${this.prefix}(.+?)${this.suffix}`);
-    this.regexpUnescape = getOrResetRegExp(this.regexpUnescape, `${this.prefix}${this.unescapePrefix}(.+?)${this.unescapeSuffix}${this.suffix}`);
+    this.regexp = getOrResetRegExp(this.regexp, `${this.prefix}(?:(.+?)${this.suffix}|.+)`);
+    this.regexpUnescape = getOrResetRegExp(this.regexpUnescape, `${this.prefix}${this.unescapePrefix}(?:(.+?)${this.unescapeSuffix}${this.suffix}|.+)`);
     this.nestingRegexp = getOrResetRegExp(this.nestingRegexp, `${this.nestingPrefix}((?:[^()"']|"[^"]*"|'[^']*'|\\((?:[^()"']|"[^"]*"|'[^']*')*\\))*?)${this.nestingSuffix}`);
   }
   interpolate(str, data, lng, options, escape) {
@@ -1365,6 +1359,7 @@ class Interpolator {
       replaces = 0;
       todo.regex.lastIndex = 0;
       while (match = todo.regex.exec(str)) {
+        if (match[1] === undefined) continue;
         const at = match.index - shift;
         const written = unescapedValues.find(([start, end]) => at >= start && at < end);
         if (written) {
@@ -1478,7 +1473,9 @@ class Interpolator {
       clonedOptions = clonedOptions.replace && !isString(clonedOptions.replace) ? clonedOptions.replace : clonedOptions;
       clonedOptions.applyPostProcessor = false;
       delete clonedOptions.defaultValue;
-      const keyEndIndex = /{.*}/s.test(match[1]) ? match[1].lastIndexOf('}') + 1 : match[1].indexOf(this.formatSeparator);
+      const optionsStart = match[1].indexOf('{');
+      const optionsEnd = match[1].lastIndexOf('}') + 1;
+      const keyEndIndex = optionsStart > -1 && optionsEnd > optionsStart ? optionsEnd : match[1].indexOf(this.formatSeparator);
       if (keyEndIndex !== -1) {
         formatters = splitFormats(match[1].slice(keyEndIndex), this.formatSeparator).map(elem => elem.trim()).filter(Boolean);
         match[1] = match[1].slice(0, keyEndIndex);
